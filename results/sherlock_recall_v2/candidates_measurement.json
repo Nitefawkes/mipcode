@@ -1,0 +1,534 @@
+{
+  "set": "measurement",
+  "partial": false,
+  "rows": [
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 0,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 742,
+        "line_end": 756,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.close",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 286,
+        "end_line": 295,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing whenNotPaused enforced by sibling(s) claimAndRequestRedeem, claimRedeem, open (+1) on _asset, lastSavedBalance"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 1,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 742,
+        "line_end": 756,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.close",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 286,
+        "end_line": 295,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "omits state-sync call _settle() invoked by sibling(s) open, settle on lastSavedBalance"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 2,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 742,
+        "line_end": 756,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.claimDeposit",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 508,
+        "end_line": 514,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing whenClosed enforced by sibling(s) claimAndRequestDeposit, claimAndRequestDepositWithPermit, claimAndRequestRedeem (+6) on _update, epochs"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 3,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 742,
+        "line_end": 756,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.claimRedeem",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 521,
+        "end_line": 527,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing allowance/operator auth enforced by sibling(s) claimAndRequestRedeem, close on _asset"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 4,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 742,
+        "line_end": 756,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.claimRedeem",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 521,
+        "end_line": 527,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing whenClosed enforced by sibling(s) claimAndRequestDeposit, claimAndRequestDepositWithPermit, claimAndRequestRedeem (+7) on _asset, epochs"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 0,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 771,
+        "line_end": 771,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.close",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 286,
+        "end_line": 295,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing whenNotPaused enforced by sibling(s) claimAndRequestRedeem, claimRedeem, open (+1) on _asset, lastSavedBalance"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 1,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 771,
+        "line_end": 771,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.close",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 286,
+        "end_line": 295,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "omits state-sync call _settle() invoked by sibling(s) open, settle on lastSavedBalance"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 2,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 771,
+        "line_end": 771,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.claimDeposit",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 508,
+        "end_line": 514,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing whenClosed enforced by sibling(s) claimAndRequestDeposit, claimAndRequestDepositWithPermit, claimAndRequestRedeem (+6) on _update, epochs"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 3,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 771,
+        "line_end": 771,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.claimRedeem",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 521,
+        "end_line": 527,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing allowance/operator auth enforced by sibling(s) claimAndRequestRedeem, close on _asset"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 4,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-amphor",
+        "ref": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "line_start": 771,
+        "line_end": 771,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "AsyncSynthVault.claimRedeem",
+        "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+        "start_line": 521,
+        "end_line": 527,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing whenClosed enforced by sibling(s) claimAndRequestDeposit, claimAndRequestDepositWithPermit, claimAndRequestRedeem (+7) on _asset, epochs"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 0,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "MarketRegistry.attestLender",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 301,
+        "end_line": 318,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing msg.sender auth enforced by sibling(s) attestLender on markets"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 1,
+      "closeness": "strict",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "MarketRegistry.revokeLender",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 332,
+        "end_line": 347,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing msg.sender auth enforced by sibling(s) revokeLender on markets"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 2,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "MarketRegistry.attestBorrower",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 379,
+        "end_line": 396,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing msg.sender auth enforced by sibling(s) attestBorrower on markets"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 3,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "MarketRegistry.revokeBorrower",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 412,
+        "end_line": 427,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing msg.sender auth enforced by sibling(s) revokeBorrower on markets"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 4,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "parameter_sink_review",
+        "symbol": "MarketRegistry._revokeStakeholderViaDelegation",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 1192,
+        "end_line": 1208,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "parameter _v of MarketRegistry._revokeStakeholderViaDelegation is never read in body or modifiers"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 5,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "parameter_sink_review",
+        "symbol": "MarketRegistry._revokeStakeholderViaDelegation",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 1192,
+        "end_line": 1208,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "parameter _r of MarketRegistry._revokeStakeholderViaDelegation is never read in body or modifiers"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 6,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "parameter_sink_review",
+        "symbol": "MarketRegistry._revokeStakeholderViaDelegation",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 1192,
+        "end_line": 1208,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "parameter _s of MarketRegistry._revokeStakeholderViaDelegation is never read in body or modifiers"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-6",
+      "index": 0,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/LenderCommitmentForwarder/extensions/LenderCommitmentGroup/LenderCommitmentGroup_Smart.sol",
+        "line_start": 699,
+        "line_end": 727,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "LenderCommitmentGroup_Smart.acceptFundsForAcceptBid",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/LenderCommitmentForwarder/extensions/LenderCommitmentGroup/LenderCommitmentGroup_Smart.sol",
+        "start_line": 518,
+        "end_line": 574,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing nonReentrant enforced by sibling(s) addPrincipalToCommitmentGroup, burnSharesToWithdrawEarnings, liquidateDefaultedLoanWithIncentive on principalToken"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-oku:H-8",
+      "index": 0,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-oku",
+        "ref": "ee3f781a73d65e33fb452c9a44eb1337c5cfdbd6",
+        "path": "oku-custom-order-types/contracts/automatedTrigger/Bracket.sol",
+        "line_start": 250,
+        "line_end": 254,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "Bracket.createOrder",
+        "path": "oku-custom-order-types/contracts/automatedTrigger/Bracket.sol",
+        "start_line": 184,
+        "end_line": 213,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing msg.sender auth enforced by sibling(s) fillStopLimitOrder, modifyOrder on orders"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-oku:M-1",
+      "index": 0,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-oku",
+        "ref": "ee3f781a73d65e33fb452c9a44eb1337c5cfdbd6",
+        "path": "oku-custom-order-types/contracts/automatedTrigger/Bracket.sol",
+        "line_start": null,
+        "line_end": null,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "Bracket.createOrder",
+        "path": "oku-custom-order-types/contracts/automatedTrigger/Bracket.sol",
+        "start_line": 184,
+        "end_line": 213,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing msg.sender auth enforced by sibling(s) fillStopLimitOrder, modifyOrder on orders"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-oku:M-7",
+      "index": 0,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-oku",
+        "ref": "ee3f781a73d65e33fb452c9a44eb1337c5cfdbd6",
+        "path": "oku-custom-order-types/contracts/automatedTrigger/Bracket.sol",
+        "line_start": null,
+        "line_end": null,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "Bracket.createOrder",
+        "path": "oku-custom-order-types/contracts/automatedTrigger/Bracket.sol",
+        "start_line": 184,
+        "end_line": 213,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing msg.sender auth enforced by sibling(s) fillStopLimitOrder, modifyOrder on orders"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-03-woofi-swap:M-7",
+      "index": 0,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-03-woofi-swap",
+        "ref": "65185691c91541e33f84b77d4c6290182f137092",
+        "path": "WooPoolV2/contracts/CrossChain/WooCrossChainRouterV4.sol",
+        "line_start": 299,
+        "line_end": 299,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "sibling_guard_asymmetry",
+        "symbol": "WooCrossChainRouterV4.claimFee",
+        "path": "WooPoolV2/contracts/CrossChain/WooCrossChainRouterV4.sol",
+        "start_line": 207,
+        "end_line": 217,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "missing msg.sender auth enforced by sibling(s) inCaseTokenGotStuck, sgReceive on ETH transfer"
+        ]
+      }
+    }
+  ]
+}

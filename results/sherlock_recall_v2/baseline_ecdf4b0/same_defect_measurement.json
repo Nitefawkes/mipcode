@@ -1,0 +1,66 @@
+{
+  "set": "measurement",
+  "partial": false,
+  "rows": [
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 0,
+      "verdict": "related",
+      "rationale": "The analyzer flags only that _v is unused in the same function. The finding's root cause is that the delegated revoke has no access control, because the signature is never verified. The unused _v is a symptom of that, but the report doesn't identify the missing authorization.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "related",
+          "rationale": "The analyzer flags only that _v is unused in the same function. The finding's root cause is that the delegated revoke has no access control, because the signature is never verified. The unused _v is a symptom of that, but the report doesn't identify the missing authorization."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3657,
+        "out_tok": 153
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 1,
+      "verdict": "same_defect",
+      "rationale": "The analyzer flags that _revokeStakeholderViaDelegation never uses the signature params (_r), because the attestation revocation call is commented out. That is the finding's root cause: the delegated revoke has no signature or access check, so anyone can revoke.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "same_defect",
+          "rationale": "The analyzer flags that _revokeStakeholderViaDelegation never uses the signature params (_r), because the attestation revocation call is commented out. That is the finding's root cause: the delegated revoke has no signature or access check, so anyone can revoke."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3658,
+        "out_tok": 160
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 2,
+      "verdict": "same_defect",
+      "rationale": "The analyzer flags the same function, _revokeStakeholderViaDelegation. It reports that the signature parameters (_s) are never read, so the delegated revoke checks no signature. That is the missing access control the finding describes, so fixing one fixes the other.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "same_defect",
+          "rationale": "The analyzer flags the same function, _revokeStakeholderViaDelegation. It reports that the signature parameters (_s) are never read, so the delegated revoke checks no signature. That is the missing access control the finding describes, so fixing one fixes the other."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3657,
+        "out_tok": 161
+      }
+    }
+  ]
+}

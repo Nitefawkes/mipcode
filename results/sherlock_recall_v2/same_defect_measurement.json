@@ -1,0 +1,446 @@
+{
+  "set": "measurement",
+  "partial": false,
+  "rows": [
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 0,
+      "verdict": "unrelated",
+      "rationale": "The finding is about claim functions not checking that the request's epoch is settled, so claims return zero and wipe requests. The analyzer flags close() for lacking whenNotPaused, which is a pause-guard inconsistency in a different function and a different root cause.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about claim functions not checking that the request's epoch is settled, so claims return zero and wipe requests. The analyzer flags close() for lacking whenNotPaused, which is a pause-guard inconsistency in a different function and a different root cause."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 5605,
+        "out_tok": 159
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 1,
+      "verdict": "unrelated",
+      "rationale": "The finding is about _claimDeposit and _claimRedeem not checking whether the request's epoch is the current, unsettled one. The analyzer flags close() for not calling _settle() the way its sibling functions do. That is a different function and a different concern.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about _claimDeposit and _claimRedeem not checking whether the request's epoch is the current, unsettled one. The analyzer flags close() for not calling _settle() the way its sibling functions do. That is a different function and a different concern."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 5583,
+        "out_tok": 157
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 2,
+      "verdict": "unrelated",
+      "rationale": "The finding's root cause is that claims aren't blocked when the request's epoch is unsettled, so conversion returns zero and wipes the request. The analyzer flags claimDeposit for missing a whenClosed modifier that its siblings have. That is a different concern, and adding whenClosed wouldn't fix the finding.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding's root cause is that claims aren't blocked when the request's epoch is unsettled, so conversion returns zero and wipes the request. The analyzer flags claimDeposit for missing a whenClosed modifier that its siblings have. That is a different concern, and adding whenClosed wouldn't fix the finding."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 5458,
+        "out_tok": 181
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 3,
+      "verdict": "unrelated",
+      "rationale": "The analyzer flags claimRedeem for missing allowance/operator auth that sibling functions enforce. The finding's defect is that claims never check whether the request's epoch is settled, so claiming early returns zero and wipes the request. Different root cause.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The analyzer flags claimRedeem for missing allowance/operator auth that sibling functions enforce. The finding's defect is that claims never check whether the request's epoch is settled, so claiming early returns zero and wipes the request. Different root cause."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 5414,
+        "out_tok": 158
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:H-1",
+      "index": 4,
+      "verdict": "unrelated",
+      "rationale": "The finding is about claim functions not checking that the request's epoch is settled, so claiming in the current epoch returns zero and wipes the request. The analyzer flags claimRedeem for lacking a whenClosed modifier that its siblings have. That is a different guard and doesn't address the settled-epoch check.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about claim functions not checking that the request's epoch is settled, so claiming in the current epoch returns zero and wipes the request. The analyzer flags claimRedeem for lacking a whenClosed modifier that its siblings have. That is a different guard and doesn't address the settled-epoch check."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 5443,
+        "out_tok": 176
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 0,
+      "verdict": "unrelated",
+      "rationale": "The finding is about a raw IERC20.transfer in _claimRedeem that breaks for USDT, since it should use safeTransfer. The analyzer flags close() for lacking whenNotPaused, which is a different concern in a different function.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about a raw IERC20.transfer in _claimRedeem that breaks for USDT, since it should use safeTransfer. The analyzer flags close() for lacking whenNotPaused, which is a different concern in a different function."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3291,
+        "out_tok": 154
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 1,
+      "verdict": "unrelated",
+      "rationale": "The finding is about an unsafe `_asset.transfer` in `_claimRedeem` that reverts for USDT. The analyzer flags `close()` for omitting a `_settle()` state-sync call. That is a different function and a different concern.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about an unsafe `_asset.transfer` in `_claimRedeem` that reverts for USDT. The analyzer flags `close()` for omitting a `_settle()` state-sync call. That is a different function and a different concern."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3269,
+        "out_tok": 155
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 2,
+      "verdict": "unrelated",
+      "rationale": "The finding is about a raw IERC20.transfer in _claimRedeem that breaks for USDT, which needs safeTransfer. The analyzer flags a missing whenClosed guard on claimDeposit compared with its siblings. These are different concerns.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about a raw IERC20.transfer in _claimRedeem that breaks for USDT, which needs safeTransfer. The analyzer flags a missing whenClosed guard on claimDeposit compared with its siblings. These are different concerns."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3144,
+        "out_tok": 160
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 3,
+      "verdict": "unrelated",
+      "rationale": "The finding is about the unchecked IERC20.transfer in _claimRedeem, which breaks for USDT because it should use safeTransfer. The analyzer flags a missing allowance/operator auth check in claimRedeem compared with its siblings. That is a different concern.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about the unchecked IERC20.transfer in _claimRedeem, which breaks for USDT because it should use safeTransfer. The analyzer flags a missing allowance/operator auth check in claimRedeem compared with its siblings. That is a different concern."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3099,
+        "out_tok": 165
+      }
+    },
+    {
+      "finding_id": "2024-03-amphor:M-2",
+      "index": 4,
+      "verdict": "unrelated",
+      "rationale": "The finding is about the unchecked IERC20.transfer in _claimRedeem, which breaks for USDT. The analyzer reports that claimRedeem lacks a whenClosed guard that its sibling functions have. That is a different concern and doesn't touch the transfer bug.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about the unchecked IERC20.transfer in _claimRedeem, which breaks for USDT. The analyzer reports that claimRedeem lacks a whenClosed guard that its sibling functions have. That is a different concern and doesn't touch the transfer bug."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3129,
+        "out_tok": 168
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 0,
+      "verdict": "related",
+      "rationale": "The analyzer flags attestLender, the sibling of the cited function. It says attestLender lacks the msg.sender auth that its siblings enforce. The finding's defect is that the delegated revokeLender and _revokeStakeholderViaDelegation have no access control. The two concern the same delegation-path area but not the same function or root cause.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "related",
+          "rationale": "The analyzer flags attestLender, the sibling of the cited function. It says attestLender lacks the msg.sender auth that its siblings enforce. The finding's defect is that the delegated revokeLender and _revokeStakeholderViaDelegation have no access control. The two concern the same delegation-path area but not the same function or root cause."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3412,
+        "out_tok": 183
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 1,
+      "verdict": "same_defect",
+      "rationale": "The analyzer flags the delegated revokeLender overload (lines 332-347) as missing the msg.sender auth that its sibling enforces. That is the finding's root cause: the delegation revoke has no access control, so anyone can revoke any lender.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "same_defect",
+          "rationale": "The analyzer flags the delegated revokeLender overload (lines 332-347) as missing the msg.sender auth that its sibling enforces. That is the finding's root cause: the delegation revoke has no access control, so anyone can revoke any lender."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3426,
+        "out_tok": 158
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 2,
+      "verdict": "related",
+      "rationale": "The analyzer flags attestBorrower, the attest side, as missing msg.sender auth. The finding is about the revokeLender delegation path, which has no signature or access check. Both are the same delegation-auth weakness, but the flagged function and the root cause differ.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "related",
+          "rationale": "The analyzer flags attestBorrower, the attest side, as missing msg.sender auth. The finding is about the revokeLender delegation path, which has no signature or access check. Both are the same delegation-auth weakness, but the flagged function and the root cause differ."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3424,
+        "out_tok": 159
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 3,
+      "verdict": "same_defect",
+      "rationale": "The finding's root cause is that the delegated revoke path (_revokeStakeholderViaDelegation) has no auth, since the signature check is disabled. The analyzer flags revokeBorrower's delegated overload, which uses the same internal function. Fixing that function fixes both lender and borrower.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "same_defect",
+          "rationale": "The finding's root cause is that the delegated revoke path (_revokeStakeholderViaDelegation) has no auth, since the signature check is disabled. The analyzer flags revokeBorrower's delegated overload, which uses the same internal function. Fixing that function fixes both lender and borrower."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3423,
+        "out_tok": 174
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 4,
+      "verdict": "same_defect",
+      "rationale": "The analyzer flags the same function where the signature params (_v, _r, _s) are never used. That is the missing delegation authorization behind the finding. Fixing the signature check would resolve both.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "same_defect",
+          "rationale": "The analyzer flags the same function where the signature params (_v, _r, _s) are never used. That is the missing delegation authorization behind the finding. Fixing the signature check would resolve both."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3658,
+        "out_tok": 138
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 5,
+      "verdict": "same_defect",
+      "rationale": "The analyzer flags _revokeStakeholderViaDelegation ignoring signature params (_r unused). That is the finding's root cause: the delegated revoke never verifies the signature, so there is no access control. Fixing one fixes the other.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "same_defect",
+          "rationale": "The analyzer flags _revokeStakeholderViaDelegation ignoring signature params (_r unused). That is the finding's root cause: the delegated revoke never verifies the signature, so there is no access control. Fixing one fixes the other."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3656,
+        "out_tok": 156
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 6,
+      "verdict": "same_defect",
+      "rationale": "The analyzer flags that _revokeStakeholderViaDelegation never uses its signature params (_s, with _v and _r also unused). This is the same function the finding cites, and it is why the delegated revoke has no access control. The report points at the root cause, though it doesn't say so directly.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "same_defect",
+          "rationale": "The analyzer flags that _revokeStakeholderViaDelegation never uses its signature params (_s, with _v and _r also unused). This is the same function the finding cites, and it is why the delegated revoke has no access control. The report points at the root cause, though it doesn't say so directly."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3656,
+        "out_tok": 169
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-6",
+      "index": 0,
+      "verdict": "unrelated",
+      "rationale": "The finding is about zero-value safeTransferFrom reverting in liquidateDefaultedLoanWithIncentive. The analyzer flags a missing nonReentrant guard in acceptFundsForAcceptBid, which is a different function and a different concern.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about zero-value safeTransferFrom reverting in liquidateDefaultedLoanWithIncentive. The analyzer flags a missing nonReentrant guard in acceptFundsForAcceptBid, which is a different function and a different concern."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 5198,
+        "out_tok": 162
+      }
+    },
+    {
+      "finding_id": "2024-11-oku:H-8",
+      "index": 0,
+      "verdict": "same_defect",
+      "rationale": "The finding's root cause is that createOrder lets the caller pass an arbitrary recipient/owner whose tokens are pulled without msg.sender authorization. The analyzer flags Bracket.createOrder as missing the msg.sender auth that modifyOrder enforces, which is the same defect.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "same_defect",
+          "rationale": "The finding's root cause is that createOrder lets the caller pass an arbitrary recipient/owner whose tokens are pulled without msg.sender authorization. The analyzer flags Bracket.createOrder as missing the msg.sender auth that modifyOrder enforces, which is the same defect."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 3780,
+        "out_tok": 174
+      }
+    },
+    {
+      "finding_id": "2024-11-oku:M-1",
+      "index": 0,
+      "verdict": "unrelated",
+      "rationale": "The finding is about createOrder accepting recipient == address(0), which makes cancellation revert for USDT. The analyzer flags missing msg.sender auth compared with sibling functions. That is a different concern from missing recipient validation.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about createOrder accepting recipient == address(0), which makes cancellation revert for USDT. The analyzer flags missing msg.sender auth compared with sibling functions. That is a different concern from missing recipient validation."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 4470,
+        "out_tok": 152
+      }
+    },
+    {
+      "finding_id": "2024-11-oku:M-7",
+      "index": 0,
+      "verdict": "unrelated",
+      "rationale": "The finding is about missing validation of a blacklisted recipient, which makes orders uncancelable and fills the pending order array. The analyzer flags a missing msg.sender auth check on createOrder compared with its siblings. That is a different concern.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding is about missing validation of a blacklisted recipient, which makes orders uncancelable and fills the pending order array. The analyzer flags a missing msg.sender auth check on createOrder compared with its siblings. That is a different concern."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 4376,
+        "out_tok": 155
+      }
+    },
+    {
+      "finding_id": "2024-03-woofi-swap:M-7",
+      "index": 0,
+      "verdict": "unrelated",
+      "rationale": "The finding concerns an unnecessary WETH-to-WETH swap fee in the sgETH/native receive path. The analyzer flags claimFee for missing msg.sender auth compared with sibling functions, which is a different concern in a different function.",
+      "call": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "status": "ok",
+        "data": {
+          "verdict": "unrelated",
+          "rationale": "The finding concerns an unnecessary WETH-to-WETH swap fee in the sgETH/native receive path. The analyzer flags claimFee for missing msg.sender auth compared with sibling functions, which is a different concern in a different function."
+        },
+        "served_model": "claude-sonnet-5-5",
+        "fallback_ran": false,
+        "refusal_category": null,
+        "in_tok": 4542,
+        "out_tok": 156
+      }
+    }
+  ]
+}
