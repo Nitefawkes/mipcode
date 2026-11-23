@@ -1,0 +1,368 @@
+{
+  "agreement": {
+    "class": {
+      "kappa": 0.5642293810987835,
+      "n": 163,
+      "raw": 0.754601226993865
+    },
+    "n_both_ok": 163,
+    "pattern": {
+      "kappa": 0.874361593462717,
+      "n": 123,
+      "raw": 0.9349593495934959
+    },
+    "would_catch_with": {
+      "mean_jaccard": 0.6901840490797546,
+      "n": 163
+    }
+  },
+  "class_coverage": {
+    "by_severity": {
+      "H": {
+        "adjacent": {
+          "count": 12,
+          "share": 0.17647058823529413
+        },
+        "in_class": {
+          "count": 18,
+          "share": 0.2647058823529412
+        },
+        "n": 68,
+        "out_of_class": {
+          "count": 38,
+          "share": 0.5588235294117647
+        },
+        "unlabeled": {
+          "count": 0,
+          "share": 0.0
+        }
+      },
+      "M": {
+        "adjacent": {
+          "count": 17,
+          "share": 0.17894736842105263
+        },
+        "in_class": {
+          "count": 16,
+          "share": 0.16842105263157894
+        },
+        "n": 95,
+        "out_of_class": {
+          "count": 62,
+          "share": 0.6526315789473685
+        },
+        "unlabeled": {
+          "count": 0,
+          "share": 0.0
+        }
+      }
+    },
+    "overall": {
+      "adjacent": {
+        "count": 29,
+        "share": 0.17791411042944785
+      },
+      "in_class": {
+        "count": 34,
+        "share": 0.2085889570552147
+      },
+      "n": 163,
+      "out_of_class": {
+        "count": 100,
+        "share": 0.6134969325153374
+      },
+      "unlabeled": {
+        "count": 0,
+        "share": 0.0
+      }
+    }
+  },
+  "engine_commit": "ecdf4b0d471b8a869e746e34e3f06d54508a1308",
+  "label_errors": [
+    {
+      "contest": "2024-04-titles",
+      "error": "unresolved: no file in the clone matches 'src/tokens/ERC1155.sol'",
+      "finding_id": "2024-04-titles:M-13",
+      "obligation_site": "https://github.com/Vectorized/solady/blob/91d5f64b39a4d20a3ce1b5e985103b8ea4dc1cfc/src/tokens/ERC1155.sol#L454-L461",
+      "stage": "obligation_site"
+    },
+    {
+      "contest": "2024-05-elfi-protocol",
+      "error": "unresolved: no file in the clone matches 'elfi-perp-contracts/contracts/process/WithdrawProcess.sol'",
+      "finding_id": "2024-05-elfi-protocol:H-22",
+      "obligation_site": "elfi-perp-contracts/contracts/process/WithdrawProcess.sol",
+      "stage": "obligation_site"
+    }
+  ],
+  "miss_buckets": {
+    "empty_tags": {
+      "capability_split_false": {
+        "H": 0,
+        "M": 0
+      },
+      "capability_split_true": {
+        "H": 7,
+        "M": 5
+      }
+    },
+    "n_misses": 62,
+    "tags": {
+      "cross_file_or_dependency_visibility": {
+        "H": 0,
+        "M": 4,
+        "solo": 3,
+        "total": 4
+      },
+      "existing_detector_gap": {
+        "H": 0,
+        "M": 3,
+        "solo": 3,
+        "total": 3
+      },
+      "none_of_these": {
+        "H": 11,
+        "M": 9,
+        "solo": 20,
+        "total": 20
+      },
+      "safety_param_weighting": {
+        "H": 3,
+        "M": 3,
+        "solo": 6,
+        "total": 6
+      },
+      "sibling_guard_asymmetry": {
+        "H": 9,
+        "M": 9,
+        "solo": 17,
+        "total": 18
+      }
+    }
+  },
+  "n_findings": 163,
+  "next_build": {
+    "count": 18,
+    "tie": false,
+    "top": "sibling_guard_asymmetry"
+  },
+  "operational": {
+    "analyzer_by_contest": [
+      {
+        "all_findings_count": 0,
+        "error": null,
+        "n_findings": 0,
+        "name": "2025-05-yearn-ybold"
+      },
+      {
+        "all_findings_count": 1,
+        "error": null,
+        "n_findings": 0,
+        "name": "2024-04-titles"
+      },
+      {
+        "all_findings_count": 0,
+        "error": null,
+        "n_findings": 0,
+        "name": "2024-05-elfi-protocol"
+      },
+      {
+        "all_findings_count": 1,
+        "error": null,
+        "n_findings": 0,
+        "name": "2024-03-amphor"
+      },
+      {
+        "all_findings_count": 36,
+        "error": null,
+        "n_findings": 11,
+        "name": "2024-11-teller-finance-update"
+      },
+      {
+        "all_findings_count": 0,
+        "error": null,
+        "n_findings": 0,
+        "name": "2024-11-vvv-exchange-update"
+      },
+      {
+        "all_findings_count": 0,
+        "error": null,
+        "n_findings": 0,
+        "name": "2024-11-oku"
+      },
+      {
+        "all_findings_count": 7,
+        "error": null,
+        "n_findings": 0,
+        "name": "2025-06-symbiotic-relay"
+      },
+      {
+        "all_findings_count": 0,
+        "error": null,
+        "n_findings": 0,
+        "name": "2024-01-rio-vesting-escrow"
+      },
+      {
+        "all_findings_count": 15,
+        "error": null,
+        "n_findings": 0,
+        "name": "2024-08-winnables-raffles"
+      },
+      {
+        "all_findings_count": 23,
+        "error": null,
+        "n_findings": 15,
+        "name": "2024-02-optimism-2024"
+      },
+      {
+        "all_findings_count": 0,
+        "error": null,
+        "n_findings": 0,
+        "name": "2024-02-radicalxchange"
+      },
+      {
+        "all_findings_count": 2,
+        "error": null,
+        "n_findings": 2,
+        "name": "2024-05-tokensoft-distributor-contracts-update"
+      },
+      {
+        "all_findings_count": 8,
+        "error": null,
+        "n_findings": 0,
+        "name": "2025-04-burve"
+      },
+      {
+        "all_findings_count": 0,
+        "error": null,
+        "n_findings": 0,
+        "name": "2024-03-woofi-swap"
+      },
+      {
+        "all_findings_count": 21,
+        "error": null,
+        "n_findings": 19,
+        "name": "2024-10-morpho-x-index"
+      }
+    ],
+    "capability_split": 12,
+    "fallback_ran_by_model": {},
+    "invalid_by_model": {},
+    "invalid_total": 0,
+    "low_confidence": 0,
+    "n_calls": 389,
+    "refusals_by_model": {},
+    "tokens_and_cost_by_model": {
+      "claude-haiku-5-5": {
+        "est_usd": 0.1511341,
+        "in_tok": 993601,
+        "out_tok": 103548,
+        "priced": true
+      },
+      "claude-opus-5-5": {
+        "est_usd": 2.364768,
+        "in_tok": 378507,
+        "out_tok": 42537,
+        "priced": true
+      },
+      "claude-sonnet-5-5": {
+        "est_usd": 2.456114,
+        "in_tok": 1001162,
+        "out_tok": 45379,
+        "priced": true
+      }
+    },
+    "total_est_usd": 4.9720161,
+    "unlabeled": 0,
+    "unpriced_calls": 0
+  },
+  "outcome": {
+    "based_on": "full_human",
+    "spot_check_present": true,
+    "value": "inconclusive:low|partial"
+  },
+  "partial": {
+    "candidates": false,
+    "labels": false,
+    "same_defect": false
+  },
+  "recall": {
+    "ci": [
+      0.0059084379948573795,
+      0.16670751396958874
+    ],
+    "cls": "in_class",
+    "full": {
+      "ci": [
+        0.0059084379948573795,
+        0.16670751396958874
+      ],
+      "k": 1,
+      "n": 30,
+      "rate": 0.03333333333333333
+    },
+    "full_human": {
+      "ci": [
+        0.0059084379948573795,
+        0.16670751396958874
+      ],
+      "k": 1,
+      "n": 30,
+      "rate": 0.03333333333333333
+    },
+    "hit_ids": [
+      "2024-11-teller-finance-update:M-3"
+    ],
+    "hit_ids_human": [
+      "2024-11-teller-finance-update:M-3"
+    ],
+    "n": 30,
+    "strict": {
+      "ci": [
+        0.0,
+        0.113517091390478
+      ],
+      "k": 0,
+      "n": 30,
+      "rate": 0.0
+    }
+  },
+  "recall_adjacent": {
+    "ci": [
+      0.0,
+      0.14312112541726274
+    ],
+    "cls": "adjacent",
+    "full": {
+      "ci": [
+        0.0,
+        0.14312112541726274
+      ],
+      "k": 0,
+      "n": 23,
+      "rate": 0.0
+    },
+    "full_human": {
+      "ci": [
+        0.0,
+        0.14312112541726274
+      ],
+      "k": 0,
+      "n": 23,
+      "rate": 0.0
+    },
+    "hit_ids": [],
+    "hit_ids_human": [],
+    "n": 23,
+    "strict": {
+      "ci": [
+        0.0,
+        0.14312112541726274
+      ],
+      "k": 0,
+      "n": 23,
+      "rate": 0.0
+    }
+  },
+  "set": "measurement",
+  "small_sample_note": "n=30 in_class findings; Wilson 95% CI [0.006, 0.167]. Sample not topped up or altered (spec section 5)."
+}

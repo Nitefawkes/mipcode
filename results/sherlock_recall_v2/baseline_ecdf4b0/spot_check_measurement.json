@@ -1,0 +1,14 @@
+[
+  {
+    "finding_id": "2024-11-teller-finance-update:M-3",
+    "candidate_index": 1,
+    "verdict": "agree",
+    "reason": "Unused _r signature parameter in _revokeStakeholderViaDelegation directly reflects the disabled delegation signature check."
+  },
+  {
+    "finding_id": "2024-11-teller-finance-update:M-3",
+    "candidate_index": 2,
+    "verdict": "agree",
+    "reason": "Unused _s signature parameter in _revokeStakeholderViaDelegation directly reflects the disabled delegation signature check."
+  }
+]

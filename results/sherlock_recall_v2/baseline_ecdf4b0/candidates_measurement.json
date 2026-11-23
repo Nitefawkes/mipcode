@@ -1,0 +1,78 @@
+{
+  "set": "measurement",
+  "partial": false,
+  "rows": [
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 0,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "parameter_sink_review",
+        "symbol": "MarketRegistry._revokeStakeholderViaDelegation",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 1192,
+        "end_line": 1208,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "parameter _v of MarketRegistry._revokeStakeholderViaDelegation is never read in body or modifiers"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 1,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "parameter_sink_review",
+        "symbol": "MarketRegistry._revokeStakeholderViaDelegation",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 1192,
+        "end_line": 1208,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "parameter _r of MarketRegistry._revokeStakeholderViaDelegation is never read in body or modifiers"
+        ]
+      }
+    },
+    {
+      "finding_id": "2024-11-teller-finance-update:M-3",
+      "index": 2,
+      "closeness": "file",
+      "site": {
+        "repo": "sherlock-audit/2024-11-teller-finance-update",
+        "ref": "0c8535728f97d37a4052d2a25909d28db886a422",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "line_start": 332,
+        "line_end": 338,
+        "external": false
+      },
+      "analyzer": {
+        "detector": "parameter_sink_review",
+        "symbol": "MarketRegistry._revokeStakeholderViaDelegation",
+        "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+        "start_line": 1192,
+        "end_line": 1208,
+        "resolution_source": "static_ast",
+        "evidence": [
+          "parameter _s of MarketRegistry._revokeStakeholderViaDelegation is never read in body or modifiers"
+        ]
+      }
+    }
+  ]
+}
