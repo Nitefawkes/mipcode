@@ -1,0 +1,1421 @@
+{
+  "set": "measurement",
+  "engine_commit": "b7de125a9bab1e9b1a48c46e4f563afb33e550da",
+  "contests": [
+    {
+      "name": "2025-05-yearn-ybold",
+      "companion_repo": "sherlock-audit/2025-05-yearn-ybold",
+      "resolved_sha": "88a3b89c05fd6e59ec130c79659195cd05d872af",
+      "files_scanned": 28,
+      "production_files": 20,
+      "production_lines": 1315,
+      "wall_ms": 1235.1,
+      "all_findings_count": 0,
+      "findings": []
+    },
+    {
+      "name": "2024-04-titles",
+      "companion_repo": "sherlock-audit/2024-04-titles",
+      "resolved_sha": "d7f60952df22da00b772db5d3a8272a988546089",
+      "files_scanned": 14,
+      "production_files": 8,
+      "production_lines": 1763,
+      "wall_ms": 1134.3,
+      "all_findings_count": 1,
+      "findings": []
+    },
+    {
+      "name": "2024-05-elfi-protocol",
+      "companion_repo": "sherlock-audit/2024-05-elfi-protocol",
+      "resolved_sha": "8a1a01804a7de7f73a04d794bf6b8104528681ad",
+      "files_scanned": 118,
+      "production_files": 115,
+      "production_lines": 12286,
+      "wall_ms": 3601.4,
+      "all_findings_count": 0,
+      "findings": []
+    },
+    {
+      "name": "2024-03-amphor",
+      "companion_repo": "sherlock-audit/2024-03-amphor",
+      "resolved_sha": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+      "files_scanned": 57,
+      "production_files": 6,
+      "production_lines": 2098,
+      "wall_ms": 3801.3,
+      "all_findings_count": 7,
+      "findings": [
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AsyncSynthVault.close",
+          "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+          "start_line": 286,
+          "end_line": 295,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing whenNotPaused enforced by sibling(s) claimAndRequestRedeem, claimRedeem, open (+1) on _asset, lastSavedBalance"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AsyncSynthVault.close",
+          "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+          "start_line": 286,
+          "end_line": 295,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "omits state-sync call _settle() invoked by sibling(s) open, settle on lastSavedBalance"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AsyncSynthVault.claimDeposit",
+          "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+          "start_line": 508,
+          "end_line": 514,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing whenClosed enforced by sibling(s) claimAndRequestDeposit, claimAndRequestDepositWithPermit, claimAndRequestRedeem (+6) on _update, epochs"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AsyncSynthVault.claimRedeem",
+          "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+          "start_line": 521,
+          "end_line": 527,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing allowance/operator auth enforced by sibling(s) claimAndRequestRedeem, close on _asset"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AsyncSynthVault.claimRedeem",
+          "path": "asynchronous-vault/src/AsyncSynthVault.sol",
+          "start_line": 521,
+          "end_line": 527,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing whenClosed enforced by sibling(s) claimAndRequestDeposit, claimAndRequestDepositWithPermit, claimAndRequestRedeem (+7) on _asset, epochs"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "VaultZapper.withdrawNativeToken",
+          "path": "asynchronous-vault/src/VaultZapper.sol",
+          "start_line": 87,
+          "end_line": 89,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing whenNotPaused enforced by sibling(s) zapAndClaimAndRequestDeposit, zapAndDeposit, zapAndRequestDeposit on ETH transfer"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2024-11-teller-finance-update",
+      "companion_repo": "sherlock-audit/2024-11-teller-finance-update",
+      "resolved_sha": "0c8535728f97d37a4052d2a25909d28db886a422",
+      "files_scanned": 213,
+      "production_files": 125,
+      "production_lines": 20113,
+      "wall_ms": 6511.1,
+      "all_findings_count": 43,
+      "findings": [
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "CollateralManager.withdraw",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/CollateralManager.sol",
+          "start_line": 278,
+          "end_line": 286,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyTellerV2 enforced by sibling(s) lenderClaimCollateral, lenderClaimCollateralWithRecipient, liquidateCollateral on _withdraw"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "LenderCommitmentForwarder_U1.deleteCommitment",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/LenderCommitmentForwarder/LenderCommitmentForwarder_U1.sol",
+          "start_line": 335,
+          "end_line": 342,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing _msgSender() check enforced by sibling(s) createCommitmentWithUniswap, updateCommitment on commitments"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "LenderCommitmentGroup_Smart.acceptFundsForAcceptBid",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/LenderCommitmentForwarder/extensions/LenderCommitmentGroup/LenderCommitmentGroup_Smart.sol",
+          "start_line": 518,
+          "end_line": 574,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) addPrincipalToCommitmentGroup, burnSharesToWithdrawEarnings, liquidateDefaultedLoanWithIncentive on principalToken"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "MarketRegistry.attestLender",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+          "start_line": 301,
+          "end_line": 318,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing msg.sender auth enforced by sibling(s) attestLender on markets"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "MarketRegistry.revokeLender",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+          "start_line": 332,
+          "end_line": 347,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing msg.sender auth enforced by sibling(s) revokeLender on markets"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "MarketRegistry.attestBorrower",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+          "start_line": 379,
+          "end_line": 396,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing msg.sender auth enforced by sibling(s) attestBorrower on markets"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "MarketRegistry.revokeBorrower",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+          "start_line": 412,
+          "end_line": 427,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing msg.sender auth enforced by sibling(s) revokeBorrower on markets"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CollateralManager.onERC1155Received",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/CollateralManager.sol",
+          "start_line": 611,
+          "end_line": 624,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter id of CollateralManager.onERC1155Received is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CollateralManager.onERC1155Received",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/CollateralManager.sol",
+          "start_line": 611,
+          "end_line": 624,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter value of CollateralManager.onERC1155Received is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CollateralManager.onERC1155BatchReceived",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/CollateralManager.sol",
+          "start_line": 626,
+          "end_line": 643,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _values of CollateralManager.onERC1155BatchReceived is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CollateralEscrowV1.onERC1155Received",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/escrow/CollateralEscrowV1.sol",
+          "start_line": 228,
+          "end_line": 241,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter id of CollateralEscrowV1.onERC1155Received is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CollateralEscrowV1.onERC1155Received",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/escrow/CollateralEscrowV1.sol",
+          "start_line": 228,
+          "end_line": 241,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter value of CollateralEscrowV1.onERC1155Received is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CollateralEscrowV1.onERC1155BatchReceived",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/escrow/CollateralEscrowV1.sol",
+          "start_line": 243,
+          "end_line": 260,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _values of CollateralEscrowV1.onERC1155BatchReceived is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "MarketRegistry._revokeStakeholderViaDelegation",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+          "start_line": 1192,
+          "end_line": 1208,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _v of MarketRegistry._revokeStakeholderViaDelegation is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "MarketRegistry._revokeStakeholderViaDelegation",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+          "start_line": 1192,
+          "end_line": 1208,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _r of MarketRegistry._revokeStakeholderViaDelegation is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "MarketRegistry._revokeStakeholderViaDelegation",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/MarketRegistry.sol",
+          "start_line": 1192,
+          "end_line": 1208,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _s of MarketRegistry._revokeStakeholderViaDelegation is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "TellerV2Storage_G7.__pauserRoleBearer",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/TellerV2Storage.sol",
+          "start_line": 166,
+          "end_line": 166,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable __pauserRoleBearer is declared in TellerV2Storage_G7 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "TellerV2Storage_G7.__liquidationsPaused",
+          "path": "teller-protocol-v2-audit-2024/packages/contracts/contracts/TellerV2Storage.sol",
+          "start_line": 167,
+          "end_line": 167,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable __liquidationsPaused is declared in TellerV2Storage_G7 and never read in any method or modifier"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2024-11-vvv-exchange-update",
+      "companion_repo": "sherlock-audit/2024-11-vvv-exchange-update",
+      "resolved_sha": "1791f41b310489aaa66de349ef1b9e4bd331f14b",
+      "files_scanned": 34,
+      "production_files": 11,
+      "production_lines": 2110,
+      "wall_ms": 1652.5,
+      "all_findings_count": 0,
+      "findings": []
+    },
+    {
+      "name": "2024-11-oku",
+      "companion_repo": "sherlock-audit/2024-11-oku",
+      "resolved_sha": "ee3f781a73d65e33fb452c9a44eb1337c5cfdbd6",
+      "files_scanned": 33,
+      "production_files": 33,
+      "production_lines": 4260,
+      "wall_ms": 1580.3,
+      "all_findings_count": 1,
+      "findings": [
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "Bracket.createOrder",
+          "path": "oku-custom-order-types/contracts/automatedTrigger/Bracket.sol",
+          "start_line": 184,
+          "end_line": 213,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing msg.sender auth enforced by sibling(s) fillStopLimitOrder, modifyOrder on orders"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2025-06-symbiotic-relay",
+      "companion_repo": "sherlock-audit/2025-06-symbiotic-relay",
+      "resolved_sha": "435a21fd81bcd588439feef3108580f535b9e5eb",
+      "files_scanned": 143,
+      "production_files": 73,
+      "production_lines": 9746,
+      "wall_ms": 10303.9,
+      "all_findings_count": 7,
+      "findings": []
+    },
+    {
+      "name": "2024-01-rio-vesting-escrow",
+      "companion_repo": "sherlock-audit/2024-01-rio-vesting-escrow",
+      "resolved_sha": "2d14c2b84b69c53a45c81aa4f907af9617f9a94f",
+      "files_scanned": 9,
+      "production_files": 6,
+      "production_lines": 631,
+      "wall_ms": 831.9,
+      "all_findings_count": 0,
+      "findings": []
+    },
+    {
+      "name": "2024-08-winnables-raffles",
+      "companion_repo": "sherlock-audit/2024-08-winnables-raffles",
+      "resolved_sha": "81b28633d0f450e33a8b32976e17122418f5d47e",
+      "files_scanned": 25,
+      "production_files": 12,
+      "production_lines": 1402,
+      "wall_ms": 972.0,
+      "all_findings_count": 16,
+      "findings": []
+    },
+    {
+      "name": "2024-02-optimism-2024",
+      "companion_repo": "sherlock-audit/2024-02-optimism-2024",
+      "resolved_sha": "f216b0d3ad08c1a0ead557ea74691aaefd5fd489",
+      "files_scanned": 260,
+      "production_files": 114,
+      "production_lines": 17352,
+      "wall_ms": 7088.0,
+      "all_findings_count": 25,
+      "findings": [
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "L1StandardBridge.depositERC20To",
+          "path": "optimism/packages/contracts-bedrock/src/L1/L1StandardBridge.sol",
+          "start_line": 163,
+          "end_line": 175,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyEOA enforced by sibling(s) depositERC20 on deposits"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "StandardBridge.bridgeERC20To",
+          "path": "optimism/packages/contracts-bedrock/src/universal/StandardBridge.sol",
+          "start_line": 218,
+          "end_line": 230,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyEOA enforced by sibling(s) bridgeERC20, finalizeBridgeERC20 on deposits"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "OptimismPortal.spacer_53_0_1",
+          "path": "optimism/packages/contracts-bedrock/src/L1/OptimismPortal.sol",
+          "start_line": 54,
+          "end_line": 54,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_53_0_1 is declared in OptimismPortal and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "OptimismPortal2.spacer_52_0_32",
+          "path": "optimism/packages/contracts-bedrock/src/L1/OptimismPortal2.sol",
+          "start_line": 58,
+          "end_line": 58,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_52_0_32 is declared in OptimismPortal2 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "OptimismPortal2.spacer_53_0_1",
+          "path": "optimism/packages/contracts-bedrock/src/L1/OptimismPortal2.sol",
+          "start_line": 63,
+          "end_line": 63,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_53_0_1 is declared in OptimismPortal2 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "OptimismPortal2.spacer_54_0_20",
+          "path": "optimism/packages/contracts-bedrock/src/L1/OptimismPortal2.sol",
+          "start_line": 71,
+          "end_line": 71,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_54_0_20 is declared in OptimismPortal2 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer0.spacer_0_0_20",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 19,
+          "end_line": 19,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_0_0_20 is declared in CrossDomainMessengerLegacySpacer0 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer1.spacer_1_0_1600",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 32,
+          "end_line": 32,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_1_0_1600 is declared in CrossDomainMessengerLegacySpacer1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer1.spacer_51_0_20",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 38,
+          "end_line": 38,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_51_0_20 is declared in CrossDomainMessengerLegacySpacer1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer1.spacer_52_0_1568",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 44,
+          "end_line": 44,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_52_0_1568 is declared in CrossDomainMessengerLegacySpacer1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer1.spacer_101_0_1",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 50,
+          "end_line": 50,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_101_0_1 is declared in CrossDomainMessengerLegacySpacer1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer1.spacer_102_0_1568",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 56,
+          "end_line": 56,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_102_0_1568 is declared in CrossDomainMessengerLegacySpacer1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer1.spacer_151_0_32",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 61,
+          "end_line": 61,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_151_0_32 is declared in CrossDomainMessengerLegacySpacer1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer1.spacer_152_0_1568",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 66,
+          "end_line": 66,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_152_0_1568 is declared in CrossDomainMessengerLegacySpacer1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer1.spacer_201_0_32",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 71,
+          "end_line": 71,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_201_0_32 is declared in CrossDomainMessengerLegacySpacer1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "CrossDomainMessengerLegacySpacer1.spacer_202_0_32",
+          "path": "optimism/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol",
+          "start_line": 76,
+          "end_line": 76,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_202_0_32 is declared in CrossDomainMessengerLegacySpacer1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "OptimismMintableERC20Factory.spacer_0_2_30",
+          "path": "optimism/packages/contracts-bedrock/src/universal/OptimismMintableERC20Factory.sol",
+          "start_line": 18,
+          "end_line": 18,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private state variable spacer_0_2_30 is declared in OptimismMintableERC20Factory and never read in any method or modifier"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2024-02-radicalxchange",
+      "companion_repo": "sherlock-audit/2024-02-radicalxchange",
+      "resolved_sha": "459dfbfa73f74ed3422e894f6ff5fe2bbed146dd",
+      "files_scanned": 55,
+      "production_files": 52,
+      "production_lines": 3398,
+      "wall_ms": 1197.4,
+      "all_findings_count": 0,
+      "findings": []
+    },
+    {
+      "name": "2024-05-tokensoft-distributor-contracts-update",
+      "companion_repo": "sherlock-audit/2024-05-tokensoft-distributor-contracts-update",
+      "resolved_sha": "67edd899612619b0acefdcb0783ef7a8a75caeac",
+      "files_scanned": 91,
+      "production_files": 78,
+      "production_lines": 8485,
+      "wall_ms": 2052.0,
+      "all_findings_count": 2,
+      "findings": [
+        {
+          "detector": "state_sink_review",
+          "symbol": "FlatPriceSale_v_2_1.PER_USER_END_TIME",
+          "path": "contracts/packages/hardhat/contracts/sale/v2.1/FlatPriceSale.sol",
+          "start_line": 106,
+          "end_line": 106,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "internal constant PER_USER_END_TIME is declared in FlatPriceSale_v_2_1 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "FlatPriceSale.PER_USER_END_TIME",
+          "path": "contracts/packages/hardhat/contracts/sale/v2/FlatPriceSale.sol",
+          "start_line": 108,
+          "end_line": 108,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "internal constant PER_USER_END_TIME is declared in FlatPriceSale and never read in any method or modifier"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2025-04-burve",
+      "companion_repo": "sherlock-audit/2025-04-burve",
+      "resolved_sha": "44cba36e2a0c3cd7b6999459bf7746db92f8cc0a",
+      "files_scanned": 131,
+      "production_files": 60,
+      "production_lines": 8433,
+      "wall_ms": 3608.5,
+      "all_findings_count": 8,
+      "findings": []
+    },
+    {
+      "name": "2024-03-woofi-swap",
+      "companion_repo": "sherlock-audit/2024-03-woofi-swap",
+      "resolved_sha": "65185691c91541e33f84b77d4c6290182f137092",
+      "files_scanned": 87,
+      "production_files": 81,
+      "production_lines": 15038,
+      "wall_ms": 2489.3,
+      "all_findings_count": 12,
+      "findings": [
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooCrossChainRouterV3.claimFee",
+          "path": "WooPoolV2/contracts/CrossChain/WooCrossChainRouterV3.sol",
+          "start_line": 264,
+          "end_line": 274,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing msg.sender auth enforced by sibling(s) inCaseTokenGotStuck, sgReceive on ETH transfer"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooCrossChainRouterV4.claimFee",
+          "path": "WooPoolV2/contracts/CrossChain/WooCrossChainRouterV4.sol",
+          "start_line": 207,
+          "end_line": 217,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing msg.sender auth enforced by sibling(s) inCaseTokenGotStuck, sgReceive on ETH transfer"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooFeeManager.collectFee",
+          "path": "WooPoolV2/contracts/WooFeeManager.sol",
+          "start_line": 88,
+          "end_line": 96,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyAdmin enforced by sibling(s) addRebates, distributeFees on rebateAmount"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooPPV2.swap",
+          "path": "WooPoolV2/contracts/WooPPV2.sol",
+          "start_line": 152,
+          "end_line": 170,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyAdmin enforced by sibling(s) deposit, migrateToNewPool, repayPrincipal (+7) on tokenInfos"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooPPV3.swap",
+          "path": "WooPoolV2/contracts/WooPPV3/WooPPV3.sol",
+          "start_line": 122,
+          "end_line": 141,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyAdmin enforced by sibling(s) claimFee, deposit, migrateToNewPool (+9) on tokenInfos, unclaimedFee"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WOOFiVaultV2.earn",
+          "path": "WooPoolV2/contracts/earn/VaultV2.sol",
+          "start_line": 173,
+          "end_line": 179,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) deposit, withdraw on want"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooLendingManager.accureInterest",
+          "path": "WooPoolV2/contracts/earn/WooLendingManager.sol",
+          "start_line": 150,
+          "end_line": 166,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyBorrower enforced by sibling(s) repayAll, repayPrincipal, repayWeekly on borrowedInterest"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooLendingManagerV1_2.accureInterest",
+          "path": "WooPoolV2/contracts/earn/WooLendingManagerV1_2.sol",
+          "start_line": 161,
+          "end_line": 182,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyBorrower enforced by sibling(s) repayAll, repayPrincipal, repayWeekly on interests"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooSuperChargerVaultV2.endWeeklySettle",
+          "path": "WooPoolV2/contracts/earn/WooSuperChargerVaultV2.sol",
+          "start_line": 397,
+          "end_line": 439,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing whenNotPaused enforced by sibling(s) instantWithdraw, instantWithdrawAll, migrateToNewVault (+2) on _burn, instantWithdrawnAmount"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooSuperChargerVaultV2.endWeeklySettle",
+          "path": "WooPoolV2/contracts/earn/WooSuperChargerVaultV2.sol",
+          "start_line": 397,
+          "end_line": 439,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) instantWithdraw, instantWithdrawAll, migrateToNewVault on _burn, instantWithdrawnAmount"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooSuperChargerVaultV2.inCaseTokenGotStuck",
+          "path": "WooPoolV2/contracts/earn/WooSuperChargerVaultV2.sol",
+          "start_line": 462,
+          "end_line": 469,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing whenNotPaused enforced by sibling(s) instantWithdraw, instantWithdrawAll on ETH transfer"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "WooSuperChargerVaultV2.inCaseTokenGotStuck",
+          "path": "WooPoolV2/contracts/earn/WooSuperChargerVaultV2.sol",
+          "start_line": 462,
+          "end_line": 469,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) instantWithdraw, instantWithdrawAll on ETH transfer"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2024-10-morpho-x-index",
+      "companion_repo": "sherlock-audit/2024-10-morpho-x-index",
+      "resolved_sha": "2f125406e0dd3b1fc029b9a47fe97bfbf906fce2",
+      "files_scanned": 556,
+      "production_files": 478,
+      "production_lines": 121189,
+      "wall_ms": 15337.9,
+      "all_findings_count": 58,
+      "findings": [
+        {
+          "detector": "override_modifier_review",
+          "symbol": "OptimisticAuctionRebalanceExtensionV1.startRebalance",
+          "path": "index-coop-smart-contracts/contracts/adapters/OptimisticAuctionRebalanceExtensionV1.sol",
+          "start_line": 276,
+          "end_line": 335,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "override drops security modifier(s) onlyOperator present on AuctionRebalanceExtension.startRebalance"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "OptimisticAuctionRebalanceExtensionV1.assertionDisputedCallback",
+          "path": "index-coop-smart-contracts/contracts/adapters/OptimisticAuctionRebalanceExtensionV1.sol",
+          "start_line": 349,
+          "end_line": 366,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyIfOpen enforced by sibling(s) proposeRebalance, startRebalance on assertionIdToProposalHash, assertionIds"
+          ]
+        },
+        {
+          "detector": "override_modifier_review",
+          "symbol": "GlobalOptimisticAuctionRebalanceExtension.startRebalance",
+          "path": "index-coop-smart-contracts/contracts/global-extensions/GlobalOptimisticAuctionRebalanceExtension.sol",
+          "start_line": 232,
+          "end_line": 291,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "override drops security modifier(s) onlyOperator present on GlobalAuctionRebalanceExtension.startRebalance"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "BaseManagerV2.emergencyReplaceProtectedModule",
+          "path": "index-coop-smart-contracts/contracts/manager/BaseManagerV2.sol",
+          "start_line": 460,
+          "end_line": 474,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyOperator enforced by sibling(s) emergencyRemoveProtectedModule, resolveEmergency on emergencies"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "Timelock.cancelTransaction",
+          "path": "index-coop-smart-contracts/external/contracts/compound/CompoundTimelock.sol",
+          "start_line": 240,
+          "end_line": 247,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing getBlockTimestamp() check enforced by sibling(s) executeTransaction, queueTransaction on queuedTransactions"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AirdropModule.removeModule",
+          "path": "index-coop-smart-contracts/external/contracts/set/AirdropModule.sol",
+          "start_line": 248,
+          "end_line": 256,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) addAirdrop, removeAirdrop, updateAirdropFee (+2) on airdropSettings, isAirdrop"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AuctionRebalanceModuleV1.removeModule",
+          "path": "index-coop-smart-contracts/external/contracts/set/AuctionRebalanceModuleV1.sol",
+          "start_line": 530,
+          "end_line": 539,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) setAnyoneBid, setBidderStatus on permissionInfo"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "ClaimModule.removeModule",
+          "path": "index-coop-smart-contracts/external/contracts/set/ClaimModule.sol",
+          "start_line": 264,
+          "end_line": 289,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) addClaim, batchAddClaim, batchRemoveClaim (+1) on claimSettingsStatus, rewardPoolList"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "CompoundLeverageModule.addCollateralAssets",
+          "path": "index-coop-smart-contracts/external/contracts/set/CompoundLeverageModule.sol",
+          "start_line": 528,
+          "end_line": 544,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) removeCollateralAssets, removeModule on collateralCTokenEnabled"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "CompoundLeverageModule.addBorrowAssets",
+          "path": "index-coop-smart-contracts/external/contracts/set/CompoundLeverageModule.sol",
+          "start_line": 580,
+          "end_line": 598,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) removeBorrowAssets, removeModule on borrowCTokenEnabled"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "CustomOracleNavIssuanceModule.removeModule",
+          "path": "index-coop-smart-contracts/external/contracts/set/CustomOracleNAVIssuanceModule.sol",
+          "start_line": 463,
+          "end_line": 470,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) addReserveAsset, editFeeRecipient, editManagerFee (+2) on isReserveAsset, navIssuanceSettings"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "DebtIssuanceModule.removeModule",
+          "path": "index-coop-smart-contracts/external/contracts/set/DebtIssuanceModule.sol",
+          "start_line": 332,
+          "end_line": 335,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) registerToIssuanceModule, unregisterFromIssuanceModule, updateFeeRecipient (+2) on issuanceSettings"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "GeneralIndexModule.removeModule",
+          "path": "index-coop-smart-contracts/external/contracts/set/GeneralIndexModule.sol",
+          "start_line": 531,
+          "end_line": 540,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) raiseAssetTargets, setAnyoneTrade, setRaiseTargetPercentage (+2) on permissionInfo, rebalanceInfo"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "StreamingFeeModule.removeModule",
+          "path": "index-coop-smart-contracts/external/contracts/set/StreamingFeeModule.sol",
+          "start_line": 139,
+          "end_line": 141,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyValidAndInitializedSet enforced by sibling(s) accrueFee, updateFeeRecipient, updateStreamingFee on feeStates"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "Timelock.cancelTransaction",
+          "path": "index-coop-smart-contracts/external/contracts/uniswap/UniswapTimelock.sol",
+          "start_line": 262,
+          "end_line": 269,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing getBlockTimestamp() check enforced by sibling(s) executeTransaction, queueTransaction on queuedTransactions"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AirdropModule.removeModule",
+          "path": "index-protocol/contracts/protocol/modules/v1/AirdropModule.sol",
+          "start_line": 248,
+          "end_line": 256,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) addAirdrop, removeAirdrop, updateAirdropFee (+2) on airdropSettings, isAirdrop"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AuctionRebalanceModuleV1.removeModule",
+          "path": "index-protocol/contracts/protocol/modules/v1/AuctionRebalanceModuleV1.sol",
+          "start_line": 530,
+          "end_line": 539,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) setAnyoneBid, setBidderStatus on permissionInfo"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "ClaimModule.removeModule",
+          "path": "index-protocol/contracts/protocol/modules/v1/ClaimModule.sol",
+          "start_line": 264,
+          "end_line": 289,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) addClaim, batchAddClaim, batchRemoveClaim (+1) on claimSettingsStatus, rewardPoolList"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "CompoundLeverageModule.addCollateralAssets",
+          "path": "index-protocol/contracts/protocol/modules/v1/CompoundLeverageModule.sol",
+          "start_line": 528,
+          "end_line": 544,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) removeCollateralAssets, removeModule on collateralCTokenEnabled"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "CompoundLeverageModule.addBorrowAssets",
+          "path": "index-protocol/contracts/protocol/modules/v1/CompoundLeverageModule.sol",
+          "start_line": 580,
+          "end_line": 598,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) removeBorrowAssets, removeModule on borrowCTokenEnabled"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "CustomOracleNavIssuanceModule.removeModule",
+          "path": "index-protocol/contracts/protocol/modules/v1/CustomOracleNAVIssuanceModule.sol",
+          "start_line": 473,
+          "end_line": 480,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) addReserveAsset, editFeeRecipient, editManagerFee (+2) on isReserveAsset, navIssuanceSettings"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "DebtIssuanceModule.removeModule",
+          "path": "index-protocol/contracts/protocol/modules/v1/DebtIssuanceModule.sol",
+          "start_line": 335,
+          "end_line": 338,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) registerToIssuanceModule, unregisterFromIssuanceModule, updateFeeRecipient (+2) on issuanceSettings"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "GeneralIndexModule.removeModule",
+          "path": "index-protocol/contracts/protocol/modules/v1/GeneralIndexModule.sol",
+          "start_line": 531,
+          "end_line": 540,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) raiseAssetTargets, setAnyoneTrade, setRaiseTargetPercentage (+2) on permissionInfo, rebalanceInfo"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "MorphoLeverageModule.componentIssueHook",
+          "path": "index-protocol/contracts/protocol/modules/v1/MorphoLeverageModule.sol",
+          "start_line": 547,
+          "end_line": 577,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) enterCollateralPosition, lever on _deposit"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "MorphoLeverageModule.componentRedeemHook",
+          "path": "index-protocol/contracts/protocol/modules/v1/MorphoLeverageModule.sol",
+          "start_line": 586,
+          "end_line": 612,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) delever, deleverToZeroBorrowBalance on _withdraw"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "StreamingFeeModule.removeModule",
+          "path": "index-protocol/contracts/protocol/modules/v1/StreamingFeeModule.sol",
+          "start_line": 139,
+          "end_line": 141,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyValidAndInitializedSet enforced by sibling(s) accrueFee, updateFeeRecipient, updateStreamingFee on feeStates"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "PerpV2BasisTradingModule.removeModule",
+          "path": "index-protocol/contracts/protocol/modules/v2/PerpV2BasisTradingModule.sol",
+          "start_line": 275,
+          "end_line": 285,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) moduleIssueHook, moduleRedeemHook, tradeAndTrackFunding (+4) on feeSettings, settledFunding"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "PerpV2LeverageModuleV2.componentRedeemHook",
+          "path": "index-protocol/contracts/protocol/modules/v2/PerpV2LeverageModuleV2.sol",
+          "start_line": 541,
+          "end_line": 557,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) trade, withdraw on _withdraw"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "NavIssuanceModule.removeModule",
+          "path": "index-protocol/deprecated/NAVIssuanceModule.sol",
+          "start_line": 462,
+          "end_line": 469,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlyManagerAndValidSet enforced by sibling(s) addReserveAsset, editFeeRecipient, editManagerFee (+2) on isReserveAsset, navIssuanceSettings"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "PerpV2LeverageModule.componentRedeemHook",
+          "path": "index-protocol/deprecated/PerpV2LeverageModule.sol",
+          "start_line": 544,
+          "end_line": 560,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing nonReentrant enforced by sibling(s) trade, withdraw on _withdraw"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AToken.redirectInterestStream",
+          "path": "index-protocol/external/contracts/aave/v1/AToken.sol",
+          "start_line": 179,
+          "end_line": 181,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing msg.sender auth enforced by sibling(s) burnOnLiquidation, mintOnDeposit, redirectInterestStreamOf (+1) on _mint, redirectedBalances"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "AToken.redeem",
+          "path": "index-protocol/external/contracts/aave/v1/AToken.sol",
+          "start_line": 218,
+          "end_line": 263,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing msg.sender auth enforced by sibling(s) burnOnLiquidation, mintOnDeposit, redirectInterestStreamOf (+1) on _balances, _mint"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "Timelock.cancelTransaction",
+          "path": "index-protocol/external/contracts/compound/CompoundTimelock.sol",
+          "start_line": 240,
+          "end_line": 247,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing getBlockTimestamp() check enforced by sibling(s) executeTransaction, queueTransaction on queuedTransactions"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "Exchanger.setLastExchangeRateForSynth",
+          "path": "index-protocol/external/contracts/synthetix/Exchanger.sol",
+          "start_line": 655,
+          "end_line": 658,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing exchangeRates() check enforced by sibling(s) exchange, exchangeOnBehalf, exchangeOnBehalfWithTracking (+2) on lastExchangeRate"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "Timelock.cancelTransaction",
+          "path": "index-protocol/external/contracts/uniswap/v2/UniswapTimelock.sol",
+          "start_line": 262,
+          "end_line": 269,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing getBlockTimestamp() check enforced by sibling(s) executeTransaction, queueTransaction on queuedTransactions"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "UniswapV3Pool.burn",
+          "path": "index-protocol/external/contracts/uniswap/v3/UniswapV3Pool.sol",
+          "start_line": 517,
+          "end_line": 543,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing balance0() check enforced by sibling(s) mint, swap on liquidity"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "UniswapV3Pool.burn",
+          "path": "index-protocol/external/contracts/uniswap/v3/UniswapV3Pool.sol",
+          "start_line": 517,
+          "end_line": 543,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing balance1() check enforced by sibling(s) mint, swap on liquidity"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "UniswapV3Pool.swap",
+          "path": "index-protocol/external/contracts/uniswap/v3/UniswapV3Pool.sol",
+          "start_line": 596,
+          "end_line": 788,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing lock enforced by sibling(s) burn, collect, collectProtocol (+4) on liquidity, protocolFees"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "UniswapV3Pool.swap",
+          "path": "index-protocol/external/contracts/uniswap/v3/UniswapV3Pool.sol",
+          "start_line": 596,
+          "end_line": 788,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "omits state-sync call _updatePosition() invoked by sibling(s) burn, mint on liquidity"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "MigrationExtension.receiveFlashLoan",
+          "path": "index-coop-smart-contracts/contracts/adapters/MigrationExtension.sol",
+          "start_line": 345,
+          "end_line": 357,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter tokens of MigrationExtension.receiveFlashLoan is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "AaveV2StakedTokenIncentivesController.initialize",
+          "path": "index-coop-smart-contracts/external/contracts/aaveV2/AaveV2StakedTokenIncentivesController.sol",
+          "start_line": 55,
+          "end_line": 58,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter addressesProvider of AaveV2StakedTokenIncentivesController.initialize is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "AaveV2StakedTokenIncentivesController.initialize",
+          "path": "index-protocol/external/contracts/aave/v2/AaveV2StakedTokenIncentivesController.sol",
+          "start_line": 55,
+          "end_line": 58,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter addressesProvider of AaveV2StakedTokenIncentivesController.initialize is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "FlashMintHyETH._redeemExactSetForETH",
+          "path": "index-coop-smart-contracts/contracts/exchangeIssuance/FlashMintHyETH.sol",
+          "start_line": 393,
+          "end_line": 412,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _minETHOut of FlashMintHyETH._redeemExactSetForETH is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "FlashMintHyETH._depositIntoPendle",
+          "path": "index-coop-smart-contracts/contracts/exchangeIssuance/FlashMintHyETH.sol",
+          "start_line": 548,
+          "end_line": 555,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _sy of FlashMintHyETH._depositIntoPendle is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "FlashMintHyETH._withdrawFromPendle",
+          "path": "index-coop-smart-contracts/contracts/exchangeIssuance/FlashMintHyETH.sol",
+          "start_line": 579,
+          "end_line": 596,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _pt of FlashMintHyETH._withdrawFromPendle is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "FlashMintHyETHV2._redeemExactSetForETH",
+          "path": "index-coop-smart-contracts/contracts/exchangeIssuance/FlashMintHyETHV2.sol",
+          "start_line": 407,
+          "end_line": 426,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _minETHOut of FlashMintHyETHV2._redeemExactSetForETH is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "FlashMintHyETHV2._depositIntoPendle",
+          "path": "index-coop-smart-contracts/contracts/exchangeIssuance/FlashMintHyETHV2.sol",
+          "start_line": 564,
+          "end_line": 571,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _sy of FlashMintHyETHV2._depositIntoPendle is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "FlashMintHyETHV2._withdrawFromPendle",
+          "path": "index-coop-smart-contracts/contracts/exchangeIssuance/FlashMintHyETHV2.sol",
+          "start_line": 595,
+          "end_line": 612,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter _pt of FlashMintHyETHV2._withdrawFromPendle is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "FlashMintNotional._mintWrappedFCashPositions",
+          "path": "index-coop-smart-contracts/contracts/exchangeIssuance/FlashMintNotional.sol",
+          "start_line": 640,
+          "end_line": 672,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter componentsBought of FlashMintNotional._mintWrappedFCashPositions is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "GovernancePowerDelegationERC20._writeSnapshot",
+          "path": "index-protocol/external/contracts/aave/v1/AaveTokenV2Mintable.sol",
+          "start_line": 1075,
+          "end_line": 1097,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter oldValue of GovernancePowerDelegationERC20._writeSnapshot is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "ZeroExApiAdapter.UNISWAP_V3_PATH_FEE_SIZE",
+          "path": "index-protocol/contracts/protocol/integration/exchange/ZeroExApiAdapter.sol",
+          "start_line": 58,
+          "end_line": 58,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private constant UNISWAP_V3_PATH_FEE_SIZE is declared in ZeroExApiAdapter and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "AaveTokenV2.DECIMALS",
+          "path": "index-protocol/external/contracts/aave/v1/AaveTokenV2Mintable.sol",
+          "start_line": 1129,
+          "end_line": 1129,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "internal constant DECIMALS is declared in AaveTokenV2 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "AaveTokenV2.EIP712_DOMAIN",
+          "path": "index-protocol/external/contracts/aave/v1/AaveTokenV2Mintable.sol",
+          "start_line": 1147,
+          "end_line": 1147,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "internal constant EIP712_DOMAIN is declared in AaveTokenV2 and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "LendingPoolAddressesProvider.LENDING_POOL_FLASHLOAN_PROVIDER",
+          "path": "index-protocol/external/contracts/aave/v1/LendingPoolAddressesProvider.sol",
+          "start_line": 39,
+          "end_line": 39,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private constant LENDING_POOL_FLASHLOAN_PROVIDER is declared in LendingPoolAddressesProvider and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "LendingPoolAddressesProvider.ETHEREUM_ADDRESS",
+          "path": "index-protocol/external/contracts/aave/v1/LendingPoolAddressesProvider.sol",
+          "start_line": 41,
+          "end_line": 41,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private constant ETHEREUM_ADDRESS is declared in LendingPoolAddressesProvider and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "LendingPoolAddressesProvider.WALLET_BALANCE_PROVIDER",
+          "path": "index-protocol/external/contracts/aave/v1/LendingPoolAddressesProvider.sol",
+          "start_line": 45,
+          "end_line": 45,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private constant WALLET_BALANCE_PROVIDER is declared in LendingPoolAddressesProvider and never read in any method or modifier"
+          ]
+        }
+      ]
+    }
+  ]
+}
