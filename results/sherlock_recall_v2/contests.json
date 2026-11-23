@@ -1,0 +1,229 @@
+{
+  "contests": [
+    {
+      "companion_repo": "sherlock-audit/2025-05-yearn-ybold",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2025-05-yearn-ybold-judging",
+      "n_findings": 3,
+      "name": "2025-05-yearn-ybold",
+      "reason": "eligible",
+      "resolved_sha": "88a3b89c05fd6e59ec130c79659195cd05d872af",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-04-titles",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-04-titles-judging",
+      "n_findings": 17,
+      "name": "2024-04-titles",
+      "reason": "eligible",
+      "resolved_sha": "d7f60952df22da00b772db5d3a8272a988546089",
+      "sol_share": 0.9642857142857143
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-05-elfi-protocol",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-05-elfi-protocol-judging",
+      "n_findings": 57,
+      "name": "2024-05-elfi-protocol",
+      "reason": "eligible",
+      "resolved_sha": "8a1a01804a7de7f73a04d794bf6b8104528681ad",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-03-amphor",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-03-amphor-judging",
+      "n_findings": 5,
+      "name": "2024-03-amphor",
+      "reason": "eligible",
+      "resolved_sha": "6c797025ffe296e04607abf74400ff2bb36a7de3",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-11-teller-finance-update",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-11-teller-finance-update-judging",
+      "n_findings": 11,
+      "name": "2024-11-teller-finance-update",
+      "reason": "eligible",
+      "resolved_sha": "0c8535728f97d37a4052d2a25909d28db886a422",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-11-vvv-exchange-update",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-11-vvv-exchange-update-judging",
+      "n_findings": 1,
+      "name": "2024-11-vvv-exchange-update",
+      "reason": "eligible",
+      "resolved_sha": "1791f41b310489aaa66de349ef1b9e4bd331f14b",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-11-oku",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-11-oku-judging",
+      "n_findings": 19,
+      "name": "2024-11-oku",
+      "reason": "eligible",
+      "resolved_sha": "ee3f781a73d65e33fb452c9a44eb1337c5cfdbd6",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2025-06-symbiotic-relay",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2025-06-symbiotic-relay-judging",
+      "n_findings": 7,
+      "name": "2025-06-symbiotic-relay",
+      "reason": "eligible",
+      "resolved_sha": "435a21fd81bcd588439feef3108580f535b9e5eb",
+      "sol_share": 0.8888888888888888
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-01-rio-vesting-escrow",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-01-rio-vesting-escrow-judging",
+      "n_findings": 1,
+      "name": "2024-01-rio-vesting-escrow",
+      "reason": "eligible",
+      "resolved_sha": "2d14c2b84b69c53a45c81aa4f907af9617f9a94f",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-08-winnables-raffles",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-08-winnables-raffles-judging",
+      "n_findings": 8,
+      "name": "2024-08-winnables-raffles",
+      "reason": "eligible",
+      "resolved_sha": "81b28633d0f450e33a8b32976e17122418f5d47e",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-02-optimism-2024",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-02-optimism-2024-judging",
+      "n_findings": 4,
+      "name": "2024-02-optimism-2024",
+      "reason": "eligible",
+      "resolved_sha": "f216b0d3ad08c1a0ead557ea74691aaefd5fd489",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-02-radicalxchange",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-02-radicalxchange-judging",
+      "n_findings": 3,
+      "name": "2024-02-radicalxchange",
+      "reason": "eligible",
+      "resolved_sha": "459dfbfa73f74ed3422e894f6ff5fe2bbed146dd",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-05-tokensoft-distributor-contracts-update",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-05-tokensoft-distributor-contracts-update-judging",
+      "n_findings": 2,
+      "name": "2024-05-tokensoft-distributor-contracts-update",
+      "reason": "eligible",
+      "resolved_sha": "67edd899612619b0acefdcb0783ef7a8a75caeac",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2025-04-burve",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2025-04-burve-judging",
+      "n_findings": 15,
+      "name": "2025-04-burve",
+      "reason": "eligible",
+      "resolved_sha": "44cba36e2a0c3cd7b6999459bf7746db92f8cc0a",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-03-woofi-swap",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-03-woofi-swap-judging",
+      "n_findings": 9,
+      "name": "2024-03-woofi-swap",
+      "reason": "eligible",
+      "resolved_sha": "65185691c91541e33f84b77d4c6290182f137092",
+      "sol_share": 1.0
+    },
+    {
+      "companion_repo": "sherlock-audit/2024-10-morpho-x-index",
+      "eligible": true,
+      "judging_repo": "sherlock-audit/2024-10-morpho-x-index-judging",
+      "n_findings": 1,
+      "name": "2024-10-morpho-x-index",
+      "reason": "eligible",
+      "resolved_sha": "2f125406e0dd3b1fc029b9a47fe97bfbf906fce2",
+      "sol_share": 1.0
+    }
+  ],
+  "draw_order": [
+    "2025-05-yearn-ybold",
+    "2024-04-titles",
+    "2024-05-elfi-protocol",
+    "2024-03-amphor",
+    "2024-11-teller-finance-update",
+    "2024-11-vvv-exchange-update",
+    "2024-11-oku",
+    "2025-06-symbiotic-relay",
+    "2024-01-rio-vesting-escrow",
+    "2024-08-winnables-raffles",
+    "2024-02-optimism-2024",
+    "2024-02-radicalxchange",
+    "2024-05-tokensoft-distributor-contracts-update",
+    "2025-04-burve",
+    "2024-03-woofi-swap",
+    "2024-10-morpho-x-index"
+  ],
+  "excluded_pr10_dev": [
+    "2024-02-perennial-v2-3",
+    "2024-04-alchemix",
+    "2024-06-new-scope",
+    "2025-06-superfluid-locker-system"
+  ],
+  "excluded_pr10_measurement": [
+    "2024-01-looksrare",
+    "2024-01-olympus-on-chain-governance",
+    "2024-02-jala-swap",
+    "2024-02-leverage-contracts",
+    "2024-03-nouns-dao-2",
+    "2024-04-arcadia-pricing-module",
+    "2024-04-interest-rate-model",
+    "2024-04-teller-finance",
+    "2024-05-napier-update",
+    "2024-06-leveraged-vaults",
+    "2024-07-exactly-stacking-contracts",
+    "2024-07-kwenta-staking-contracts",
+    "2024-08-saffron-finance",
+    "2024-11-ethos-network-ii",
+    "2024-12-numa-audit",
+    "2025-07-malda"
+  ],
+  "measurement": [
+    "2025-05-yearn-ybold",
+    "2024-04-titles",
+    "2024-05-elfi-protocol",
+    "2024-03-amphor",
+    "2024-11-teller-finance-update",
+    "2024-11-vvv-exchange-update",
+    "2024-11-oku",
+    "2025-06-symbiotic-relay",
+    "2024-01-rio-vesting-escrow",
+    "2024-08-winnables-raffles",
+    "2024-02-optimism-2024",
+    "2024-02-radicalxchange",
+    "2024-05-tokensoft-distributor-contracts-update",
+    "2025-04-burve",
+    "2024-03-woofi-swap",
+    "2024-10-morpho-x-index"
+  ],
+  "n_eligible_total": 89,
+  "n_remaining_after_draw": 53,
+  "n_remaining_pool": 69,
+  "seed": 20261123,
+  "study": "sherlock_recall_v2_unseen_sibling_guard_asymmetry"
+}
