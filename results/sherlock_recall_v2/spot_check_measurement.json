@@ -1,0 +1,38 @@
+[
+  {
+    "finding_id": "2024-11-teller-finance-update:M-3",
+    "candidate_index": 1,
+    "verdict": "agree",
+    "reason": "Delegated MarketRegistry.revokeLender overload omits msg.sender auth enforced by sibling overload; root cause of unauthenticated market revocation."
+  },
+  {
+    "finding_id": "2024-11-teller-finance-update:M-3",
+    "candidate_index": 3,
+    "verdict": "agree",
+    "reason": "Delegated MarketRegistry.revokeBorrower overload shares the same unauthenticated _revokeStakeholderViaDelegation root cause."
+  },
+  {
+    "finding_id": "2024-11-teller-finance-update:M-3",
+    "candidate_index": 4,
+    "verdict": "agree",
+    "reason": "Unused _v signature parameter in _revokeStakeholderViaDelegation directly reflects the disabled delegation signature check."
+  },
+  {
+    "finding_id": "2024-11-teller-finance-update:M-3",
+    "candidate_index": 5,
+    "verdict": "agree",
+    "reason": "Unused _r signature parameter in _revokeStakeholderViaDelegation directly reflects the disabled delegation signature check."
+  },
+  {
+    "finding_id": "2024-11-teller-finance-update:M-3",
+    "candidate_index": 6,
+    "verdict": "agree",
+    "reason": "Unused _s signature parameter in _revokeStakeholderViaDelegation directly reflects the disabled delegation signature check."
+  },
+  {
+    "finding_id": "2024-11-oku:H-8",
+    "candidate_index": 0,
+    "verdict": "agree",
+    "reason": "Bracket.createOrder allows arbitrary recipient/owner token pull without msg.sender auth enforced by sibling modifyOrder; exact token-theft root cause."
+  }
+]

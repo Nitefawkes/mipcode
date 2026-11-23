@@ -276,8 +276,8 @@
     "unpriced_calls": 0
   },
   "outcome": {
-    "based_on": "full",
-    "spot_check_present": false,
+    "based_on": "full_human",
+    "spot_check_present": true,
     "value": "inconclusive:low|partial"
   },
   "partial": {
