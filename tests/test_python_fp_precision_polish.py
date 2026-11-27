@@ -219,3 +219,69 @@ class WeaviateHandshake:
         sym == "WeaviateHandshake.__init__" and "batch_dynamic" in ev
         for _, sym, ev in sink_hits
     )
+
+
+def test_ctypes_structure_and_property_setter_suppressed_while_diffapp_dead_store_fires():
+    files = {
+        "pkg/ffi_options.py": """
+from ctypes import Structure, c_uint8
+
+
+def init_driver(logger_level: int) -> None:
+    return None
+
+
+class DriverOptions(Structure):
+    _fields_ = [("logger_level", c_uint8)]
+
+    def apply(self, *, logger_level: c_uint8) -> None:
+        self.logger_level = logger_level
+        init_driver(logger_level=0)
+""",
+        "pkg/scales.py": """
+def _scale_sync(goal_weight: float | None = None) -> None:
+    return None
+
+
+class Scale:
+    def __init__(self, goal_weight: float | None = None) -> None:
+        self.goal_weight = goal_weight
+        _scale_sync()
+
+    @property
+    def goal_weight(self) -> float | None:
+        return self._goal_weight
+
+    @goal_weight.setter
+    def goal_weight(self, value: float | None) -> None:
+        self._goal_weight = value
+""",
+        "pkg/diff_app.py": """
+def diff_directories(directories, changed=None):
+    return [{}]
+
+
+class App:
+    pass
+
+
+class DiffApp(App):
+    def __init__(self, directories, changed=None):
+        super().__init__()
+        self.directories = directories
+        self.changed = changed
+
+    def on_mount(self):
+        return diff_directories(self.directories)
+""",
+    }
+    findings = audit_workspace(files)
+    sink_hits = [
+        (f.detector, f.symbol, f.evidence[0])
+        for f in findings
+        if f.detector == "parameter_sink_review"
+    ]
+    assert not any("DriverOptions" in sym for _, sym, _ in sink_hits)
+    assert not any("Scale" in sym for _, sym, _ in sink_hits)
+    assert any(sym == "DiffApp.__init__" and "changed" in ev for _, sym, ev in sink_hits)
+

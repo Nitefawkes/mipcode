@@ -913,7 +913,9 @@ def _detect_dead_state_vars(
             raw_decl_line = raw_lines[sv.line - 1] if 0 < sv.line <= len(raw_lines) else ""
             if "deprecated" in raw_decl_line.lower():
                 continue
-            if sv.is_constant and has_read_constant and _BITMASK_CONST_RE.search(sv.name):
+            if sv.is_constant and sv.visibility == "internal" and not contract.functions and not contract.modifier_bodies:
+                continue
+            if sv.is_constant and has_read_constant and (_BITMASK_CONST_RE.search(sv.name) or "<<" in raw_decl_line):
                 continue
             # Single-gap storage mirror contract without constructor/initialize skips uninitialized legacy non-constant slots.
             if not sv.is_constant and gap_count >= 1 and not has_init_or_ctor:
@@ -961,6 +963,18 @@ def _detect_unused_params(
     combined = fn.body_masked + " " + fn.modifier_clause
     # Require the function body to do real state/call/return work (ignore deliberate empty no-op stubs)
     if not combined.strip() or ("=" not in fn.body_masked and "return" not in fn.body_masked and not fn.calls):
+        return []
+    header_and_body = "\n".join(raw_lines[max(0, fn.start_line - 4) : min(len(raw_lines), fn.end_line)])
+    if re.search(r"solhint-disable[^\n]*no-unused-vars", header_and_body):
+        return []
+    if re.search(r"\b(?:msg\.data|delegatecall|calldatacopy)\b", fn.body_masked):
+        return []
+    dispatcher_helpers: set[str] = {
+        h.name
+        for h in (*contract.functions, *(af for fns in ancestor_fns.values() for af in fns))
+        if h.has_body and re.search(r"\b(?:msg\.data|delegatecall|calldatacopy)\b", h.body_masked)
+    }
+    if dispatcher_helpers and any(call.callee_name in dispatcher_helpers for call in fn.calls):
         return []
     natspec_window = "\n".join(raw_lines[max(0, fn.start_line - 36) : max(0, fn.start_line - 1)])
     documented_unused = set(_NATSPEC_UNUSED_RE.findall(natspec_window))

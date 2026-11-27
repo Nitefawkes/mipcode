@@ -1564,6 +1564,18 @@ def _docstring_marks_ignored(fn: FunctionFact, param: str) -> bool:
     return any(marker in lowered for marker in _IGNORED_DOCSTRING_MARKERS)
 
 
+_CTYPES_RECORD_BASES = frozenset(
+    {
+        "Structure",
+        "Union",
+        "BigEndianStructure",
+        "LittleEndianStructure",
+        "BigEndianUnion",
+        "LittleEndianUnion",
+    }
+)
+
+
 def _is_exception_class(cls: ClassFact, index: MutableResolutionIndex) -> bool:
     seen: set[str] = set()
     pending = [base.split(".")[-1] for base in cls.bases]
@@ -1576,6 +1588,46 @@ def _is_exception_class(cls: ClassFact, index: MutableResolutionIndex) -> bool:
             return True
         for base_cls in index.classes_by_short.get(name, {}).values():
             pending.extend(item.split(".")[-1] for item in base_cls.bases)
+    return False
+
+
+def _is_ctypes_struct_class(cls: ClassFact, index: MutableResolutionIndex) -> bool:
+    if "_fields_" in cls.attr_annotations or "_fields_" in cls.assigned_names:
+        return True
+    seen: set[str] = set()
+    pending = [base.split(".")[-1] for base in cls.bases]
+    while pending:
+        name = pending.pop()
+        if not name or name in seen or name == "object":
+            continue
+        seen.add(name)
+        if name in _CTYPES_RECORD_BASES:
+            return True
+        for base_cls in index.classes_by_short.get(name, {}).values():
+            if "_fields_" in base_cls.attr_annotations or "_fields_" in base_cls.assigned_names:
+                return True
+            pending.extend(item.split(".")[-1] for item in base_cls.bases)
+    return False
+
+
+def _has_property_descriptor(cls: ClassFact, name: str, index: MutableResolutionIndex) -> bool:
+    seen_classes: set[str] = set()
+    queue: list[ClassFact] = [cls]
+    while queue:
+        cur = queue.pop()
+        if cur.qualname in seen_classes:
+            continue
+        seen_classes.add(cur.qualname)
+        method = cur.methods.get(name)
+        if method is not None and (method.is_property or "setter" in method.decorator_names):
+            return True
+        for base in cur.bases:
+            short = base.split(".")[-1]
+            if not short or short == "object":
+                continue
+            for base_cls in index.classes_by_short.get(short, {}).values():
+                if base_cls.qualname not in seen_classes:
+                    queue.append(base_cls)
     return False
 
 
@@ -1733,11 +1785,18 @@ def _cold_dead_store_findings(index: MutableResolutionIndex, all_attr_loads: set
             if not candidate_names:
                 continue
             cls = ff.classes.get(fn.class_qualname)
-            if cls is not None and _is_exception_class(cls, index):
+            if cls is not None and (_is_exception_class(cls, index) or _is_ctypes_struct_class(cls, index)):
+                continue
+            filtered_names = [
+                name
+                for name in candidate_names
+                if cls is None or not _has_property_descriptor(cls, name, index)
+            ]
+            if not filtered_names:
                 continue
             class_fields = set().union(*(m.field_writes for m in cls.methods.values())) if cls else set(fn.field_writes)
             callee_param_names: set[str] | None = None
-            for name in candidate_names:
+            for name in filtered_names:
                 stem = _prefix_stem(name)
                 sibling_stem_read = bool(stem) and any(
                     other_field != name and _prefix_stem(other_field) == stem and other_field in all_attr_loads

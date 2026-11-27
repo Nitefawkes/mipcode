@@ -246,3 +246,48 @@ contract Adapter is Base {
         ("state_sink_review", "Adapter._unusedChainId")
     ]
 
+
+def test_constant_mixin_registries_bitmasks_and_delegatecall_dispatchers_suppressed():
+    registries_and_proxy = """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+abstract contract MainnetAddresses {
+    address internal constant AAVE_V3_POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
+    address internal constant WETH_ADDRESS = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
+}
+
+contract PerspectiveErrors {
+    uint256 internal constant ERROR__IMPLEMENTATION = 1 << 0;
+    uint256 internal constant ERROR__UPGRADEABILITY = 1 << 1;
+
+    function checkBit(uint256 mask) external pure returns (bool) {
+        return (mask & ERROR__UPGRADEABILITY) != 0;
+    }
+}
+
+contract MarketProxy {
+    address internal extension;
+
+    function delegateToExtension() internal {
+        address impl = extension;
+        assembly {
+            calldatacopy(0, 0, calldatasize())
+            let ok := delegatecall(gas(), impl, 0, calldatasize(), 0, 0)
+            if iszero(ok) { revert(0, 0) }
+        }
+    }
+
+    // solhint-disable no-unused-vars
+    function initialize(address pool_, uint256 cap_) external {
+        delegateToExtension();
+    }
+
+    function initialize2(address oracle_) external {
+        delegateToExtension();
+    }
+}
+"""
+    assert audit_solidity_workspace({"contracts/MixinsAndProxy.sol": registries_and_proxy}) == []
+
+
