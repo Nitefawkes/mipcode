@@ -1282,17 +1282,43 @@ class _ModuleScanner(_CallContextScanner):
         qual = ".".join([*self.class_stack, node.name])
         bases = tuple(".".join(dotted(base)) for base in node.bases if dotted(base))
         attr_annotations: dict[str, str] = {}
+        descriptor_types: dict[str, str] = {}
+        has_slots = False
         for stmt in node.body:
             if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                if stmt.target.id == "__slots__":
+                    has_slots = True
                 ann = _annotation_head(stmt.annotation)
                 if ann:
                     attr_annotations[stmt.target.id] = ann
+                if isinstance(stmt.value, ast.Call):
+                    call_head = dotted(stmt.value.func)
+                    if call_head:
+                        descriptor_types[stmt.target.id] = call_head[-1]
+            elif isinstance(stmt, ast.Assign):
+                call_head = dotted(stmt.value.func) if isinstance(stmt.value, ast.Call) else ()
+                for target in stmt.targets:
+                    if isinstance(target, ast.Name):
+                        if target.id == "__slots__":
+                            has_slots = True
+                        if call_head:
+                            descriptor_types[target.id] = call_head[-1]
         assigned_names = callable_stores(node.body)
         for stmt in node.body:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)) and stmt.args.args:
                 assigned_names |= callable_stores(stmt.body, attribute_of=stmt.args.args[0].arg)
         row = ClassFact(
-            self.path, self.module, qual, node.name, bases, node.lineno, {}, attr_annotations, assigned_names
+            self.path,
+            self.module,
+            qual,
+            node.name,
+            bases,
+            node.lineno,
+            {},
+            attr_annotations,
+            assigned_names,
+            has_slots=has_slots,
+            descriptor_types=descriptor_types,
         )
         self.classes[qual] = row
         self.class_stack.append(node.name)

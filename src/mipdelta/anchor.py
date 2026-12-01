@@ -66,9 +66,8 @@ _STRUCT_HDR_RE = re.compile(
     r"\b(?:pub(?:\s*\([^)]*\))?\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)\b"
 )
 _FN_CONTEXT_RE = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)\b")
-_IMPL_OR_TRAIT_ITEM_RE = re.compile(
-    r"(?:^|[\n;{}\]])\s*(?:(?:pub(?:\s*\([^)]*\))?\s+)?(?:unsafe\s+)?)?(?:impl|trait)\b"
-)
+_IMPL_OR_TRAIT_ITEM_RE = re.compile(r"\b(?:impl|trait)\b")
+_ITEM_PREFIX_RE = re.compile(r"\s*(?:pub(?:\s*\([^)]*\))?\s+)?(?:unsafe\s+)?")
 _SELF_RECEIVER_RE = re.compile(
     r"^\s*(?:&\s*(?:'[A-Za-z_][A-Za-z0-9_]*\s+)?(?:mut\s+)?|mut\s+)?self\b"
 )
@@ -127,6 +126,7 @@ class AnchorFileFacts:
     structs: tuple[AnchorAccountsStruct, ...]
     handler_bodies: Mapping[str, str]
     free_fns: Mapping[str, str]
+    context_bodies: tuple[tuple[str, str, str], ...] = ()
 
 
 def _find_matching(text: str, open_pos: int, open_ch: str, close_ch: str) -> int:
@@ -630,6 +630,11 @@ def _find_impl_or_trait_spans(masked: str) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     n = len(masked)
     for m in _IMPL_OR_TRAIT_ITEM_RE.finditer(masked):
+        # Search for the keyword first. Starting a whitespace-consuming regex
+        # at every newline retries entire masked test regions quadratically.
+        boundary = max(masked.rfind(c, 0, m.start()) for c in "\n;{}]")
+        if _ITEM_PREFIX_RE.fullmatch(masked[boundary + 1 : m.start()]) is None:
+            continue
         paren = 0
         bracket = 0
         i = m.end()
@@ -655,10 +660,13 @@ def _find_impl_or_trait_spans(masked: str) -> list[tuple[int, int]]:
     return spans
 
 
-def _extract_handler_and_fn_bodies(masked: str) -> tuple[dict[str, str], dict[str, str]]:
-    """Return `(struct_name -> combined_handler_and_impl_body, free_fn_name -> body)`."""
+def _extract_handler_and_fn_bodies(
+    masked: str,
+) -> tuple[dict[str, str], dict[str, str], tuple[tuple[str, str, str], ...]]:
+    """Return `(struct_name -> combined_handler_and_impl_body, free_fn_name -> body, context_bodies)`."""
     handler_chunks: dict[str, list[str]] = {}
     free_fns: dict[str, str] = {}
+    context_bodies: list[tuple[str, str, str]] = []
     impl_spans = _find_impl_or_trait_spans(masked)
 
     for m in _FN_CONTEXT_RE.finditer(masked):
@@ -694,6 +702,10 @@ def _extract_handler_and_fn_bodies(masked: str) -> tuple[dict[str, str], dict[st
                     sname = non_lt[-1].split("<", 1)[0].rsplit("::", 1)[-1].strip()
                     if sname:
                         handler_chunks.setdefault(sname, []).append(body)
+                        last_param_prefix = sig_params[: ctx_m.start()].rsplit(",", 1)[-1]
+                        binding = re.fullmatch(r"\s*(?:mut\s+)?([A-Za-z_]\w*)\s*:\s*", last_param_prefix)
+                        if binding and not in_impl_or_trait:
+                            context_bodies.append((sname, binding[1], body))
 
     for im in _IMPL_FOR_RE.finditer(masked):
         sname = im.group(1)
@@ -702,7 +714,7 @@ def _extract_handler_and_fn_bodies(masked: str) -> tuple[dict[str, str], dict[st
         if close_b > open_b:
             handler_chunks.setdefault(sname, []).append(masked[open_b + 1 : close_b])
 
-    return {k: "\n".join(v) for k, v in handler_chunks.items()}, free_fns
+    return {k: "\n".join(v) for k, v in handler_chunks.items()}, free_fns, tuple(context_bodies)
 
 
 def parse_anchor_file(path: str, source: str) -> AnchorFileFacts:
@@ -741,7 +753,7 @@ def parse_anchor_file(path: str, source: str) -> AnchorFileFacts:
             )
         )
 
-    handler_bodies, free_fns = _extract_handler_and_fn_bodies(masked)
+    handler_bodies, free_fns, context_bodies = _extract_handler_and_fn_bodies(masked)
     return AnchorFileFacts(
         path=path,
         source=source,
@@ -749,6 +761,7 @@ def parse_anchor_file(path: str, source: str) -> AnchorFileFacts:
         structs=tuple(structs),
         handler_bodies=handler_bodies,
         free_fns=free_fns,
+        context_bodies=context_bodies,
     )
 
 
@@ -880,10 +893,99 @@ def _field_verified_address_or_pda(
     return False
 
 
+def _helper_propagated_constraints(
+    structs: list[AnchorAccountsStruct],
+    files: list[AnchorFileFacts],
+    parsed_files: Mapping[str, AnchorFileFacts],
+    prog_free_fns: Mapping[str, str],
+) -> tuple[dict[tuple[int, str], set[str]], dict[int, dict[str, str]]]:
+    """Resolve direct account copies in helper literals from typed Context handlers.
+
+    Propagates both `has_one` relations and canonical state-flag guards (`not_paused`,
+    `not_liquidating`, `not_frozen`) strictly when every observed literal construction
+    in the program binds safely through an unshadowed `Context<Entry>` handler.
+    """
+    names: dict[str, list[AnchorAccountsStruct]] = {}
+    for struct in structs:
+        names.setdefault(struct.name, []).append(struct)
+    handlers = [handler for file in files for handler in file.context_bodies]
+    masked = "\n;\n".join(file.masked_source for file in files)
+    proven_has_ones: dict[tuple[int, str], set[str]] = {}
+    proven_flags: dict[int, dict[str, str]] = {}
+    handler_text_cache: dict[int, str] = {}
+
+    def _entry_handler_text(entry: AnchorAccountsStruct) -> str:
+        eid = id(entry)
+        if eid not in handler_text_cache:
+            handler_text_cache[eid] = _resolve_handler_text(entry, parsed_files, prog_free_fns)
+        return handler_text_cache[eid]
+
+    for name, definitions in names.items():
+        if len(definitions) != 1 or re.search(rf"\b{re.escape(name)}\s*>", masked):
+            continue
+        helper = definitions[0]
+        literal = re.compile(rf"\b{re.escape(name)}\s*\{{")
+        count = sum(1 for _ in literal.finditer(masked))
+        if not count:
+            continue
+        has_one_copies: list[set[tuple[str, str]]] = []
+        flag_copies: list[dict[str, str]] = []
+        for entry_name, binding, body in handlers:
+            candidates = names.get(entry_name, [])
+            if len(candidates) != 1:
+                continue
+            entry_struct = candidates[0]
+            ident = re.escape(binding)
+            if re.search(rf"\b(?:let\s+(?:mut\s+)?{ident}\b|{ident}(?:\s*\.\s*\w+)*\s*=(?!=))", body):
+                continue
+            entry_fields = {field.name: field for field in entry_struct.fields}
+            entry_htext = _entry_handler_text(entry_struct)
+            for match in literal.finditer(body):
+                end = _find_matching(body, match.end() - 1, "{", "}")
+                if end < 0:
+                    continue
+                mapped: dict[str, str] = {}
+                for part in _split_top_level(body[match.end() : end]):
+                    copy = re.fullmatch(
+                        rf"\s*(\w+)\s*:\s*{ident}\.accounts\.(\w+)(?:\.clone\(\))?\s*",
+                        part,
+                    )
+                    if copy:
+                        mapped[copy[1]] = copy[2]
+                has_one_copies.append(
+                    {
+                        (field.name, other.name)
+                        for field in helper.fields
+                        for other in helper.fields
+                        if field.name != other.name
+                        and mapped.get(other.name)
+                        and mapped.get(field.name) in entry_fields
+                        and mapped[other.name] in entry_fields[mapped[field.name]].has_ones
+                    }
+                )
+                mapped_constraints = [
+                    c
+                    for field in helper.fields
+                    if mapped.get(field.name) in entry_fields
+                    for c in entry_fields[mapped[field.name]].constraints
+                ]
+                flag_copies.append(_extract_canonical_flag_guards([*mapped_constraints, entry_htext]))
+        if len(has_one_copies) == count:
+            for field, target in set.intersection(*has_one_copies):
+                proven_has_ones.setdefault((id(helper), field), set()).add(target)
+        if len(flag_copies) == count and flag_copies:
+            shared_flag_keys = set.intersection(*(set(fc) for fc in flag_copies))
+            if shared_flag_keys:
+                proven_flags[id(helper)] = {fk: flag_copies[0][fk] for fk in shared_flag_keys}
+    return proven_has_ones, proven_flags
+
+
 def _audit_program_structs(
     structs: list[AnchorAccountsStruct],
     parsed_files: Mapping[str, AnchorFileFacts],
     prog_free_fns: Mapping[str, str],
+    helper_has_ones: Mapping[tuple[int, str], set[str]] | None = None,
+    helper_flags: Mapping[int, Mapping[str, str]] | None = None,
 ) -> list[Finding]:
     if len(structs) < 2:
         return []
@@ -947,7 +1049,9 @@ def _audit_program_structs(
             fmap = fields_by_struct[id(s)]
             htext = handler_by_struct[id(s)]
             explicit: set[str] = set(tf.has_ones)
-            sat: set[str] = set(tf.has_ones)
+            sat: set[str] = set(tf.has_ones) | (
+                set(helper_has_ones.get((id(s), tf.name), ())) if helper_has_ones else set()
+            )
             all_constraints = list(tf.constraints)
             for fname, of in fmap.items():
                 if fname == tf.name:
@@ -1039,6 +1143,9 @@ def _audit_program_structs(
             all_tf_constraints = [c for f_t in all_tfs for c in f_t.constraints]
             f_texts = [*all_tf_constraints, htext]
             flags = _extract_canonical_flag_guards(f_texts)
+            if helper_flags and id(s) in helper_flags:
+                for fk, flabel in helper_flags[id(s)].items():
+                    flags.setdefault(fk, flabel)
             struct_flags[id(s)] = flags
             for fk, flabel in flags.items():
                 all_flag_keys.setdefault(fk, (flabel, []))[1].append(s)
@@ -1340,6 +1447,17 @@ def audit_anchor_workspace(files: Mapping[str, str]) -> list[Finding]:
             for fn_name, body in pf.free_fns.items()
             if fn_counts.get(fn_name, 0) == 1
         }
-        findings.extend(_audit_program_structs(prog_structs, parsed_files, prog_free_fns))
+        helper_has_ones, helper_flags = _helper_propagated_constraints(
+            prog_structs, prog_files, parsed_files, prog_free_fns
+        )
+        findings.extend(
+            _audit_program_structs(
+                prog_structs,
+                parsed_files,
+                prog_free_fns,
+                helper_has_ones=helper_has_ones,
+                helper_flags=helper_flags,
+            )
+        )
 
     return rank_findings(findings)

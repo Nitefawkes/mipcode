@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import re
 from typing import Iterable, Mapping
 
 from .cache import FactCache
@@ -684,7 +685,7 @@ def _sibling_forwards_param(
 
 
 def _fn_ignores_param(fn: FunctionFact, param: str) -> bool:
-    return param in fn.ignored_params or _docstring_marks_ignored(fn, param)
+    return param in fn.ignored_params or _docstring_marks_ignored(fn, param) or _param_comment_marks_ignored(fn, param)
 
 
 def _is_not_implemented_override_stub(fn: FunctionFact) -> bool:
@@ -1534,6 +1535,77 @@ _AUDIT_EXCLUDED_DIRS = frozenset(
 )
 _AUDIT_EXCLUDED_FILES = frozenset({"setup.py", "noxfile.py", "conftest.py", "tasks.py", "fabfile.py"})
 _IGNORED_DOCSTRING_MARKERS = ("no effect", "ignored", "unused", "deprecated", "compatibility")
+_IGNORED_COMMENT_MARKERS = (
+    "unused",
+    "ignored",
+    "type-checker",
+    "type checker",
+    "pyright",
+    "mypy",
+    "dataclass_transform",
+    "noqa",
+    "mip-delta: ignore",
+)
+
+
+def _param_comment_marks_ignored(fn: FunctionFact, param: str) -> bool:
+    if not fn.source_slice:
+        return False
+    lines = fn.source_slice.splitlines()
+    if not lines:
+        return False
+    node = fn._ast_node
+    header_limit = len(lines)
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+        start_lineno = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+        header_limit = max(1, min(len(lines), node.body[0].lineno - start_lineno))
+    param_re = re.compile(rf"\b{re.escape(param)}\b")
+    for idx, line in enumerate(lines[:header_limit]):
+        if "#" not in line:
+            continue
+        code_part, comment_part = line.split("#", 1)
+        lowered_comment = comment_part.lower()
+        if param_re.search(code_part) and any(m in lowered_comment for m in _IGNORED_COMMENT_MARKERS):
+            return True
+        if not code_part.strip() and param_re.search(lowered_comment) and any(m in lowered_comment for m in _IGNORED_COMMENT_MARKERS):
+            # Preceding comment-only line right above parameter declaration in signature
+            if idx + 1 < header_limit and param_re.search(lines[idx + 1]):
+                return True
+    if "dataclass_transform" in fn.decorator_names:
+        for line in lines:
+            if "#" not in line:
+                continue
+            _, comment_part = line.split("#", 1)
+            lowered_comment = comment_part.lower()
+            if param_re.search(comment_part) and (
+                any(m in lowered_comment for m in _IGNORED_COMMENT_MARKERS) or "type" in lowered_comment
+            ):
+                return True
+    return False
+
+
+def _is_sync_async_annotation_mismatch(owner: FunctionFact, target: FunctionFact, param: str) -> bool:
+    owner_ann = dict(owner.param_annotations).get(param)
+    target_ann = dict(target.param_annotations).get(param)
+    if not owner_ann or not target_ann:
+        return False
+
+    def _leaf(ann: str) -> str:
+        return ann.split("[", 1)[0].rsplit(".", 1)[-1]
+
+    def _is_async_type(leaf: str) -> bool:
+        return leaf.startswith("Async") or leaf in {"Coroutine", "Awaitable"}
+
+    owner_leaf = _leaf(owner_ann)
+    target_leaf = _leaf(target_ann)
+    if not owner_leaf or not target_leaf:
+        return False
+    owner_async = _is_async_type(owner_leaf)
+    target_async = _is_async_type(target_leaf)
+    if owner_async == target_async:
+        return False
+    non_async_leaf = target_leaf if owner_async else owner_leaf
+    return non_async_leaf not in {"Any", "object", "Union"}
 
 
 def _is_audit_excluded_path(path: str) -> bool:
@@ -1610,7 +1682,7 @@ def _is_ctypes_struct_class(cls: ClassFact, index: MutableResolutionIndex) -> bo
     return False
 
 
-def _has_property_descriptor(cls: ClassFact, name: str, index: MutableResolutionIndex) -> bool:
+def _iter_class_hierarchy(cls: ClassFact, index: MutableResolutionIndex) -> Iterable[ClassFact]:
     seen_classes: set[str] = set()
     queue: list[ClassFact] = [cls]
     while queue:
@@ -1618,9 +1690,7 @@ def _has_property_descriptor(cls: ClassFact, name: str, index: MutableResolution
         if cur.qualname in seen_classes:
             continue
         seen_classes.add(cur.qualname)
-        method = cur.methods.get(name)
-        if method is not None and (method.is_property or "setter" in method.decorator_names):
-            return True
+        yield cur
         for base in cur.bases:
             short = base.split(".")[-1]
             if not short or short == "object":
@@ -1628,7 +1698,76 @@ def _has_property_descriptor(cls: ClassFact, name: str, index: MutableResolution
             for base_cls in index.classes_by_short.get(short, {}).values():
                 if base_cls.qualname not in seen_classes:
                     queue.append(base_cls)
+
+
+def _has_property_descriptor(cls: ClassFact, name: str, index: MutableResolutionIndex) -> bool:
+    for cur in _iter_class_hierarchy(cls, index):
+        method = cur.methods.get(name)
+        if method is not None and (method.is_property or "setter" in method.decorator_names):
+            return True
     return False
+
+
+def _class_defines_custom_setattr(cls: ClassFact, index: MutableResolutionIndex) -> bool:
+    for cur in _iter_class_hierarchy(cls, index):
+        method = cur.methods.get("__setattr__")
+        if method is not None and not method.is_stub:
+            return True
+    return False
+
+
+def _has_data_descriptor(cls: ClassFact, name: str, index: MutableResolutionIndex) -> bool:
+    if _has_property_descriptor(cls, name, index):
+        return True
+    for cur in _iter_class_hierarchy(cls, index):
+        desc_type = cur.descriptor_types.get(name)
+        if not desc_type:
+            continue
+        for desc_cls in index.classes_by_short.get(desc_type, {}).values():
+            for dcur in _iter_class_hierarchy(desc_cls, index):
+                set_fn = dcur.methods.get("__set__")
+                if set_fn is not None and not set_fn.is_stub:
+                    return True
+    return False
+
+
+def _class_has_dynamic_self_attr_read(cls: ClassFact, index: MutableResolutionIndex) -> bool:
+    any_has_slots = False
+    has_slots_attr_access = False
+    for cur in _iter_class_hierarchy(cls, index):
+        if cur.has_slots:
+            any_has_slots = True
+        for method in cur.methods.values():
+            fn_node = method._ast_node
+            if not isinstance(fn_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for node in _iter_own_body_nodes(fn_node):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    if (
+                        node.func.id == "getattr"
+                        and len(node.args) >= 2
+                        and isinstance(node.args[0], ast.Name)
+                        and node.args[0].id == "self"
+                    ):
+                        if not (isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
+                            return True
+                    elif (
+                        node.func.id == "vars"
+                        and len(node.args) == 1
+                        and isinstance(node.args[0], ast.Name)
+                        and node.args[0].id == "self"
+                    ):
+                        return True
+                elif isinstance(node, ast.Attribute):
+                    if (
+                        node.attr == "__dict__"
+                        and isinstance(node.value, ast.Name)
+                        and node.value.id == "self"
+                    ):
+                        return True
+                    if node.attr == "__slots__":
+                        has_slots_attr_access = True
+    return any_has_slots and has_slots_attr_access
 
 
 def _split_stubs_and_sources(
@@ -1710,6 +1849,8 @@ def _cold_wrapper_findings(
                         target_params[p].default
                     ):
                         continue
+                    if _is_sync_async_annotation_mismatch(fn, target, p):
+                        continue
                     if _callee_is_leaf_ignoring_param(target, p, index):
                         continue
                     if _sibling_forwards_param(fn, target.name, p, target_pos):
@@ -1785,12 +1926,17 @@ def _cold_dead_store_findings(index: MutableResolutionIndex, all_attr_loads: set
             if not candidate_names:
                 continue
             cls = ff.classes.get(fn.class_qualname)
-            if cls is not None and (_is_exception_class(cls, index) or _is_ctypes_struct_class(cls, index)):
+            if cls is not None and (
+                _is_exception_class(cls, index)
+                or _is_ctypes_struct_class(cls, index)
+                or _class_defines_custom_setattr(cls, index)
+                or _class_has_dynamic_self_attr_read(cls, index)
+            ):
                 continue
             filtered_names = [
                 name
                 for name in candidate_names
-                if cls is None or not _has_property_descriptor(cls, name, index)
+                if cls is None or not _has_data_descriptor(cls, name, index)
             ]
             if not filtered_names:
                 continue
@@ -1851,7 +1997,7 @@ def _cold_override_findings(index: MutableResolutionIndex) -> list[Finding]:
                 ):
                     continue
                 base, _ = _nearest_base_method(cls, override.name, index)
-                if base is None or _is_audit_excluded_path(base.path):
+                if base is None or _is_audit_excluded_path(base.path) or override.is_async != base.is_async:
                     continue
                 base_params = _parameter_map(base)
                 override_params = _parameter_map(override)

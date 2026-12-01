@@ -197,6 +197,8 @@ class ClassFact:
     # Names the class body or a method's `self` assigns from an expression that could be a
     # callable, such as `finish = _finish` or `self.finish = self._safe`.
     assigned_names: frozenset[str] = frozenset()
+    has_slots: bool = False
+    descriptor_types: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

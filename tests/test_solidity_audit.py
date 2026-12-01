@@ -291,3 +291,66 @@ contract MarketProxy {
     assert audit_solidity_workspace({"contracts/MixinsAndProxy.sol": registries_and_proxy}) == []
 
 
+def test_multiline_deprecated_and_slither_disable_comments_suppressed_while_undocumented_dead_state_fires():
+    src = """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+abstract contract EIP712 {
+    /*
+     * @dev Deprecated slot kept for storage layout compatibility.
+     */
+    // slither-disable-next-line constable-states
+    bytes32 private _nameFallback;
+
+    /// @notice Unused slot kept by mistake without deprecation annotation.
+    uint256 private _wormholeChainId;
+
+    function domain() external pure returns (uint256) {
+        return 1;
+    }
+}
+"""
+    findings = audit_solidity_workspace({"contracts/EIP712.sol": src})
+    assert [(f.detector, f.symbol) for f in findings] == [
+        ("state_sink_review", "EIP712._wormholeChainId")
+    ]
+
+
+def test_qualified_constant_reexport_alias_suppressed_while_unused_alias_target_fires():
+    files = {
+        "src/LiquidationLogic.sol": """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+library LiquidationLogic {
+    uint256 public constant DUST_LIQUIDATION_THRESHOLD = 1000e26;
+    uint256 public constant UNUSED_THRESHOLD = 42;
+
+    function liquidate(uint256 amount) external pure returns (bool) {
+        return amount >= DUST_LIQUIDATION_THRESHOLD;
+    }
+}
+""",
+        "src/Spoke.sol": """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import {LiquidationLogic} from "./LiquidationLogic.sol";
+
+abstract contract Spoke {
+    uint256 internal constant DUST_LIQUIDATION_THRESHOLD = LiquidationLogic.DUST_LIQUIDATION_THRESHOLD;
+    uint256 internal constant UNUSED_THRESHOLD = LiquidationLogic.UNUSED_THRESHOLD;
+
+    function health() external pure returns (uint256) {
+        return 1;
+    }
+}
+""",
+    }
+    findings = audit_solidity_workspace(files)
+    assert [(f.detector, f.symbol) for f in findings] == [
+        ("state_sink_review", "Spoke.UNUSED_THRESHOLD")
+    ]
+
+

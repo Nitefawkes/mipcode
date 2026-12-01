@@ -774,3 +774,148 @@ pub fn l_bad(_ctx: Context<LocalBad>) { }
     assert findings_local[0].symbol == "LocalBad"
     assert "not-paused guard" in findings_local[0].evidence[0]
 
+
+def test_impl_trait_parser_no_quadratic_backtracking_and_return_impl_trait_preserved():
+    import time
+
+    long_masked = ("// " + ("x" * 80) + "\n") * 2500
+    src = f"""
+use anchor_lang::prelude::*;
+{long_masked}
+pub fn iter_items() -> impl Iterator<Item = u8> {{
+    std::iter::empty()
+}}
+
+#[derive(Accounts)]
+pub struct Alpha<'info> {{
+    #[account(mut, has_one = authority)]
+    pub pool: Account<'info, Pool>,
+    pub authority: Signer<'info>,
+}}
+
+#[derive(Accounts)]
+pub struct Beta<'info> {{
+    #[account(mut, has_one = authority)]
+    pub pool: Account<'info, Pool>,
+    pub authority: Signer<'info>,
+}}
+
+#[derive(Accounts)]
+pub struct Gamma<'info> {{
+    #[account(mut)]
+    pub pool: Account<'info, Pool>,
+    pub authority: Signer<'info>,
+}}
+"""
+    t0 = time.perf_counter()
+    facts = parse_anchor_file("programs/amm/src/swap.rs", src)
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 1.0
+    assert "iter_items" in facts.free_fns
+    findings = audit_anchor_workspace({"programs/amm/src/swap.rs": src})
+    assert len(findings) == 1
+    assert findings[0].symbol == "Gamma"
+    assert "has_one = authority" in findings[0].evidence[0]
+
+
+def test_nested_helper_propagates_entry_has_one_and_pause_guard_only_when_all_constructions_safe():
+    safe_program = """
+use anchor_lang::prelude::*;
+
+#[derive(Accounts)]
+pub struct DepositHelper<'info> {
+    #[account(mut)]
+    pub state: Account<'info, ProtocolState>,
+    #[account(mut)]
+    pub reserve: Account<'info, Reserve>,
+    pub lending_market: Account<'info, Market>,
+}
+
+#[derive(Accounts)]
+pub struct DepositA<'info> {
+    #[account(constraint = !state.paused)]
+    pub state: Account<'info, ProtocolState>,
+    #[account(mut, has_one = lending_market)]
+    pub reserve: Account<'info, Reserve>,
+    pub lending_market: Account<'info, Market>,
+}
+
+pub fn deposit_a(ctx: Context<DepositA>) -> Result<()> {
+    let _helper = DepositHelper {
+        state: ctx.accounts.state.clone(),
+        reserve: ctx.accounts.reserve.clone(),
+        lending_market: ctx.accounts.lending_market.clone(),
+    };
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct DepositB<'info> {
+    #[account(constraint = !state.paused)]
+    pub state: Account<'info, ProtocolState>,
+    #[account(mut, has_one = lending_market)]
+    pub reserve: Account<'info, Reserve>,
+    pub lending_market: Account<'info, Market>,
+}
+
+pub fn deposit_b(ctx: Context<DepositB>) -> Result<()> {
+    let _helper = DepositHelper {
+        state: ctx.accounts.state.clone(),
+        reserve: ctx.accounts.reserve.clone(),
+        lending_market: ctx.accounts.lending_market.clone(),
+    };
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct DepositC<'info> {
+    #[account(constraint = !state.paused)]
+    pub state: Account<'info, ProtocolState>,
+    #[account(mut, has_one = lending_market)]
+    pub reserve: Account<'info, Reserve>,
+    pub lending_market: Account<'info, Market>,
+}
+
+pub fn deposit_c(_ctx: Context<DepositC>) -> Result<()> {
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct DepositD<'info> {
+    #[account(constraint = !state.paused)]
+    pub state: Account<'info, ProtocolState>,
+    #[account(mut, has_one = lending_market)]
+    pub reserve: Account<'info, Reserve>,
+    pub lending_market: Account<'info, Market>,
+}
+
+pub fn deposit_d(_ctx: Context<DepositD>) -> Result<()> {
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct DepositE<'info> {
+    #[account(constraint = !state.paused)]
+    pub state: Account<'info, ProtocolState>,
+    #[account(mut, has_one = lending_market)]
+    pub reserve: Account<'info, Reserve>,
+    pub lending_market: Account<'info, Market>,
+}
+
+pub fn deposit_e(_ctx: Context<DepositE>) -> Result<()> {
+    Ok(())
+}
+"""
+    assert audit_anchor_workspace({"programs/lend/src/lib.rs": safe_program}) == []
+
+    # Recall control: if ONE construction site omits the pause guard, DepositHelper MUST still fire.
+    unsafe_program = safe_program.replace(
+        "#[account(constraint = !state.paused)]\n    pub state: Account<'info, ProtocolState>,\n    #[account(mut, has_one = lending_market)]\n    pub reserve: Account<'info, Reserve>,\n    pub lending_market: Account<'info, Market>,\n}\n\npub fn deposit_b",
+        "pub state: Account<'info, ProtocolState>,\n    #[account(mut, has_one = lending_market)]\n    pub reserve: Account<'info, Reserve>,\n    pub lending_market: Account<'info, Market>,\n}\n\npub fn deposit_b",
+    )
+    findings_unsafe = audit_anchor_workspace({"programs/lend/src/lib.rs": unsafe_program})
+    assert any(
+        f.symbol == "DepositHelper" and "not-paused guard" in f.evidence[0]
+        for f in findings_unsafe
+    )
+

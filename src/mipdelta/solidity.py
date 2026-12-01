@@ -75,6 +75,11 @@ _PLACEHOLDER_STATE_RE = re.compile(
     re.IGNORECASE,
 )
 _BITMASK_CONST_RE = re.compile(r"_(?:FLAG|FLAGS|MASK|OFFSET|SHIFT|BIT|SELECTOR|TYPEHASH|PREFIX)$")
+_QUALIFIED_CONST_ALIAS_RE = re.compile(r"^\s*([A-Za-z_$][A-Za-z0-9_$]*)\.([A-Za-z_$][A-Za-z0-9_$]*)\s*$")
+_DEAD_STATE_COMMENT_SUPPRESS_RE = re.compile(
+    r"\bdeprecated\b|slither-disable-next-line[^\n]*(?:constable-states|unused-state|dead-code)",
+    re.IGNORECASE,
+)
 _NATSPEC_UNUSED_RE = re.compile(r"@param\s+([A-Za-z_$][A-Za-z0-9_$]*)\b.*\b(?:not\s+used|unused|ignored|deprecated)\b", re.IGNORECASE)
 _PURE_REVERT_BODY_RE = re.compile(r"^\s*revert\b[^;{}]*;\s*$")
 
@@ -113,6 +118,7 @@ class SolStateVarFact:
     is_constant: bool
     is_immutable: bool
     line: int
+    initializer: str = ""
 
 
 @dataclass(frozen=True)
@@ -322,7 +328,9 @@ def _parse_state_var_stmt(contract_name: str, stmt: str, line: int) -> SolStateV
         return None
     if stripped.startswith("("):
         return None
-    lhs = _split_top_level(stripped, "=")[0].strip()
+    parts = _split_top_level(stripped, "=")
+    lhs = parts[0].strip()
+    initializer = "=".join(parts[1:]).strip() if len(parts) > 1 else ""
     if "(" in lhs and not lhs.startswith("mapping") and not re.search(r"\bfunction\s*\(", lhs):
         return None
     tokens = lhs.split()
@@ -347,6 +355,7 @@ def _parse_state_var_stmt(contract_name: str, stmt: str, line: int) -> SolStateV
         is_constant=is_constant,
         is_immutable=is_immutable,
         line=line,
+        initializer=initializer,
     )
 
 
@@ -859,6 +868,26 @@ def _strip_named_calls(code: str, callee_name: str) -> str:
     return "".join(chars)
 
 
+def _preceding_comment_window(raw_lines: list[str], decl_line: int, max_lines: int = 6) -> str:
+    """Return contiguous preceding comment/blank lines immediately above `decl_line`."""
+    collected: list[str] = []
+    idx = decl_line - 2
+    floor = max(0, idx - max_lines + 1)
+    while idx >= floor:
+        s = raw_lines[idx].strip()
+        if not s:
+            collected.append("")
+            idx -= 1
+            continue
+        if s.startswith(("//", "/*", "*")) or s.endswith("*/"):
+            collected.append(raw_lines[idx])
+            idx -= 1
+            continue
+        break
+    collected.reverse()
+    return "\n".join(collected)
+
+
 def _detect_dead_state_vars(
     file_facts: SolFileFacts,
     all_files: Mapping[str, SolFileFacts],
@@ -868,6 +897,12 @@ def _detect_dead_state_vars(
     findings: list[Finding] = []
     # Skip `interface` and `library` utility constants; inspect contracts for unread internal/private constants or state.
     all_texts = [f.masked_source for f in all_files.values()]
+    all_method_texts = [
+        txt
+        for f in all_files.values()
+        for c in f.contracts
+        for txt in _contract_read_texts(c)
+    ]
     raw_lines = file_facts.source.splitlines()
     for contract in file_facts.contracts:
         if contract.kind in ("interface", "library"):
@@ -911,7 +946,10 @@ def _detect_dead_state_vars(
             if _PLACEHOLDER_STATE_RE.search(sv.name):
                 continue
             raw_decl_line = raw_lines[sv.line - 1] if 0 < sv.line <= len(raw_lines) else ""
-            if "deprecated" in raw_decl_line.lower():
+            comment_ctx = _preceding_comment_window(raw_lines, sv.line)
+            if _DEAD_STATE_COMMENT_SUPPRESS_RE.search(raw_decl_line) or _DEAD_STATE_COMMENT_SUPPRESS_RE.search(
+                comment_ctx
+            ):
                 continue
             if sv.is_constant and sv.visibility == "internal" and not contract.functions and not contract.modifier_bodies:
                 continue
@@ -924,6 +962,21 @@ def _detect_dead_state_vars(
                 target_names = {contract.name} if sv.visibility == "private" else derived_names
                 candidate_texts = _texts_for(target_names)
                 if not any(_ident_positions_excluding_writes(txt, sv.name) for txt in candidate_texts):
+                    # Skip constant re-export aliases (`internal constant X = SomeLib.X`) when the referenced
+                    # library/contract constant is actively read in its defining module or any method/modifier.
+                    if sv.is_constant and sv.initializer:
+                        alias_m = _QUALIFIED_CONST_ALIAS_RE.match(sv.initializer)
+                        if alias_m:
+                            rhs_owner, rhs_const = alias_m.group(1), alias_m.group(2)
+                            if rhs_owner in contracts_by_name:
+                                rhs_texts = _texts_for(descendants.get(rhs_owner, {rhs_owner}))
+                                if any(
+                                    _ident_positions_excluding_writes(txt, rhs_const) for txt in rhs_texts
+                                ) or any(
+                                    re.search(rf"\b{re.escape(rhs_owner)}\.{re.escape(rhs_const)}\b", txt)
+                                    for txt in all_method_texts
+                                ):
+                                    continue
                     # Double check external qualified `ContractName.CONST` across all workspace files if non-private
                     if sv.visibility != "private" and any(
                         re.search(rf"\b{re.escape(contract.name)}\.{re.escape(sv.name)}\b", txt)
