@@ -1,6 +1,13 @@
-# MipCode v0.6 research preview (v0.6.0 – v0.6.6)
+# MipCode v0.6 research preview (v0.6.0 – v0.6.7)
 
 Use `mip-delta` to check proposed edits, Git working tree changes, Solidity contracts/forks, or Solana/Anchor programs for possible contract or invariant breaks. Its short advisories point to source locations for review. For supported environments (CPython 3.12+), `--run-pytest` adds evidence about calls executed during tests. Start with the [quick start](../README.md#quick-start) and [usage guide](usage.md).
+
+## Updates in v0.6.7
+
+- **Python false-positive precision sweep (`mipdelta.delta`, `facts`, `model`):** Suppressed `NotImplementedError` override stubs, deprecation-sentinel defaults, leaf-unused compatibility callees, `ctypes.Structure` `_fields_` writes, `@property` / `__set__` data descriptors, custom `__setattr__` classes, dynamic `getattr(self, expr)` / `vars(self)` / `__slots__` introspection, inline unused/type-checker param comments (`@dataclass_transform`), sync/async parameter annotation mismatches, and sync/async MRO short-name collisions.
+- **Solidity false-positive precision sweep (`mipdelta.solidity`):** Suppressed storage-less `internal constant` registries/bitmasks, inline-assembly `delegatecall` / `msg.data` extension forwarders, multi-line preceding `@deprecated` / `slither-disable-next-line` comment blocks, and qualified constant re-export aliases (`internal constant X = SomeLib.X`).
+- **Solana/Anchor hardening (`mipdelta.anchor`):** Eliminated quadratic regex backtracking on `impl`/`trait` scans and added generalized `Context<Entry>` helper constraint propagation (`has_one` and canonical `not_paused`/`not_frozen`/`not_liquidating` flags when every observed construction site is safely guarded).
+- **Documentation:** Refreshed the repository [`README.md`](../README.md) for scannability and current capabilities.
 
 ## Updates in v0.6.6
 

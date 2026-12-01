@@ -1,7 +1,7 @@
 ---
 name: mipcode
 description: Run mip-delta static checks on Python, Solidity (structural and fork diffs), and Solana/Anchor Rust changes or repositories to surface unforwarded wrapper arguments, stale callers, unused parameters/state variables, override mismatches, and asymmetric state or account guards.
-version: v0.6.6
+version: v0.6.7
 license: Apache-2.0
 homepage: https://coherion.net/mipcode
 repository: https://github.com/Nitefawkes/mipcode
@@ -9,7 +9,7 @@ repository: https://github.com/Nitefawkes/mipcode
 
 # MipCode (`mip-delta`) Agent Skill
 
-Use `mip-delta` (`coherion-mipcode` v0.6.6) after multi-file edits, before opening or merging a pull request, or when starting a Python, Solidity, or Solana/Anchor code audit.
+Use `mip-delta` (`coherion-mipcode` v0.6.7) after multi-file edits, before opening or merging a pull request, or when starting a Python, Solidity, or Solana/Anchor code audit.
 
 > **Treat findings as pointers to inspect, never verdicts.** Always open and read the cited file and line before changing code or reporting an upstream issue.
 
@@ -91,7 +91,7 @@ mip-delta --version
   ```yaml
   repos:
     - repo: https://github.com/Nitefawkes/mipcode
-      rev: v0.6.6
+      rev: v0.6.7
       hooks:
         - id: mip-delta
   ```
