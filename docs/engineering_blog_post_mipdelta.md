@@ -188,16 +188,54 @@ A lean tool should either justify every subsystem on real repositories or delete
 
 ---
 
+## From Commits to Whole Repositories: 187 Unseen Repos and the Public Ledger
+
+Diff-only checks answer a local question: *did this commit break a seam?* Once the Stage-1 and Stage-2 pipeline stabilized, we wanted to know what already sits broken inside mature open-source repositories—so we added whole-repository snapshot auditing (`--audit-repo`), wrapped it in a network-disabled isolated Docker worker, and began publishing every evaluated run (including every false report, rendered at equal visual weight) to the public ledger at [coherion.net/mipcode/ledger](https://coherion.net/mipcode/ledger).
+
+Across an initial sweep of **187 unseen public Python repositories (`13,347` files)** at frozen engine `ecdf4b0`, **172 of 187 repositories (92.0%) stayed completely silent**. And on the minority where a single static rule fired, real, unpatched, 100%-type-correct bugs kept surfacing in widely used packages:
+- **[`Textualize/trogon#131`](https://github.com/Textualize/trogon/pull/131) (Open PR):** `CommandForm.focus` and `ParameterControls.focus` both accept `scroll_visible`, and both drop it when forwarding `.focus()`. Calling `focus(scroll_visible=False)` quietly scrolls the form anyway.
+- **[`feyninc/chonkie#691`](https://github.com/feyninc/chonkie/issues/691) (Open Issue):** `WeaviateHandshake.__init__` accepts and stores `self.batch_dynamic = batch_dynamic` (default `True`), while `write()` unconditionally calls `collection.batch.fixed_size(...)` and ignores `self.batch_dynamic`.
+- **[`Azure-Samples/ai-rag-chat-evaluator#192`](https://github.com/Azure-Samples/ai-rag-chat-evaluator/issues/192) (Open Issue):** `DiffApp.__init__` stores `self.changed`, but `DiffApp.on_mount` calls `diff_directories(self.directories)` without passing `self.changed`, silently disabling `--changed` in the default interactive TUI.
+- **[`pypa/bandersnatch#2425`](https://github.com/pypa/bandersnatch/issues/2425) (Open Issue):** `RegexFilter._match_none_patterns` accepts `nulls_match: bool = True` from `_match_node_at_path` and drops it on the floor when delegating to `_match_any_patterns`, inverting `none:match-null` so missing/`None` metadata blocks packages instead of passing.
+- **[`CZ-NIC/pyoidc#915`](https://github.com/CZ-NIC/pyoidc/issues/915) (Open Issue):** `oic.oic.provider.Provider.__init__` accepts `capabilities=None` and `jwks_uri=""`, omits both when calling `AProvider.__init__`, and falls back to default `provider_features()` and `""` (silently ignoring even `--capabilities` in `oidc_example/op2/server.py`).
+
+None of those five bugs failed a type checker or an existing unit test suite. Every one of them sat across a parameter-forwarding or `self.<attr>` sink boundary.
+
+---
+
+## The False-Positive Conundrum: Structural Blind Spots vs. Semantic Equivalence
+
+Running continuous sweeps at scale surfaced the other half of the problem immediately: noisy edge cases that rarely show up in a 10-repo study appear reliably across hundreds of repositories. Auditing every recorded false positive—**235 triaged `false_positive` reviews** from continuous sweeps plus **24 historical `false_report` ledger rows**—divided Stage-1 false positives cleanly into two buckets:
+
+1. **Deterministic language-protocol blind spots (safe to fix in Stage 1 with zero recall loss).** Static AST analysis had stopped too early whenever Python or Solidity consumed a symbol through a standard protocol rather than a direct load: `NotImplementedError` stubs (`cohere-python`), leaf-unused callees (`python-kasa`, `xArm-Python-SDK`), `ctypes.Structure` `_fields_` FFI structs (`scrapli`), `@property` setters and data-descriptor `__set__` protocols (`urwid`, `wyze-sdk`, `python-gitlab`, `nicegui`), custom `__setattr__`, dynamic `getattr(self, expr)` / `vars(self)` / `__slots__` lookups (`prompt-toolkit`, `boltons`), inline signature `# unused` / `@dataclass_transform` annotations (`strawberry`), sync-vs-async type/MRO collisions (`litellm`, `redis-py`), and Solidity storage-less `constant` registries, qualified constant aliases, inline-assembly `delegatecall` `msg.data` forwarders, and multi-line `@deprecated` / `slither-disable-next-line` blocks.
+2. **Irreducible semantic and domain-intent equivalences (must remain for Stage-2 `--review`).** Some sites *genuinely* store an unused `self.<attr>` for test/legacy signature parity while an outer orchestrator reads a local copy (`BandersnatchMirror.diff_full_path`, `smolagents` `additional_imports`), or act as intentional permissionless accrual cranks (`Midnight.updatePosition`). Structurally, these look indistinguishable from `chonkie#691` or `ai-rag-chat-evaluator#192`. Suppressing them in Stage 1 would trade away real bug recall.
+
+Fixing Bucket 1 across `v0.6.6` → `v0.6.7` (`df81365`, `53f6026`, `3987bc2`) produced steep, recall-preserving precision gains:
+- **Triaged sweep false positives:** **`235` → `10` (`-95.7%`)**.
+- **Public ledger `false_report` rows:** **`24` → `5` (`-79.2%`)**, or **`4` (`-83.3%`)** with Stage-2 `--review` enabled.
+- **Untouched 8-repo DeFi holdout (`448` `.sol` files):** **`7/8` → `8/8` (`100%`) silent**.
+- **First live `v0.6.7` (`7917c41`) batch run:** **13 consecutive clean Python repositories (`0` candidates)** before firing on target 14 (`CZ-NIC/pyoidc`, where 2 of 3 candidates were verified net-new bugs).
+
+---
+
+## Testing Where the Primitive Transfers: Solidity, Fork Diffs, and Solana/Anchor
+
+To avoid building brittle single-purpose linters, we applied a strict **90-minute kill/build gate** (*primitive reuse × competitive vacuum*, checked against real historical bugs, zero external dependencies, zero hardcoded protocol names) to test where contract-seam primitives transfer outside Python:
+
+1. **Solidity snapshot audits & the blind Sherlock study (`--audit-solidity`).** Across a `12`-target contest/bounty corpus (`1,622` `.sol` files scanned in `4.50 s`), structural dead-state/param checks verified **`7/8`** findings—matching upstream fixes in OpenZeppelin PRs `#276` and `#277` and surfacing live issues (`Strata-Markets/contracts#20` and adjacent `OpenZeppelin/openzeppelin-community-contracts#321`, which drew community fix PR `#322`). However, pre-registered blind studies across `16` Sherlock 2024–2025 contests (`156`–`163` judged High/Medium findings) showed an important boundary: while **`32.0%`** of paid audit findings share omission or consistency structure, single-snapshot `sibling_guard_asymmetry` v2.1 achieved **`1/30` (`3.3%`) strict recall** (catching `2024-11-teller-finance-update:M-3` and `2024-11-oku:H-8` cleanly, recorded honestly as `inconclusive:low|partial`).
+2. **Fork-vs-upstream invariant differ (`--fork-diff`).** Reusing ~85% of the Solidity AST/guard primitives across renamed or relocated files proved far sharper than single-snapshot guessing: on `aave-v3-core` vs. ZeroLend `2024-06-new-scope`, `--fork-diff` surfaced **`1` exact catch across `100` matched functions** (`FlashLoanLogic._handleFlashLoanRepayment` dropping `ReserveData.cumulateToLiquidityIndex()` in `846 ms`); on Uniswap `v4-periphery` `BaseHook` vs. a renamed `CustomHook`, it caught dropped `onlyPoolManager` in `16 ms`; and on an untouched blind fork (`Uniswap/v3-core` vs. `pancakeswap/pancake-v3-contracts`, `58` matched functions), it stayed **`0`-finding silent**.
+3. **Solana / Anchor sibling constraint asymmetry (`--audit-anchor`).** Porting the peer-consensus check (≥ 2 peers, ≥ 2/3 quorum) via a custom zero-dependency Rust parser for `#[derive(Accounts)]` structs delivered **`0` parse errors across `~254k` PLOC** (`coral-xyz/anchor`, `Kamino-Finance/klend`, `gmsol-labs/gmx-solana`), held `gmx-solana` to **`0.65` alerts per `10k` PLOC** (`123,093` PLOC) while catching `WithdrawFromTreasuryVault` omitting `treasury_vault_config()`, fixed a `30.13 s` regex backtracking timeout on `raydium-io/raydium-clmm` (`77` files) down to `3.18 s`, and generalized `Context<Entry>` helper-struct constraint propagation across Kamino (`has_one`) and Marinade (`not_paused`).
+
+---
+
 ## Where This Leaves MipCode
 
 We started this project trying to invent an interactive graph search tool to beat `ripgrep`. We failed, because search was not the bottleneck.
 
 We pivoted to building a post-edit contract check for agents. In doing so, we found that frontier models on small tasks often check their own callers—but human maintainers and agents across real codebases routinely ship silent, type-correct contract omissions that neither type checkers nor existing test suites catch.
 
-Today, `mip-delta` is focused on that exact gap:
-- **As a pre-commit, pull request, and merge check (`mip-delta --check-git`):** A fast (~5 ms, zero-dependency) static AST analysis with vendored/`@task` exclusions that catches parameter sinks, delegating wrapper drops, subclass override mismatches, and async/exception leaks on diffs (using stateless `--base-ref` for single-shot CI PR checks).
-- **With optional Stage-2 micro-triage (`mip-delta --check-git --review`):** Adds bounded Haiku confirmation (`~$0.002` per flagged diff, `$0` when silent) to push flagged precision above 92% in CI without noisy diff-wide alarms.
-- **With opt-in dynamic test observation (`mip-delta --run-pytest`):** Collects `cap=1` PEP 669 runtime call edges on CPython 3.12+ (`+14.17%` median warm overhead) to lift dynamic attribute/wrapper recall to `90.0%` when static resolution cannot see the receiver type.
-- **For hook & session deduplication (`ObligationLedger`, `--ledger`):** An AST-anchored state machine that deduplicates repeated `PostToolUse`/`Stop` and multi-push warnings across line-shifting edits without spurious reopen noise.
-
-The code, reproducible replay harnesses, and adjudication data are open source at [github.com/Nitefawkes/mipcode](https://github.com/Nitefawkes/mipcode).
+Today, **`coherion-mipcode` (`v0.6.7`)** ships as a lightweight tool (`pip install coherion-mipcode`, GitHub Marketplace `mipcode-action v1.0.1`) focused on that exact seam:
+- **As a pre-commit, PR, and merge check (`mip-delta --check-git`):** Zero-dependency static AST analysis (`~5 ms` on diffs, `--format github` annotations, stateless `--base-ref`) with language-protocol FP guards that sits quiet on ~92–96% of changes and flags parameter sinks, delegating wrapper drops, override mismatches, and async/exception leaks.
+- **With optional Stage-2 micro-triage (`--review`):** Adds bounded Haiku confirmation (`~$0.002` per flagged diff, `$0` when silent) to separate irreducible semantic equivalences from real omissions (`92.3%` useful precision in Experiment 1).
+- **With opt-in runtime & ledger precision (`--run-pytest`, `--ledger`):** Uses CPython 3.12+ PEP 669 (`cap=1`, `+14.17%` median warm overhead) to lift dynamic attribute/wrapper recall to `90.0%`, paired with AST-anchored `ObligationLedger` deduplication across hook and multi-push sessions.
+- **For whole-repository & smart-contract audits (`--audit-repo`, `--audit-solidity`, `--fork-diff`, `--audit-anchor`):** Extends seam and peer-consistency checks across full Python packages, EVM forks, and Solana/Anchor crates—with transparent evidence, reproducible benchmarks, and live finding status tracked at [coherion.net/mipcode/ledger](https://coherion.net/mipcode/ledger) and [github.com/Nitefawkes/mipcode](https://github.com/Nitefawkes/mipcode).
