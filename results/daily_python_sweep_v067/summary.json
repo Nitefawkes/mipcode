@@ -1,0 +1,174 @@
+{
+  "experiment": "daily_python_sweep_v067",
+  "mipdelta_sha": "7917c4159080",
+  "notes": "Mission Control Python batch batch_565ab119 at mipcode commit 7917c4159080 (14 repository scan attempts: 9 completed cleanly and 5 hit the 256-file budget limit).",
+  "totals": {
+    "repositories": 14,
+    "repositories_silent": 13,
+    "repositories_flagged": 1,
+    "files_scanned": 1993,
+    "stage1_findings": 3
+  },
+  "repositories": [
+    {
+      "repo": "jo1gi/audiobook-dl",
+      "url": "https://github.com/jo1gi/audiobook-dl",
+      "head_sha": "8f81c499a9d10af88bd6ad9938e385843ff47efe",
+      "status": "completed",
+      "files_scanned": 40,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "scrapinghub/dateparser",
+      "url": "https://github.com/scrapinghub/dateparser",
+      "head_sha": "8b4c28be9e9c8ac77f481f7e6f5f0b14f5288f7d",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "sous-labs/songe",
+      "url": "https://github.com/sous-labs/songe",
+      "head_sha": "cea0521b110615436568daa5dd961c08d957cda9",
+      "status": "completed",
+      "files_scanned": 241,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "gogoymh/auto-ontology-mcp",
+      "url": "https://github.com/gogoymh/auto-ontology-mcp",
+      "head_sha": "f647efa3214a8d6ac930086b0e5d21a01cea21fe",
+      "status": "completed",
+      "files_scanned": 105,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Anil-matcha/suparagent",
+      "url": "https://github.com/Anil-matcha/suparagent",
+      "head_sha": "9d8308bb4bfc548073464c63e10c08ab372e0b56",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "todoist/bitmapist",
+      "url": "https://github.com/todoist/bitmapist",
+      "head_sha": "cd75fe501af00c01590fe454f24ed0830363008c",
+      "status": "completed",
+      "files_scanned": 14,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "huggingface/speech-to-speech",
+      "url": "https://github.com/huggingface/speech-to-speech",
+      "head_sha": "4343cddc726453dd970608049033e9e877afa826",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "MIC-DKFZ/nnUNet",
+      "url": "https://github.com/MIC-DKFZ/nnUNet",
+      "head_sha": "14f5d89d5d254d475548a058b29d516e99fff1b3",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "frappe/frappe_docker",
+      "url": "https://github.com/frappe/frappe_docker",
+      "head_sha": "f9f23027aa4d007eb6c525236191c5dc585dcdb0",
+      "status": "completed",
+      "files_scanned": 10,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "udaysharmadev/Gravitas",
+      "url": "https://github.com/udaysharmadev/Gravitas",
+      "head_sha": "23a8b5ab6687233265b0cc79eda410a0e74e0dcd",
+      "status": "completed",
+      "files_scanned": 127,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "RedBearAK/Toshy",
+      "url": "https://github.com/RedBearAK/Toshy",
+      "head_sha": "72880db4e456ce7334c6a6e781a877784fc520be",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "johnpaulett/python-hl7",
+      "url": "https://github.com/johnpaulett/python-hl7",
+      "head_sha": "5605eec5af8581361f73bb4037fb56caf54555ab",
+      "status": "completed",
+      "files_scanned": 22,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "XiaomiMiMo/MiMo",
+      "url": "https://github.com/XiaomiMiMo/MiMo",
+      "head_sha": "9b04d355b39567c9e2db42ec8b6e3a74c853cc8d",
+      "status": "completed",
+      "files_scanned": 1,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "CZ-NIC/pyoidc",
+      "url": "https://github.com/CZ-NIC/pyoidc",
+      "head_sha": "99df3fd0aa2574cabae4482cab66186661b90a13",
+      "status": "completed",
+      "files_scanned": 153,
+      "stage1_findings_count": 3,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Provider.__init__",
+          "path": "src/oic/oic/provider.py",
+          "start_line": 375,
+          "end_line": 375,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Provider.__init__ calls Provider.__init__ without forwarding optional parameter capabilities"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Provider.__init__",
+          "path": "src/oic/oic/provider.py",
+          "start_line": 375,
+          "end_line": 375,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Provider.__init__ calls Provider.__init__ without forwarding optional parameter jwks_uri"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "Provider.__init__",
+          "path": "src/oic/oic/provider.py",
+          "start_line": 324,
+          "end_line": 427,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter logout_path is only stored on self.logout_path, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    }
+  ]
+}

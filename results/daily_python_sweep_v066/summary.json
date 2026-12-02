@@ -1,0 +1,199 @@
+{
+  "experiment": "daily_python_sweep_v066",
+  "mipdelta_sha": "53f6026ee84f",
+  "notes": "Mission Control Python batch batch_da9f6a82 at mipcode commit 53f6026ee84f (18 repository scan attempts: 12 completed cleanly and 6 hit the file or wall-time budget limit, including pypa/bandersnatch which emitted 2 findings).",
+  "totals": {
+    "repositories": 18,
+    "repositories_silent": 17,
+    "repositories_flagged": 1,
+    "files_scanned": 1696,
+    "stage1_findings": 2
+  },
+  "repositories": [
+    {
+      "repo": "auth0/auth0-python",
+      "url": "https://github.com/auth0/auth0-python",
+      "head_sha": "301b861862b3abc5ebfcab7b3df6750a6c0ba8c4",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "zrt-ai-lab/ViNote",
+      "url": "https://github.com/zrt-ai-lab/ViNote",
+      "head_sha": "e8e46a144caa718eb85bf053619892fc261fc1f9",
+      "status": "completed",
+      "files_scanned": 88,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tinyfish-io/agentql",
+      "url": "https://github.com/tinyfish-io/agentql",
+      "head_sha": "a97a4671283acaec13f530a2bafc307f1cfa655f",
+      "status": "completed",
+      "files_scanned": 25,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "amazon-braket/amazon-braket-sdk-python",
+      "url": "https://github.com/amazon-braket/amazon-braket-sdk-python",
+      "head_sha": "772c43404e5ef999a7d10ecb8888be1d6b8d42a9",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "google-antigravity/antigravity-sdk-python",
+      "url": "https://github.com/google-antigravity/antigravity-sdk-python",
+      "head_sha": "97c5c53d0741c601ea8c2401497cad3b5ee8dc98",
+      "status": "incomplete",
+      "files_scanned": 105,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "cloudevents/sdk-python",
+      "url": "https://github.com/cloudevents/sdk-python",
+      "head_sha": "277d9d9beb1492574315ea57f59c875ef071b181",
+      "status": "completed",
+      "files_scanned": 102,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Azure-Samples/python-openai-demos",
+      "url": "https://github.com/Azure-Samples/python-openai-demos",
+      "head_sha": "dc0f2cc63126d13f1e441fe9265dbd8b2d1f3957",
+      "status": "completed",
+      "files_scanned": 58,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "KhronosGroup/OpenXR-SDK-Source",
+      "url": "https://github.com/KhronosGroup/OpenXR-SDK-Source",
+      "head_sha": "040046ba7934bf01265b6e95b8a2bd674a2f20f9",
+      "status": "completed",
+      "files_scanned": 69,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "meraki/dashboard-api-python",
+      "url": "https://github.com/meraki/dashboard-api-python",
+      "head_sha": "6124a23860831f739a9a47bfdac430acc2ad482f",
+      "status": "incomplete",
+      "files_scanned": 123,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "programasweights/programasweights-python",
+      "url": "https://github.com/programasweights/programasweights-python",
+      "head_sha": "8e9c09d895e21d7f438cc17868e21898699d2872",
+      "status": "completed",
+      "files_scanned": 56,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "IntelligenceX/SDK",
+      "url": "https://github.com/IntelligenceX/SDK",
+      "head_sha": "867124360296531330b6fc8fabafaa78bfea4303",
+      "status": "completed",
+      "files_scanned": 27,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "meilisearch/meilisearch-python",
+      "url": "https://github.com/meilisearch/meilisearch-python",
+      "head_sha": "809633e08077f5c0aaceaa98e20f76036813bca2",
+      "status": "completed",
+      "files_scanned": 85,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "apple/python-apple-fm-sdk",
+      "url": "https://github.com/apple/python-apple-fm-sdk",
+      "head_sha": "618da8f1256c6d8008573aacb29705db86c1b11f",
+      "status": "completed",
+      "files_scanned": 52,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tickflow-org/tickflow",
+      "url": "https://github.com/tickflow-org/tickflow",
+      "head_sha": "976e31ca3eb319fd2aec2d5998a10d86e3834347",
+      "status": "completed",
+      "files_scanned": 21,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "qkaiser/broadcom-wps",
+      "url": "https://github.com/qkaiser/broadcom-wps",
+      "head_sha": "970d65071c664218d0de70d0fad52e5890626603",
+      "status": "completed",
+      "files_scanned": 1,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "argoproj-labs/hera",
+      "url": "https://github.com/argoproj-labs/hera",
+      "head_sha": "00c3682887864ac02a069dd20e6ad5d7413a7410",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Nokse22/high-tide",
+      "url": "https://github.com/Nokse22/high-tide",
+      "head_sha": "2522232ac10801e47ac12f4cc841faef5fa56679",
+      "status": "completed",
+      "files_scanned": 54,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pypa/bandersnatch",
+      "url": "https://github.com/pypa/bandersnatch",
+      "head_sha": "12ca058ae6b08a667507c9ce2f767fee77eaafc3",
+      "status": "incomplete",
+      "files_scanned": 62,
+      "stage1_findings_count": 2,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "RegexFilter._match_none_patterns",
+          "path": "src/bandersnatch_filter_plugins/metadata_filter.py",
+          "start_line": 160,
+          "end_line": 160,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper RegexFilter._match_none_patterns calls RegexFilter._match_any_patterns without forwarding optional parameter nulls_match"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "BandersnatchMirror.__init__",
+          "path": "src/bandersnatch/mirror.py",
+          "start_line": 201,
+          "end_line": 287,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter diff_full_path is only stored on self.diff_full_path, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    }
+  ]
+}
