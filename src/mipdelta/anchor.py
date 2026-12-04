@@ -75,6 +75,36 @@ _IMPL_FOR_RE = re.compile(
     r"\bimpl\b(?:<[^>]*>)?\s+(?:[A-Za-z0-9_:]+\s+(?:<[^>]*>\s+)?for\s+)?([A-Za-z_][A-Za-z0-9_]*)(?:\s*<[^>]*>)?\s*\{"
 )
 _IDENT_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\b")
+_REMAINING_SAFE_RE = re.compile(
+    r"\b(?:owner|try_deserialize|try_from|check_|validate_|verify_)\b|"
+    r"\bkey\s*\(|"
+    r"\b(?:require_keys_eq|assert_eq)\b\s*!|"
+    r"\b(?:Account|AccountLoader|AccountLoad|InterfaceAccount)\s*(?:::<[^<>]*>)?::|"
+    r"::\s*(?:parse|load(?:_data(?:_mut)?|_mut)?|validate|verify|try_new|from_remaining_accounts)\s*\(|"
+    r"\bremaining_accounts\s*\.\s*(?:is_empty|len)\s*\("
+)
+_GENERIC_UNCHECKED_NAMES = frozenset(
+    {
+        "system_program",
+        "token_program",
+        "rent",
+        "clock",
+        "authority",
+        "payer",
+        "signer",
+        "user",
+        "account",
+        "accounts",
+        "data",
+        "extra",
+        "remaining",
+        "fee",
+        "destination",
+        "source",
+        "owner",
+        "admin",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -1004,6 +1034,7 @@ def _audit_program_structs(
     prog_free_fns: Mapping[str, str],
     helper_has_ones: Mapping[tuple[int, str], set[str]] | None = None,
     helper_flags: Mapping[int, Mapping[str, str]] | None = None,
+    prog_rem_fns: Mapping[str, Iterable[str]] | None = None,
 ) -> list[Finding]:
     if len(structs) < 2:
         return []
@@ -1021,14 +1052,22 @@ def _audit_program_structs(
     if len(non_init) < 2:
         return []
 
-    hits: dict[tuple[int, str], tuple[AnchorAccountsStruct, str, set[str], int]] = {}
+    hits: dict[tuple[str, int, str], tuple[str, AnchorAccountsStruct, str, set[str], int]] = {}
 
-    def _record(s: AnchorAccountsStruct, key: str, msg: str, peers: Iterable[str], line: int) -> None:
-        k = (id(s), key)
+    def _record(
+        s: AnchorAccountsStruct,
+        key: str,
+        msg: str,
+        peers: Iterable[str],
+        line: int,
+        *,
+        detector: str = "anchor_sibling_constraint_asymmetry",
+    ) -> None:
+        k = (detector, id(s), key)
         if k not in hits:
-            hits[k] = (s, msg, set(peers), line)
+            hits[k] = (detector, s, msg, set(peers), line)
         else:
-            hits[k][2].update(peers)
+            hits[k][3].update(peers)
 
     # Index custom state account occurrences `(struct, field)` by state type `T`
     by_state_type: dict[str, list[tuple[AnchorAccountsStruct, AnchorAccountField]]] = {}
@@ -1417,9 +1456,102 @@ def _audit_program_structs(
                         f.line,
                     )
 
+        # 3c. Typed account downgraded to `UncheckedAccount`/`AccountInfo` on domain-specific field
+        if fname not in _GENERIC_UNCHECKED_NAMES:
+            typed_peers = [
+                (s, f)
+                for s, f in occs
+                if f.wrapper_kind in ("Account", "AccountLoader", "InterfaceAccount")
+            ]
+            if len(typed_peers) >= 2 and len(typed_peers) * 3 >= len(occs) * 2:
+                peer_names = sorted({s.name for s, _ in typed_peers})
+                field_check_re = re.compile(
+                    rf"\b{re.escape(fname)}\s*\.\s*(?:key\s*\(|owner\b|try_deserialize|try_from)"
+                    rf"|(?:try_deserialize|try_from|require_keys_eq!)\b[^\n;]*\b{re.escape(fname)}\b"
+                )
+                for s, f in occs:
+                    if f.wrapper_kind not in ("UncheckedAccount", "AccountInfo"):
+                        continue
+                    if (
+                        _ADMIN_OR_EMERGENCY_EXEMPT_RE.search(s.name)
+                        or _READONLY_ACTION_STRUCT_RE.match(s.name)
+                        or _LIQUIDATE_OR_CRANK_STRUCT_RE.search(s.name)
+                    ):
+                        continue
+                    if f.address_expr or f.has_seeds or f.owner_expr or f.constraints:
+                        continue
+                    htext = handler_by_struct[id(s)]
+                    if htext and field_check_re.search(htext):
+                        continue
+                    _record(
+                        s,
+                        f"unchecked_downgrade:{fname}",
+                        f"unchecked `{f.name}: {f.wrapper_kind}` typed as `Account` by sibling(s) {{PEERS}}",
+                        peer_names,
+                        f.line,
+                        detector="anchor_unchecked_account_asymmetry",
+                    )
+
+    # 4) Sibling `remaining_accounts` validation asymmetry
+    using_remaining = [
+        s for s in non_init if re.search(r"\bremaining_accounts\b", handler_by_struct[id(s)])
+    ]
+    if len(using_remaining) >= 3:
+        validated_rem: list[AnchorAccountsStruct] = []
+        unvalidated_rem: list[AnchorAccountsStruct] = []
+        for s in using_remaining:
+            htext = handler_by_struct[id(s)]
+            is_valid = bool(_REMAINING_SAFE_RE.search(htext))
+            if not is_valid:
+                file_fns = parsed_files[s.path].free_fns if s.path in parsed_files else {}
+                for call_m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", htext):
+                    open_pos = call_m.end() - 1
+                    close_pos = _find_matching(htext, open_pos, "(", ")")
+                    if close_pos <= open_pos:
+                        continue
+                    arg_slice = htext[open_pos + 1 : close_pos]
+                    if not re.search(r"\bremaining_accounts\b", arg_slice):
+                        continue
+                    callee_name = call_m.group(1)
+                    if callee_name == "parse" or re.match(
+                        r"^(?:parse|validate|verify|check)_", callee_name
+                    ):
+                        is_valid = True
+                        break
+                    callee_body = file_fns.get(callee_name) or prog_free_fns.get(callee_name, "")
+                    if callee_body and _REMAINING_SAFE_RE.search(callee_body):
+                        is_valid = True
+                        break
+                    if prog_rem_fns is not None:
+                        rem_bodies = list(prog_rem_fns.get(callee_name, ()))
+                        if rem_bodies and all(_REMAINING_SAFE_RE.search(body) for body in rem_bodies):
+                            is_valid = True
+                            break
+            if is_valid:
+                validated_rem.append(s)
+            else:
+                unvalidated_rem.append(s)
+        if len(validated_rem) >= 2 and len(validated_rem) * 3 >= len(using_remaining) * 2:
+            peer_names = sorted({s.name for s in validated_rem})
+            for s in unvalidated_rem:
+                if (
+                    _ADMIN_OR_EMERGENCY_EXEMPT_RE.search(s.name)
+                    or _READONLY_ACTION_STRUCT_RE.match(s.name)
+                    or _LIQUIDATE_OR_CRANK_STRUCT_RE.search(s.name)
+                ):
+                    continue
+                _record(
+                    s,
+                    "remaining_accounts_validation",
+                    "unvalidated `remaining_accounts` access validated by sibling(s) {PEERS}",
+                    peer_names,
+                    s.start_line,
+                    detector="anchor_unchecked_account_asymmetry",
+                )
+
     findings: list[Finding] = []
-    for (_, _), (s, tmpl, peers, line) in sorted(
-        hits.items(), key=lambda kv: (kv[1][0].path, kv[1][3], kv[1][0].name)
+    for (_, _, _), (detector, s, tmpl, peers, line) in sorted(
+        hits.items(), key=lambda kv: (kv[1][1].path, kv[1][4], kv[1][1].name, kv[1][0])
     ):
         plist = sorted(peers)
         pstr = ", ".join(plist[:3])
@@ -1428,7 +1560,7 @@ def _audit_program_structs(
         msg = tmpl.replace("{PEERS}", pstr)
         findings.append(
             Finding(
-                detector="anchor_sibling_constraint_asymmetry",
+                detector=detector,
                 symbol=s.name,
                 path=s.path,
                 start_line=line,
@@ -1470,6 +1602,11 @@ def audit_anchor_workspace(files: Mapping[str, str]) -> list[Finding]:
             for fn_name, body in pf.free_fns.items()
             if fn_counts.get(fn_name, 0) == 1
         }
+        prog_rem_fns: dict[str, list[str]] = {}
+        for pf in prog_files:
+            for fn_name, body in pf.free_fns.items():
+                if re.search(r"\bremaining_accounts\b", body):
+                    prog_rem_fns.setdefault(fn_name, []).append(body)
         helper_has_ones, helper_flags = _helper_propagated_constraints(
             prog_structs, prog_files, parsed_files, prog_free_fns
         )
@@ -1480,6 +1617,7 @@ def audit_anchor_workspace(files: Mapping[str, str]) -> list[Finding]:
                 prog_free_fns,
                 helper_has_ones=helper_has_ones,
                 helper_flags=helper_flags,
+                prog_rem_fns=prog_rem_fns,
             )
         )
 

@@ -454,16 +454,38 @@ def test_section5_callee_added_param_still_flags_when_wrapper_stores_attr_or_cal
     assert cell_matches and any("unicode_version" in ev for f in cell_matches for ev in f.evidence)
 
 
+_OPTIONAL_AST_IMPORTS = {
+    "rust_audit.py": frozenset({"tree_sitter", "tree_sitter_rust"}),
+}
+
+
 def test_zero_runtime_dependencies_in_mipdelta():
     src_dir = Path(__file__).resolve().parents[1] / "src" / "mipdelta"
     stdlib = set(sys.stdlib_module_names)
     for py_file in sorted(src_dir.glob("*.py")):
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for stmt in tree.body:
+            if isinstance(stmt, ast.Import):
+                for alias in stmt.names:
+                    top = alias.name.split(".")[0]
+                    assert top in stdlib or top == "mipdelta", (
+                        f"non-stdlib top-level import {top} in {py_file.name}"
+                    )
+            elif isinstance(stmt, ast.ImportFrom) and stmt.level == 0 and stmt.module:
+                top = stmt.module.split(".")[0]
+                assert top in stdlib or top == "mipdelta", (
+                    f"non-stdlib top-level import {top} in {py_file.name}"
+                )
+        allowed_optional = _OPTIONAL_AST_IMPORTS.get(py_file.name, frozenset())
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     top = alias.name.split(".")[0]
-                    assert top in stdlib or top == "mipdelta", f"non-stdlib import {top} in {py_file.name}"
+                    assert top in stdlib or top == "mipdelta" or top in allowed_optional, (
+                        f"non-stdlib import {top} in {py_file.name}"
+                    )
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 top = node.module.split(".")[0]
-                assert top in stdlib or top == "mipdelta", f"non-stdlib import {top} in {py_file.name}"
+                assert top in stdlib or top == "mipdelta" or top in allowed_optional, (
+                    f"non-stdlib import {top} in {py_file.name}"
+                )

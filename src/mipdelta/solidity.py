@@ -83,6 +83,22 @@ _DEAD_STATE_COMMENT_SUPPRESS_RE = re.compile(
 _NATSPEC_UNUSED_RE = re.compile(r"@param\s+([A-Za-z_$][A-Za-z0-9_$]*)\b.*\b(?:not\s+used|unused|ignored|deprecated)\b", re.IGNORECASE)
 _PURE_REVERT_BODY_RE = re.compile(r"^\s*revert\b[^;{}]*;\s*$")
 
+ROUND_UP_RE = re.compile(
+    r"\b(?:Rounding\s*\.\s*(?:Up|Ceil)|mulDivUp|mulWadUp|divWadUp|rayMulUp|rayDivUp|"
+    r"ceilDiv|mulDivRoundingUp|divRoundingUp|divUp)\b"
+)
+ROUND_DOWN_RE = re.compile(
+    r"\b(?:Rounding\s*\.\s*(?:Down|Floor)|mulDivDown|mulWadDown|divWadDown|rayMulDown|rayDivDown|"
+    r"floorDiv|divRoundingDown|divDown)\b"
+)
+_VAULT_CANONICAL_POLARITY: dict[str, str] = {
+    "previewDeposit": "down",
+    "previewRedeem": "down",
+    "previewMint": "up",
+    "previewWithdraw": "up",
+}
+_VAULT_ALL_CANONICAL = frozenset(_VAULT_CANONICAL_POLARITY) | {"convertToShares", "convertToAssets"}
+
 
 def _sol_ident_re(name: str, *, allow_member: bool = True) -> re.Pattern[str]:
     prefix = r"(?<![A-Za-z0-9_$])" if allow_member else r"(?<![A-Za-z0-9_$.])"
@@ -3239,6 +3255,108 @@ def _detect_sibling_guard_asymmetry(
     return findings
 
 
+def _vault_fn_rounding(
+    fn: SolFunctionFact,
+    fn_by_name: Mapping[str, SolFunctionFact],
+) -> tuple[bool, bool]:
+    """Return `(has_up, has_down)` explicit rounding markers for a vault function (1-hop internal calls)."""
+    has_up = bool(ROUND_UP_RE.search(fn.body_masked))
+    has_down = bool(ROUND_DOWN_RE.search(fn.body_masked))
+    for call in fn.calls:
+        if call.target_expr is not None or call.callee_name not in fn_by_name:
+            continue
+        arg_up = any(ROUND_UP_RE.search(arg) for arg in call.arg_exprs)
+        arg_down = any(ROUND_DOWN_RE.search(arg) for arg in call.arg_exprs)
+        if arg_up or arg_down:
+            has_up = has_up or arg_up
+            has_down = has_down or arg_down
+            continue
+        callee = fn_by_name[call.callee_name]
+        if any("rounding" in (p.type_str + " " + (p.name or "")).lower() for p in callee.params):
+            continue
+        has_up = has_up or bool(ROUND_UP_RE.search(callee.body_masked))
+        has_down = has_down or bool(ROUND_DOWN_RE.search(callee.body_masked))
+    return has_up, has_down
+
+
+def _detect_vault_rounding_asymmetry(
+    path: str,
+    contract: SolContractFact,
+    ancestor_fns: Mapping[str, list[SolFunctionFact]],
+) -> list[Finding]:
+    """Flag EIP-4626 preview/convert functions whose explicit rounding direction opposes vault favor."""
+    if contract.kind != "contract":
+        return []
+    fn_by_name: dict[str, SolFunctionFact] = {}
+    for name, fns in ancestor_fns.items():
+        for fn in fns:
+            if fn.has_body:
+                fn_by_name.setdefault(name, fn)
+    for fn in contract.functions:
+        if fn.has_body and fn.name:
+            fn_by_name[fn.name] = fn
+
+    canonical_present = [fn for fn in contract.functions if fn.has_body and fn.name in _VAULT_ALL_CANONICAL]
+    if len(canonical_present) < 2:
+        return []
+
+    polarities: dict[str, tuple[bool, bool]] = {}
+    any_explicit = False
+    for fn in contract.functions:
+        if not fn.has_body or fn.name not in _VAULT_ALL_CANONICAL:
+            continue
+        up, down = _vault_fn_rounding(fn, fn_by_name)
+        polarities[fn.name] = (up, down)
+        any_explicit = any_explicit or up or down
+
+    if not any_explicit:
+        return []
+
+    findings: list[Finding] = []
+    for fn in contract.functions:
+        if not fn.has_body:
+            continue
+        expected = _VAULT_CANONICAL_POLARITY.get(fn.name)
+        if expected is None and fn.name == "convertToShares" and not any(
+            "rounding" in (p.type_str + " " + (p.name or "")).lower() for p in fn.params
+        ):
+            expected = "down"
+        if expected is None:
+            continue
+        up, down = polarities.get(fn.name, (False, False))
+        if expected == "up" and down and not up:
+            findings.append(
+                Finding(
+                    detector="vault_rounding_asymmetry",
+                    symbol=f"{contract.name}.{fn.name}",
+                    path=path,
+                    start_line=fn.start_line,
+                    end_line=fn.end_line,
+                    confidence="high",
+                    evidence=(
+                        f"`{fn.name}` rounds DOWN instead of UP against vault favor (EIP-4626 expects ceiling rounding)",
+                    ),
+                    resolution_source="static_ast",
+                )
+            )
+        elif expected == "down" and up and not down:
+            findings.append(
+                Finding(
+                    detector="vault_rounding_asymmetry",
+                    symbol=f"{contract.name}.{fn.name}",
+                    path=path,
+                    start_line=fn.start_line,
+                    end_line=fn.end_line,
+                    confidence="high",
+                    evidence=(
+                        f"`{fn.name}` rounds UP instead of DOWN against vault favor (EIP-4626 expects floor rounding)",
+                    ),
+                    resolution_source="static_ast",
+                )
+            )
+    return findings
+
+
 def audit_solidity_workspace(
     files: Mapping[str, str],
     *,
@@ -3303,6 +3421,7 @@ def audit_solidity_workspace(
                 findings.extend(_detect_try_catch_sinks(path, contract, fn))
                 findings.extend(_detect_unused_params(path, contract, fn, ancestor_fns, raw_lines))
             findings.extend(_detect_wrapper_and_override_drops(path, contract, ancestor_fns))
+            findings.extend(_detect_vault_rounding_asymmetry(path, contract, ancestor_fns))
             findings.extend(
                 _detect_sibling_guard_asymmetry(
                     path,

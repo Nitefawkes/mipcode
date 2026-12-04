@@ -8,6 +8,8 @@ from typing import Iterable, Mapping
 from .delta import _path_tier, is_vendored_path, rank_findings
 from .model import Finding
 from .solidity import (
+    ROUND_DOWN_RE as _ROUND_DOWN_RE,
+    ROUND_UP_RE as _ROUND_UP_RE,
     _CALLER_AUTH_HELPERS,
     _DEADLINE_IDENTS,
     _EMERGENCY_OR_PAUSE_FN_RE,
@@ -57,14 +59,6 @@ _SIGNATURE_AUTH_RE = re.compile(
 
 _TRANSFER_CALL_METHODS = _TOKEN_IN_METHODS | frozenset({"transfer", "safeTransfer", "safeTransferETH", "sendValue"})
 
-_ROUND_UP_RE = re.compile(
-    r"\b(?:Rounding\s*\.\s*(?:Up|Ceil)|mulDivUp|mulWadUp|divWadUp|rayMulUp|rayDivUp|"
-    r"ceilDiv|mulDivRoundingUp|divRoundingUp|divUp)\b"
-)
-_ROUND_DOWN_RE = re.compile(
-    r"\b(?:Rounding\s*\.\s*(?:Down|Floor)|mulDivDown|mulWadDown|divWadDown|rayMulDown|rayDivDown|"
-    r"floorDiv|divRoundingDown|divDown)\b"
-)
 _PLAIN_DIV_RE = re.compile(r"\bmulDiv\s*\(|(?<![*/])/(?![*/=])")
 _ERC4626_CONVERSION_FNS = frozenset({"withdraw", "mint", "redeem", "deposit", "_withdraw", "_deposit"})
 _ERC4626_UP_RE = re.compile(r"\bpreview(?:Withdraw|Mint)\s*\(")

@@ -62,6 +62,7 @@ from .review import (
     review_findings,
     unified_diff_for_pair,
 )
+from .rust_audit import RustAstUnavailableError, audit_rust_workspace_with_diagnostics
 from .session import DeltaSession
 from .solidity import analyze_solidity_delta, audit_solidity_workspace, strip_comments_and_strings
 from .solidity_fork import analyze_solidity_fork_diff
@@ -919,6 +920,43 @@ def _run_audit_anchor(
     return 0
 
 
+def _run_audit_rust(
+    root: Path,
+    max_bytes: int | None,
+    output_format: str,
+    fail_on_findings: bool,
+) -> int:
+    t0 = time.perf_counter()
+    rs_files = _load_rust_sources(root)
+    try:
+        findings, errors = audit_rust_workspace_with_diagnostics(rs_files)
+    except RustAstUnavailableError as exc:
+        if output_format == "json":
+            print(json.dumps({"mode": "audit-rust", "error": str(exc)}, indent=2))
+        else:
+            print(str(exc), file=sys.stderr)
+        return 2
+    ranked = tuple(rank_findings(findings))
+    advisory_budget = 250 if max_bytes is None else max_bytes
+    advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
+    wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+    payload: dict[str, Any] = {
+        "mode": "audit-rust",
+        "files_scanned": len(rs_files) - len(errors),
+        "parse_error_count": len(errors),
+        "parse_errors": dict(errors),
+        "parse_check": "tree_sitter_rust",
+        "advisory_text": advisory,
+        "advisory_utf8_bytes": len(advisory.encode("utf-8")),
+        "wall_ms": wall_ms,
+        "findings": [_finding_json(f) for f in ranked],
+    }
+    _emit_cli_output(output_format, payload, advisory, [])
+    if fail_on_findings and ranked:
+        return 1
+    return 0
+
+
 def _run_pair_delta(
     before_path: Path,
     after_path: Path,
@@ -1212,6 +1250,11 @@ def main_cli(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Scan Anchor/Solana (.rs) files under --root (directory or single file) for sibling account constraint asymmetry",
     )
+    parser.add_argument(
+        "--audit-rust",
+        action="store_true",
+        help="Scan Rust (.rs) files under --root using optional tree-sitter AST checks (e.g. trait-delegation omissions)",
+    )
     parser.add_argument("--before", type=Path, default=None, help="Before-change source file or directory for pair delta comparison (.sol or .py)")
     parser.add_argument("--after", type=Path, default=None, help="After-change source file or directory for pair delta comparison (.sol or .py)")
     parser.add_argument(
@@ -1328,12 +1371,13 @@ def main_cli(argv: list[str] | None = None) -> int:
         or args.audit_solidity
         or args.fork_diff
         or args.audit_anchor
+        or args.audit_rust
         or (args.before is not None and args.after is not None)
         or (args.write_path and args.candidate_file is not None)
     ):
         parser.error(
             "Either pass --check-git, --check-merge, --run-pytest, --audit-repo, --audit-solidity, "
-            "--fork-diff, --audit-anchor, --before/--after, or both --write-path and --candidate-file."
+            "--fork-diff, --audit-anchor, --audit-rust, --before/--after, or both --write-path and --candidate-file."
         )
 
     try:
@@ -1374,6 +1418,15 @@ def main_cli(argv: list[str] | None = None) -> int:
             if not root.exists():
                 raise AnalysisError(f"Anchor audit target does not exist: {root}")
             return _run_audit_anchor(
+                root=root,
+                max_bytes=args.max_bytes,
+                output_format=output_format,
+                fail_on_findings=args.fail_on_findings,
+            )
+        if args.audit_rust:
+            if not root.exists():
+                raise AnalysisError(f"Rust audit target does not exist: {root}")
+            return _run_audit_rust(
                 root=root,
                 max_bytes=args.max_bytes,
                 output_format=output_format,
