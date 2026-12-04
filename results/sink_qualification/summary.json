@@ -1,0 +1,140 @@
+{
+  "cohort": "previously used calibration",
+  "untouched_holdout_commits_scored": 0,
+  "promotion_decision": "hold",
+  "deployed_runtime_verified": false,
+  "impact_or_payout_evidence": null,
+  "cases_by_label": {
+    "silent_control": 30,
+    "false_only": 19,
+    "real_omission": 13,
+    "review_worthy": 5
+  },
+  "runs": {
+    "parent": {
+      "revision": "dfb9674dd30662f51794447e7b9f6b21ee3e731e",
+      "flagged_commits_by_label": {
+        "false_only": 18,
+        "real_omission": 13,
+        "review_worthy": 5
+      },
+      "unique_findings": 188,
+      "matched_site_labels": {
+        "real_omission": 92,
+        "false_report": 32,
+        "unmatched": 59,
+        "review_worthy": 5
+      },
+      "removed_from_parent_by_label": {},
+      "added_to_parent": 0,
+      "lost_known_omissions": [],
+      "known_omission_regression": false
+    },
+    "candidate": {
+      "revision": "9318cf78455325ff22bf07be5371bf2ea6f34254",
+      "flagged_commits_by_label": {
+        "false_only": 13,
+        "real_omission": 11,
+        "review_worthy": 5
+      },
+      "unique_findings": 172,
+      "matched_site_labels": {
+        "real_omission": 87,
+        "false_report": 21,
+        "unmatched": 59,
+        "review_worthy": 5
+      },
+      "removed_from_parent_by_label": {
+        "false_report": 11,
+        "real_omission": 5
+      },
+      "added_to_parent": 0,
+      "lost_known_omissions": [
+        [
+          "rich",
+          "5ffec68c91d4",
+          "delegating_wrapper_review",
+          "rich/cell_string.py",
+          257,
+          "set_cell_size",
+          "delegating wrapper set_cell_size calls cell_len without forwarding optional parameter unicode_version"
+        ],
+        [
+          "rich",
+          "7001a52a356f",
+          "delegating_wrapper_review",
+          "rich/cells.py",
+          275,
+          "set_cell_size",
+          "delegating wrapper set_cell_size calls cell_len without forwarding optional parameter unicode_version"
+        ],
+        [
+          "rich",
+          "c856e6b46901",
+          "delegating_wrapper_review",
+          "rich/traceback.py",
+          263,
+          "Traceback.__init__",
+          "delegating wrapper Traceback.__init__ calls Traceback.extract without forwarding optional parameter locals_hide_dunder"
+        ],
+        [
+          "rich",
+          "c856e6b46901",
+          "delegating_wrapper_review",
+          "rich/traceback.py",
+          263,
+          "Traceback.__init__",
+          "delegating wrapper Traceback.__init__ calls Traceback.extract without forwarding optional parameter locals_hide_sunder"
+        ],
+        [
+          "rich",
+          "e8e797d19d84",
+          "delegating_wrapper_review",
+          "rich/traceback.py",
+          321,
+          "Traceback.__init__",
+          "delegating wrapper Traceback.__init__ calls Traceback.extract without forwarding optional parameter locals_max_depth"
+        ]
+      ],
+      "known_omission_regression": true
+    },
+    "followup": {
+      "revision": "05e6e425b12ed971f2374ccb52d6e9cb511ea50a",
+      "flagged_commits_by_label": {
+        "false_only": 18,
+        "real_omission": 13,
+        "review_worthy": 5
+      },
+      "unique_findings": 188,
+      "matched_site_labels": {
+        "real_omission": 92,
+        "false_report": 32,
+        "unmatched": 59,
+        "review_worthy": 5
+      },
+      "removed_from_parent_by_label": {},
+      "added_to_parent": 0,
+      "lost_known_omissions": [],
+      "known_omission_regression": false
+    },
+    "main": {
+      "revision": "c11904033132479869685d314a3c41951edc6aba",
+      "flagged_commits_by_label": {
+        "false_only": 18,
+        "real_omission": 13,
+        "review_worthy": 5
+      },
+      "unique_findings": 188,
+      "matched_site_labels": {
+        "real_omission": 92,
+        "false_report": 32,
+        "unmatched": 59,
+        "review_worthy": 5
+      },
+      "removed_from_parent_by_label": {},
+      "added_to_parent": 0,
+      "lost_known_omissions": [],
+      "known_omission_regression": false
+    }
+  }
+}
