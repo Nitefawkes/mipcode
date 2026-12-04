@@ -214,16 +214,55 @@ def _constructor_pair_reads(function: FunctionFact, parameter: str, facts: FileF
     return partner is not None and parameter in partner.local_name_reads
 
 
+def _resolve_import_module(cls_file: FileFacts, raw_base: str) -> str | None:
+    short = raw_base.split(".")[-1]
+    imp = cls_file.imports.get(short)
+    if imp is None and "." in raw_base:
+        imp = cls_file.imports.get(raw_base.split(".")[0])
+    if imp is None:
+        return None
+    mod = imp[0]
+    if not mod:
+        return None
+    if mod.startswith("."):
+        dots = len(mod) - len(mod.lstrip("."))
+        rest = mod.lstrip(".")
+        pkg_parts = cls_file.module.split(".")
+        if dots >= len(pkg_parts):
+            return rest or None
+        prefix_parts = pkg_parts[:-dots]
+        return ".".join([*prefix_parts, rest]) if rest else ".".join(prefix_parts)
+    return mod
+
+
+def _import_excludes_base_class(cls_file: FileFacts | None, raw_base: str, base_cls: ClassFact) -> bool:
+    if cls_file is None or base_cls.path == cls_file.path:
+        return False
+    resolved_mod = _resolve_import_module(cls_file, raw_base)
+    if not resolved_mod:
+        return False
+    base_mod = base_cls.module
+    if (
+        base_mod == resolved_mod
+        or base_mod.endswith("." + resolved_mod)
+        or resolved_mod.endswith("." + base_mod)
+        or base_mod.startswith(resolved_mod + ".")
+    ):
+        return False
+    return True
+
+
 def _nearest_base_method(
     cls: ClassFact, method: str, index: MutableResolutionIndex
 ) -> tuple[FunctionFact | None, bool]:
     """The closest workspace base definition of a method, and whether every base was resolved."""
     seen: set[str] = set()
     resolved = True
-    level = [base.split(".")[-1] for base in cls.bases]
+    level: list[tuple[FileFacts | None, str]] = [(index.files.get(cls.path), base) for base in cls.bases]
     while level:
-        following: list[str] = []
-        for name in level:
+        following: list[tuple[FileFacts | None, str]] = []
+        for owner_file, raw_base in level:
+            name = raw_base.split(".")[-1]
             if name in seen or name == "object":
                 continue
             seen.add(name)
@@ -231,10 +270,17 @@ def _nearest_base_method(
             if not bases:
                 resolved = False
                 continue
+            matched_any = False
             for base in bases.values():
+                if _import_excludes_base_class(owner_file, raw_base, base):
+                    continue
+                matched_any = True
                 if method in base.methods:
                     return base.methods[method], True
-                following.extend(item.split(".")[-1] for item in base.bases)
+                base_file = index.files.get(base.path)
+                following.extend((base_file, item) for item in base.bases)
+            if not matched_any:
+                resolved = False
         level = following
     return None, resolved
 
@@ -1794,6 +1840,94 @@ def _collect_forwarded_keywords(index: MutableResolutionIndex) -> dict[tuple[str
     return forwarded
 
 
+_MOCK_CLASS_RE = re.compile(r"(?:^|(?<![A-Z]))(?:Mock|Fake|Stub|Dummy|InMemory)(?=[A-Z0-9_]|$)")
+_STANDARD_DECORATORS = frozenset(
+    {
+        "classmethod",
+        "staticmethod",
+        "property",
+        "abstractmethod",
+        "override",
+        "final",
+        "overload",
+        "lru_cache",
+        "cache",
+        "cached_property",
+        "wraps",
+        "deprecated",
+        "contextmanager",
+        "asynccontextmanager",
+    }
+)
+_CONTEXT_INJECT_DECORATOR_RE = re.compile(r"(?:session|context|ctx|inject|transact|atomic|aware|db_)", re.IGNORECASE)
+_UNIFORM_DISPATCH_DECORATOR_RE = re.compile(r"(?:^|_)(?:rpc|endpoint|route|handler|command|cli)(?:_|$)", re.IGNORECASE)
+_CONTEXT_PARAM_NAMES = frozenset(
+    {"session", "db", "db_session", "conn", "connection", "tx", "txn", "transaction", "ctx", "context", "wallet", "request", "cursor"}
+)
+_DATA_MODEL_BASES = frozenset(
+    {
+        "BaseModel",
+        "Model",
+        "Record",
+        "BaseRecord",
+        "NamedTuple",
+        "TypedDict",
+        "BaseSettings",
+        "Schema",
+        "BaseSchema",
+        "DTO",
+        "DataClass",
+        "Struct",
+        "Attrs",
+    }
+)
+_DATA_MODEL_DECORATORS = frozenset({"dataclass", "define", "frozen", "mutable", "attrs", "s"})
+
+
+def _is_mock_or_test_double_class(class_qualname: str | None, path: str) -> bool:
+    norm = path.replace("\\", "/").lower()
+    parts = [p for p in norm.split("/") if p]
+    if parts:
+        if any(_is_mock_dir(seg) for seg in parts[:-1]):
+            return True
+        leaf = parts[-1]
+        if leaf in {"mocks.py", "mock.py"} or leaf.startswith("mock_") or leaf.endswith(("_mock.py", "_mocks.py")):
+            return True
+    if class_qualname:
+        if any(_MOCK_CLASS_RE.search(seg) for seg in class_qualname.split(".")):
+            return True
+    return False
+
+
+def _decorator_injects_or_uniforms_param(owner: FunctionFact, target: FunctionFact, param: str) -> bool:
+    shared_custom = (set(owner.decorator_names) & set(target.decorator_names)) - _STANDARD_DECORATORS
+    if not shared_custom:
+        return False
+    low_param = param.lower()
+    for dec in shared_custom:
+        if _CONTEXT_INJECT_DECORATOR_RE.search(dec) and (
+            low_param in _CONTEXT_PARAM_NAMES or low_param in dec.lower()
+        ):
+            return True
+        if (
+            _UNIFORM_DISPATCH_DECORATOR_RE.search(dec)
+            and param not in target.local_name_reads
+            and param not in target.params_with_sink
+            and param not in target.field_writes
+        ):
+            return True
+    return False
+
+
+def _is_data_model_class(cls: ClassFact, index: MutableResolutionIndex) -> bool:
+    for cur in _iter_class_hierarchy(cls, index):
+        if any(dec in _DATA_MODEL_DECORATORS for dec in cur.decorator_names):
+            return True
+        if any(base.split(".")[-1] in _DATA_MODEL_BASES for base in cur.bases):
+            return True
+    return False
+
+
 def _cold_wrapper_findings(
     index: MutableResolutionIndex,
     forwarded_to_target: Mapping[tuple[str, str], set[str]],
@@ -1808,6 +1942,8 @@ def _cold_wrapper_findings(
         for qn, fn in sorted(ff.functions.items()):
             if fn.is_stub or not fn.own_calls:
                 continue
+            if _is_mock_or_test_double_class(fn.class_qualname, path):
+                continue
             owner_params = {
                 p.name: p
                 for p in fn.parameters
@@ -1821,7 +1957,7 @@ def _cold_wrapper_findings(
                 if len(resolved) != 1:
                     continue
                 target, prov = resolved[0]
-                if _is_audit_excluded_path(target.path):
+                if _is_audit_excluded_path(target.path) or _is_mock_or_test_double_class(target.class_qualname, target.path):
                     continue
                 target_params = {
                     p.name: p
@@ -1852,6 +1988,8 @@ def _cold_wrapper_findings(
                     if _is_sync_async_annotation_mismatch(fn, target, p):
                         continue
                     if _callee_is_leaf_ignoring_param(target, p, index):
+                        continue
+                    if _decorator_injects_or_uniforms_param(fn, target, p):
                         continue
                     if _sibling_forwards_param(fn, target.name, p, target_pos):
                         continue
@@ -1912,6 +2050,8 @@ def _cold_dead_store_findings(index: MutableResolutionIndex, all_attr_loads: set
         for qn, fn in sorted(ff.functions.items()):
             if fn.class_qualname is None or fn.is_stub:
                 continue
+            if _is_mock_or_test_double_class(fn.class_qualname, path):
+                continue
             candidate_names = [
                 param.name
                 for param in fn.parameters
@@ -1931,6 +2071,7 @@ def _cold_dead_store_findings(index: MutableResolutionIndex, all_attr_loads: set
                 or _is_ctypes_struct_class(cls, index)
                 or _class_defines_custom_setattr(cls, index)
                 or _class_has_dynamic_self_attr_read(cls, index)
+                or _is_data_model_class(cls, index)
             ):
                 continue
             filtered_names = [
@@ -1981,7 +2122,11 @@ def _cold_dead_store_findings(index: MutableResolutionIndex, all_attr_loads: set
     return findings
 
 
-def _cold_override_findings(index: MutableResolutionIndex) -> list[Finding]:
+def _cold_override_findings(
+    index: MutableResolutionIndex,
+    *,
+    incomplete_coverage: bool = False,
+) -> list[Finding]:
     findings: list[Finding] = []
     for path, ff in sorted(index.files.items()):
         if _is_audit_excluded_path(path):
@@ -1999,6 +2144,10 @@ def _cold_override_findings(index: MutableResolutionIndex) -> list[Finding]:
                 base, _ = _nearest_base_method(cls, override.name, index)
                 if base is None or _is_audit_excluded_path(base.path) or override.is_async != base.is_async:
                     continue
+                if incomplete_coverage and base.path != ff.path and base.class_qualname:
+                    base_short = base.class_qualname.split(".")[-1]
+                    if len(index.classes_by_short.get(base_short, {})) > 1:
+                        continue
                 base_params = _parameter_map(base)
                 override_params = _parameter_map(override)
                 evidence = []
@@ -2037,6 +2186,7 @@ def audit_index(
     index: MutableResolutionIndex,
     *,
     include_local_read: bool = False,
+    incomplete_coverage: bool = False,
 ) -> tuple[list[Finding], int]:
     """Scan a workspace snapshot without a diff for standing wrapper, dead-store, and override contracts."""
     forwarded_to_target = _collect_forwarded_keywords(index)
@@ -2047,7 +2197,7 @@ def audit_index(
     for ff in index.files.values():
         all_attr_loads.update(ff.attr_loads)
     dead_store_findings = _cold_dead_store_findings(index, all_attr_loads)
-    override_findings = _cold_override_findings(index)
+    override_findings = _cold_override_findings(index, incomplete_coverage=incomplete_coverage)
     combined = [*wrapper_findings, *dead_store_findings, *override_findings]
     filtered = [f for f in combined if not is_vendored_path(f.path)]
     return deduplicate_findings(filtered), inspected
@@ -2060,6 +2210,7 @@ def audit_workspace(
     stub_files: Mapping[str, str] | None = None,
     runtime_edges: Iterable[ObservedCallEdge] | None = None,
     include_local_read: bool = False,
+    incomplete_coverage: bool = False,
 ) -> list[Finding]:
     """Audit a complete Python source mapping at rest for standing contract defects."""
     parse = cache.load if cache is not None else parse_file
@@ -2071,5 +2222,9 @@ def audit_workspace(
     }
     parsed_stubs = parse_stub_tree(stub_files) if stub_files else None
     index = build_index(parsed_files, stub_files=parsed_stubs, runtime_edges=runtime_edges)
-    findings, _ = audit_index(index, include_local_read=include_local_read)
+    findings, _ = audit_index(
+        index,
+        include_local_read=include_local_read,
+        incomplete_coverage=incomplete_coverage,
+    )
     return findings

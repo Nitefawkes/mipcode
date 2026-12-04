@@ -199,6 +199,7 @@ class ClassFact:
     assigned_names: frozenset[str] = frozenset()
     has_slots: bool = False
     descriptor_types: dict[str, str] = field(default_factory=dict)
+    decorator_names: tuple[str, ...] = ()
 
 
 @dataclass

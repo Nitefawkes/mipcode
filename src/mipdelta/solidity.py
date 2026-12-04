@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping
 
-from .delta import _path_tier, is_vendored_path
+from .delta import _is_mock_dir, _is_test_path, _path_tier, is_vendored_path
 from .model import Finding
 
 _IDENT_RE = re.compile(r"\b([A-Za-z_$][A-Za-z0-9_$]*)\b")
@@ -71,7 +71,7 @@ _ARRAY_INDEX_WRITE_RE = re.compile(r"\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\[\s*([A-Za-
 _SINK_CALL_RE = re.compile(r"\b(keccak256|sha256|abi\.encode(?:Packed|WithSelector|WithSignature|Call)?)\s*\(")
 _REQUIRE_RE = re.compile(r"\b(?:require|revert)\b")
 _PLACEHOLDER_STATE_RE = re.compile(
-    r"(?:^|_)(?:gap|igap|ugap|deprecated|deprecate|reserved|obsolete)(?:_|$|[0-9A-Z])",
+    r"(?:^|_)(?:gap|igap|ugap|deprecated|deprecate|reserved|obsolete|legacy)(?:_|$|[0-9A-Z])",
     re.IGNORECASE,
 )
 _BITMASK_CONST_RE = re.compile(r"_(?:FLAG|FLAGS|MASK|OFFSET|SHIFT|BIT|SELECTOR|TYPEHASH|PREFIX)$")
@@ -359,9 +359,57 @@ def _parse_state_var_stmt(contract_name: str, stmt: str, line: int) -> SolStateV
     )
 
 
+def _extract_sol_call_target(body_masked: str, name_start: int) -> str | None:
+    """Walk backward across chained member/call/subscript expressions before a `.callee(` site."""
+    pos = name_start - 1
+    while pos >= 0 and body_masked[pos].isspace():
+        pos -= 1
+    if pos < 0 or body_masked[pos] != ".":
+        return None
+    end_idx = pos
+    pos -= 1
+    paren = 0
+    bracket = 0
+    stop_chars = set(",;=?:!+-*/%&|^<>~{}")
+    while pos >= 0:
+        ch = body_masked[pos]
+        if ch == ")":
+            paren += 1
+        elif ch == "(":
+            if paren == 0:
+                break
+            paren -= 1
+        elif ch == "]":
+            bracket += 1
+        elif ch == "[":
+            if bracket == 0:
+                break
+            bracket -= 1
+        elif paren == 0 and bracket == 0:
+            if ch in stop_chars:
+                break
+            if ch.isspace():
+                # Allow spaces around `.` (e.g. `token . transfer`) or before `(`/`[` only if continuing chain
+                k = pos - 1
+                while k >= 0 and body_masked[k].isspace():
+                    k -= 1
+                nxt_pos = pos + 1
+                while nxt_pos < end_idx and body_masked[nxt_pos].isspace():
+                    nxt_pos += 1
+                nxt_ch = body_masked[nxt_pos] if nxt_pos < end_idx else ""
+                prev_ch = body_masked[k] if k >= 0 else ""
+                if prev_ch != "." and nxt_ch != ".":
+                    break
+                pos = k
+                continue
+        pos -= 1
+    target = body_masked[pos + 1 : end_idx].strip()
+    return target or None
+
+
 def _extract_calls(body_masked: str, body_start_line: int) -> tuple[SolCallFact, ...]:
     calls: list[SolCallFact] = []
-    # Scan for callee names followed by `(` outside control-flow keywords
+    # Scan for callee names followed by `(` outside control-flow keywords without swallowing outer call heads.
     skip_kw = {
         "if",
         "for",
@@ -381,9 +429,9 @@ def _extract_calls(body_masked: str, body_start_line: int) -> tuple[SolCallFact,
         "function",
         "mapping",
     }
-    call_re = re.compile(r"(?:([A-Za-z0-9_$.()\[\]]+?)\.)?\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(")
+    call_re = re.compile(r"(?<![A-Za-z0-9_$])([A-Za-z_$][A-Za-z0-9_$]*)\s*\(")
     for m in call_re.finditer(body_masked):
-        name = m.group(2)
+        name = m.group(1)
         if name in skip_kw:
             continue
         open_paren = m.end() - 1
@@ -392,8 +440,8 @@ def _extract_calls(body_masked: str, body_start_line: int) -> tuple[SolCallFact,
             continue
         arg_text = body_masked[open_paren + 1 : close_paren]
         args = tuple(_split_top_level(arg_text, ",")) if arg_text.strip() else ()
-        target = m.group(1).strip() if m.group(1) else None
-        line = body_start_line + body_masked.count("\n", 0, m.start())
+        target = _extract_sol_call_target(body_masked, m.start(1))
+        line = body_start_line + body_masked.count("\n", 0, m.start(1))
         calls.append(SolCallFact(callee_name=name, target_expr=target, arg_exprs=args, line=line))
     return tuple(calls)
 
@@ -829,9 +877,41 @@ def _collect_inheritance_descendants(
     return descendants
 
 
-def _contract_read_texts(c: SolContractFact) -> list[str]:
+_SOL_EXCLUDED_DIRS = frozenset({"invariant", "invariants", "fuzz", "harness", "harnesses"})
+
+
+def _is_solidity_script_path(path: str) -> bool:
+    norm = path.replace("\\", "/").lower()
+    if norm.endswith(".s.sol"):
+        return True
+    parts = [p for p in norm.split("/") if p]
+    return any(p in {"script", "scripts"} for p in parts[:-1])
+
+
+def _is_solidity_audit_excluded_path(path: str) -> bool:
+    if is_vendored_path(path) or _is_test_path(path):
+        return True
+    orig_parts = [p for p in path.replace("\\", "/").split("/") if p]
+    if not orig_parts:
+        return False
+    parts = [p.lower() for p in orig_parts]
+    if any(_is_mock_dir(p) or p in _SOL_EXCLUDED_DIRS for p in parts[:-1]):
+        return True
+    orig_leaf = orig_parts[-1]
+    leaf = parts[-1]
+    return (
+        leaf.endswith("mock.sol")
+        or leaf.endswith("_mock.sol")
+        or leaf.startswith("mock_")
+        or (orig_leaf.startswith("Mock") and leaf.endswith(".sol") and len(orig_leaf) > 4 and not orig_leaf[4].islower())
+    )
+
+
+def _contract_read_texts(c: SolContractFact, *, include_initializers: bool = False) -> list[str]:
     texts = [fn.body_masked + " " + fn.modifier_clause for fn in c.functions]
     texts.extend(mod_body for _, _, mod_body in c.modifier_bodies)
+    if include_initializers:
+        texts.extend(sv.initializer for sv in c.state_vars if sv.initializer)
     return texts
 
 
@@ -893,7 +973,11 @@ def _detect_dead_state_vars(
     all_files: Mapping[str, SolFileFacts],
     contracts_by_name: Mapping[str, list[SolContractFact]],
     descendants: Mapping[str, set[str]],
+    *,
+    incomplete_coverage: bool = False,
 ) -> list[Finding]:
+    if _is_solidity_script_path(file_facts.path):
+        return []
     findings: list[Finding] = []
     # Skip `interface` and `library` utility constants; inspect contracts for unread internal/private constants or state.
     all_texts = [f.masked_source for f in all_files.values()]
@@ -924,24 +1008,26 @@ def _detect_dead_state_vars(
         read_texts_cache: dict[str, list[str]] = {}
         contract_consts = [sv for sv in contract.state_vars if sv.is_constant]
 
-        def _texts_for(target_set: set[str]) -> list[str]:
-            key = ",".join(sorted(target_set))
+        def _texts_for(target_set: set[str], *, include_initializers: bool = False) -> list[str]:
+            key = f"{int(include_initializers)}:" + ",".join(sorted(target_set))
             if key not in read_texts_cache:
                 texts: list[str] = []
                 for target_name in target_set:
                     for c_fact in contracts_by_name.get(target_name, ()):
-                        texts.extend(_contract_read_texts(c_fact))
+                        texts.extend(_contract_read_texts(c_fact, include_initializers=include_initializers))
                 read_texts_cache[key] = texts
             return read_texts_cache[key]
 
         has_read_constant = any(
             _ident_positions_excluding_writes(txt, csv.name)
             for csv in contract_consts
-            for txt in _texts_for(derived_names)
+            for txt in _texts_for(derived_names, include_initializers=True)
         )
 
         for sv in contract.state_vars:
             if sv.visibility == "public":
+                continue
+            if incomplete_coverage and sv.visibility != "private":
                 continue
             if _PLACEHOLDER_STATE_RE.search(sv.name):
                 continue
@@ -951,7 +1037,7 @@ def _detect_dead_state_vars(
                 comment_ctx
             ):
                 continue
-            if sv.is_constant and sv.visibility == "internal" and not contract.functions and not contract.modifier_bodies:
+            if sv.is_constant and sv.visibility == "internal" and not _QUALIFIED_CONST_ALIAS_RE.match(sv.initializer):
                 continue
             if sv.is_constant and has_read_constant and (_BITMASK_CONST_RE.search(sv.name) or "<<" in raw_decl_line):
                 continue
@@ -960,7 +1046,7 @@ def _detect_dead_state_vars(
                 continue
             if sv.is_constant or sv.is_immutable or sv.visibility == "private":
                 target_names = {contract.name} if sv.visibility == "private" else derived_names
-                candidate_texts = _texts_for(target_names)
+                candidate_texts = _texts_for(target_names, include_initializers=True)
                 if not any(_ident_positions_excluding_writes(txt, sv.name) for txt in candidate_texts):
                     # Skip constant re-export aliases (`internal constant X = SomeLib.X`) when the referenced
                     # library/contract constant is actively read in its defining module or any method/modifier.
@@ -1167,11 +1253,14 @@ _IGNORED_GUARD_MODIFIERS = frozenset(
         "initializer",
         "reinitializer",
         "onlyInitializing",
+        "onlyNotInitializing",
         "whenPaused",
         "ifPaused",
         "onlyPaused",
         "onlyWhenPaused",
         "onlyProxy",
+        "onlyDelegated",
+        "onlySelf",
         "notDelegated",
         "onlyDelegateCall",
         "virtual",
@@ -1185,6 +1274,7 @@ _IGNORED_GUARD_MODIFIERS = frozenset(
         "private",
     }
 )
+_IGNORED_GUARD_MODIFIERS_LOWER = frozenset(m.lower() for m in _IGNORED_GUARD_MODIFIERS)
 _REENTRANCY_MODIFIERS = frozenset(
     {
         "nonreentrant",
@@ -1424,6 +1514,13 @@ _GENERIC_VIEW_HELPERS = frozenset(
         "asset",
         "DOMAIN_SEPARATOR",
         "clock",
+        "getCurrentTime",
+        "currentTime",
+        "blockTimestamp",
+        "getBlockTimestamp",
+        "chainId",
+        "getChainId",
+        "domainSeparator",
     }
 )
 _PAIRED_OP_SETS: tuple[tuple[str, str], ...] = (
@@ -1579,6 +1676,7 @@ _USER_SCOPED_RE = re.compile(
     r"nonces|_nonces|credits|principal)\s*\[[^\]]*\b(?:msg\.sender|_msgSender\s*\(\s*\))\b|"
     r"\b(?:sender|owner|account|user|caller|from)\s*:\s*(?:msg\.sender|_msgSender\s*\(\s*\))\b|"
     r"\.(?:safeTransferFrom|transferFrom)\s*\(\s*(?:msg\.sender|_msgSender\s*\(\s*\))\b|"
+    r"\b(?:_burn|_transfer)\s*\(\s*(?:msg\.sender|_msgSender\s*\(\s*\))\b|"
     r"\bmsg\.value\b)",
 )
 _EMERGENCY_OR_PAUSE_FN_RE = re.compile(
@@ -1809,9 +1907,9 @@ def _classify_modifier_guard(
     modifier_defs: Mapping[str, tuple[tuple[SolParamFact, ...], str]],
 ) -> tuple[str, str, frozenset[str]] | None:
     """Return `(canonical_guard_key, display_label, inline_equiv_idents)` or None if ignored."""
-    if mod_name in _IGNORED_GUARD_MODIFIERS:
-        return None
     low = mod_name.lower()
+    if mod_name in _IGNORED_GUARD_MODIFIERS or low in _IGNORED_GUARD_MODIFIERS_LOWER:
+        return None
     if low in _REENTRANCY_MODIFIERS:
         return ("reentrancy", mod_name, frozenset())
     if low in _NOT_PAUSED_MODIFIERS:
@@ -1884,6 +1982,28 @@ def _extract_direct_guards(
             hname = cm.group(1)
             if hname in zero_arg_view_helpers and hname not in _GENERIC_VIEW_HELPERS:
                 guards.setdefault(f"helper:{hname}", f"{hname}() check")
+
+    # Also recognize `x = helper(); ... if (x ...) revert` local-variable aliasing of 0-arg view helpers
+    if all_cond_idents and zero_arg_view_helpers:
+        for bm in re.finditer(
+            r"\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*[^;]*\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(\s*\)",
+            fn.body_masked,
+        ):
+            var_name, hname = bm.group(1), bm.group(2)
+            if var_name in all_cond_idents and hname in zero_arg_view_helpers and hname not in _GENERIC_VIEW_HELPERS:
+                guards.setdefault(f"helper:{hname}", f"{hname}() check")
+
+    # EIP-2612 permit calls (`permit(..., deadline, ...)` / `safePermit`) enforce deadline inside the token contract
+    deadline_param_names = {
+        p.name for p in fn.params if p.name and p.name.lower() in {d.lower() for d in _DEADLINE_IDENTS}
+    }
+    if deadline_param_names and "deadline" not in guards:
+        for call in fn.calls:
+            if call.callee_name in {"permit", "safePermit", "permit2"}:
+                arg_blob = " ".join(call.arg_exprs)
+                if any(_sol_ident_re(dp).search(arg_blob) for dp in deadline_param_names):
+                    guards.setdefault("deadline", "permit deadline check")
+                    break
 
     # Allowance/operator authorization helpers (e.g., ERC-20/4626/7540 `_spendAllowance` or `isOperator`)
     if _ALLOWANCE_AUTH_RE.search(fn.body_masked):
@@ -2865,8 +2985,31 @@ def _detect_sibling_guard_asymmetry(
     def _is_time_gated_finalizer(fn: SolFunctionFact) -> bool:
         if any(_TIMELOCK_MOD_RE.search(m) for m in fn.modifiers):
             return True
+        deadline_lowers = {d.lower() for d in _DEADLINE_IDENTS}
         for cond in _extract_inline_guard_conditions(fn.body_masked):
-            if "block.timestamp" in cond and re.search(r"\bblock\.timestamp\s*<", cond):
+            if "block.timestamp" not in cond:
+                continue
+            cond_lowers = {ident.lower() for ident in _IDENT_RE.findall(cond)}
+            if cond_lowers & deadline_lowers:
+                continue
+            if re.search(r"\bblock\.timestamp\s*<", cond) or (
+                ("+" in cond or "-" in cond)
+                and re.search(r"\bblock\.timestamp\b", cond)
+                and re.search(r"(?:<=|>=|<|>)", cond)
+            ):
+                return True
+        return False
+
+    def _transfers_only_to_state_recipient(fn: SolFunctionFact) -> bool:
+        if any(p.type_str.strip().startswith("address") for p in fn.params):
+            return False
+        for c in fn.calls:
+            if c.callee_name not in _TOKEN_OUT_METHODS or not c.arg_exprs:
+                continue
+            base = _extract_base_ident(c.target_expr) if c.target_expr else None
+            recip_expr = c.arg_exprs[1] if base in _TRANSFER_HELPER_LIBS and len(c.arg_exprs) >= 2 else c.arg_exprs[0]
+            recip = _extract_base_ident(recip_expr)
+            if recip and recip in all_vars and all_vars[recip].type_str.strip().startswith("address"):
                 return True
         return False
 
@@ -2882,17 +3025,37 @@ def _detect_sibling_guard_asymmetry(
                     return True
             return False
         if gkey == "not_paused":
-            return bool(_EMERGENCY_OR_PAUSE_FN_RE.search(fn.name))
+            if _EMERGENCY_OR_PAUSE_FN_RE.search(fn.name):
+                return True
+            if any(m.lower() in {"whenpaused", "onlypaused", "onlywhenpaused", "ifpaused", "whilepaused"} for m in fn.modifiers):
+                return True
+            if "caller_auth" in eff_guards[id(fn)] and guarded_peers:
+                if not any("caller_auth" in eff_guards[id(p)] for p in guarded_peers):
+                    return True
+            return False
         if gkey == "caller_auth":
             if eff_user_scoped[id(fn)]:
                 return True
             if _is_time_gated_finalizer(fn):
                 return True
+            if low_name.startswith("permissionless"):
+                return True
             if low_name in {"transfer", "deposit", "lock", "repay", "fund", "donate"}:
                 return True
-            peers = list(guarded_peers)
-            if peers and all(_CONFIG_SETTER_RE.match(p.name) for p in peers) and not _CONFIG_SETTER_RE.match(fn.name):
+            if low_name.startswith(("flush", "sweep", "collect")) and _transfers_only_to_state_recipient(fn):
                 return True
+            peers = list(guarded_peers)
+            if peers:
+                peer_names_set = {p.name for p in peers}
+                if any(c.target_expr == "this" and c.callee_name in peer_names_set for c in fn.calls):
+                    return True
+                if all(_CONFIG_SETTER_RE.match(p.name) for p in peers) and not _CONFIG_SETTER_RE.match(fn.name):
+                    return True
+                if all(
+                    re.search(r"(?:breakglass|emergency|recover|rescue|sweep|drain|shutdown)", p.name, re.IGNORECASE)
+                    for p in peers
+                ) and not re.search(r"(?:breakglass|emergency|recover|rescue|sweep|drain|shutdown)", fn.name, re.IGNORECASE):
+                    return True
             return False
         if gkey == "deadline":
             has_deadline_param = any(
@@ -3076,7 +3239,12 @@ def _detect_sibling_guard_asymmetry(
     return findings
 
 
-def audit_solidity_workspace(files: Mapping[str, str]) -> list[Finding]:
+def audit_solidity_workspace(
+    files: Mapping[str, str],
+    *,
+    include_tests: bool = False,
+    incomplete_coverage: bool = False,
+) -> list[Finding]:
     """Run static structural contract auditing across a mapping of relative .sol paths to sources."""
     parsed: dict[str, SolFileFacts] = {
         path: parse_solidity_file(path, text) for path, text in sorted(files.items())
@@ -3117,8 +3285,18 @@ def audit_solidity_workspace(files: Mapping[str, str]) -> list[Finding]:
 
     findings: list[Finding] = []
     for path, f_facts in parsed.items():
+        if not include_tests and _is_solidity_audit_excluded_path(path):
+            continue
         raw_lines = f_facts.source.splitlines()
-        findings.extend(_detect_dead_state_vars(f_facts, parsed, contracts_by_name, descendants))
+        findings.extend(
+            _detect_dead_state_vars(
+                f_facts,
+                parsed,
+                contracts_by_name,
+                descendants,
+                incomplete_coverage=incomplete_coverage,
+            )
+        )
         for contract in f_facts.contracts:
             ancestor_fns = _collect_ancestor_functions(contract, contracts_by_name)
             for fn in contract.functions:
@@ -3141,7 +3319,8 @@ def audit_solidity_workspace(files: Mapping[str, str]) -> list[Finding]:
                     intra_emitted,
                 )
             )
-    findings.extend(_detect_cross_library_guard_asymmetry(cross_lib_records, defining_libs_map, intra_emitted))
+    if not incomplete_coverage:
+        findings.extend(_detect_cross_library_guard_asymmetry(cross_lib_records, defining_libs_map, intra_emitted))
     return findings
 
 

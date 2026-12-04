@@ -1307,6 +1307,11 @@ class _ModuleScanner(_CallContextScanner):
         for stmt in node.body:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)) and stmt.args.args:
                 assigned_names |= callable_stores(stmt.body, attribute_of=stmt.args.args[0].arg)
+        class_decorators: list[str] = []
+        for dec in node.decorator_list:
+            dec_head = dotted(dec.func if isinstance(dec, ast.Call) else dec)
+            if dec_head:
+                class_decorators.append(dec_head[-1])
         row = ClassFact(
             self.path,
             self.module,
@@ -1319,6 +1324,7 @@ class _ModuleScanner(_CallContextScanner):
             assigned_names,
             has_slots=has_slots,
             descriptor_types=descriptor_types,
+            decorator_names=tuple(class_decorators),
         )
         self.classes[qual] = row
         self.class_stack.append(node.name)

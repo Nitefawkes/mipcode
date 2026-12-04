@@ -489,7 +489,11 @@ contract Vault {
         "contracts/TestVault.sol": vulnerable,
         "contracts/Vault.sol": vulnerable,
     }
-    ranked = rank_findings(_sga(files))
+    # By default, test/mock files are excluded while production & scripts stay audited
+    default_hits = _sga(files)
+    assert {f.path for f in default_hits} == {"contracts/Vault.sol", "script/DeployVault.s.sol"}
+
+    ranked = rank_findings([f for f in audit_solidity_workspace(files, include_tests=True) if f.detector == "sibling_guard_asymmetry"])
     assert len(ranked) == 5
     # Production contract MUST rank first ahead of mocks, scripts, and tests
     assert ranked[0].path == "contracts/Vault.sol"
