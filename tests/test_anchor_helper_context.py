@@ -86,6 +86,40 @@ fn handle_b(ctx: Context<ParentB>) -> Result<()> { require!(!ctx.accounts.common
     assert pause_alerts(direct_ctx)
 
 
+def test_propagated_helper_flags_do_not_inflate_sibling_quorum():
+    src = '''
+#[derive(Accounts)]
+pub struct UpdateCommon<'info> {
+    pub state: Account<'info, State>,
+}
+#[derive(Accounts)]
+pub struct DirectActionA<'info> {
+    #[account(constraint = !state.paused)]
+    pub state: Account<'info, State>,
+}
+#[derive(Accounts)]
+pub struct DirectActionB<'info> {
+    #[account(constraint = !state.paused)]
+    pub state: Account<'info, State>,
+}
+#[derive(Accounts)]
+pub struct UnpausedSibling<'info> {
+    pub state: Account<'info, State>,
+}
+#[derive(Accounts)]
+pub struct Parent<'info> {
+    pub common: UpdateCommon<'info>,
+}
+fn handle_parent(ctx: Context<Parent>) -> Result<()> {
+    require!(!ctx.accounts.common.state.paused);
+    Ok(())
+}
+'''
+    rows = audit_anchor_workspace({'app/src/lib.rs': src})
+    pause_rows = [r for r in rows if 'paused' in r.evidence[0]]
+    assert pause_rows == []
+
+
 def test_anchor_and_solidity_cli_report_and_exclude_parse_errors(tmp_path, capsys):
     rs_dir = tmp_path / 'rs'
     rs_dir.mkdir()

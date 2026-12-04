@@ -1150,6 +1150,7 @@ def _audit_program_structs(
 
         # 1b. Canonical `constraint` / state-flag guards (`not_paused`, `not_liquidating`, `not_frozen`, exact predicates)
         struct_flags: dict[int, dict[str, str]] = {}
+        struct_sat_flags: dict[int, dict[str, str]] = {}
         struct_preds: dict[int, dict[str, tuple[str, tuple[str, ...]]]] = {}
         all_flag_keys: dict[str, tuple[str, list[AnchorAccountsStruct]]] = {}
         all_pred_keys: dict[str, tuple[str, tuple[str, ...], list[AnchorAccountsStruct]]] = {}
@@ -1161,10 +1162,14 @@ def _audit_program_structs(
             all_tf_constraints = [c for f_t in all_tfs for c in f_t.constraints]
             f_texts = [*all_tf_constraints, htext]
             flags = _extract_canonical_flag_guards(f_texts)
+            sat_flags = dict(flags)
             if helper_flags and id(s) in helper_flags:
                 for fk, flabel in helper_flags[id(s)].items():
-                    flags.setdefault(fk, flabel)
+                    sat_flags.setdefault(fk, flabel)
             struct_flags[id(s)] = flags
+            struct_sat_flags[id(s)] = sat_flags
+            # Only explicit flags drive sibling quorum so helper propagation suppresses
+            # helper alerts without pushing sibling groups across the 2/3 threshold.
             for fk, flabel in flags.items():
                 all_flag_keys.setdefault(fk, (flabel, []))[1].append(s)
 
@@ -1193,7 +1198,7 @@ def _audit_program_structs(
             guarded_ids = {id(s) for s in guarded}
             peer_names = sorted({s.name for s in guarded})
             for s, tf in group:
-                if id(s) in guarded_ids:
+                if id(s) in guarded_ids or fk in struct_sat_flags[id(s)]:
                     continue
                 if _ADMIN_OR_EMERGENCY_EXEMPT_RE.search(s.name):
                     continue
