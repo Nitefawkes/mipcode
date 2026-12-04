@@ -40,6 +40,7 @@ class Finding:
     confidence: str
     evidence: tuple[str, ...]
     resolution_source: str = "static_ast"
+    value_surfaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

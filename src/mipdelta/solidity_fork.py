@@ -1022,4 +1022,7 @@ def analyze_solidity_fork_diff(
         "findings_count": len(ranked),
         "by_detector": by_detector,
     }
-    return ranked, summary
+    from .value_surface import tag_findings
+    from .solidity import strip_comments_and_strings
+
+    return tag_findings(ranked, {p: strip_comments_and_strings(s) for p, s in fork_files.items()}), summary

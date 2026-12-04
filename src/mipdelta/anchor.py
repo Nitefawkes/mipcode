@@ -927,6 +927,24 @@ def _helper_propagated_constraints(
         literal = re.compile(rf"\b{re.escape(name)}\s*\{{")
         count = sum(1 for _ in literal.finditer(masked))
         if not count:
+            if re.search(rf"\bContext\s*<[^>]*\b{re.escape(name)}\b", masked):
+                continue
+            embedding_parents = [
+                s
+                for s in structs
+                if s is not helper
+                and any(f.wrapper_kind == "Other" and f.inner_type == name for f in s.fields)
+            ]
+            if embedding_parents:
+                parent_flags = [
+                    _extract_canonical_flag_guards(
+                        [*[c for f in p.fields for c in f.constraints], _entry_handler_text(p)]
+                    )
+                    for p in embedding_parents
+                ]
+                shared_flag_keys = set.intersection(*(set(pf) for pf in parent_flags))
+                if shared_flag_keys:
+                    proven_flags[id(helper)] = {fk: parent_flags[0][fk] for fk in shared_flag_keys}
             continue
         has_one_copies: list[set[tuple[str, str]]] = []
         flag_copies: list[dict[str, str]] = []
@@ -1460,4 +1478,6 @@ def audit_anchor_workspace(files: Mapping[str, str]) -> list[Finding]:
             )
         )
 
-    return rank_findings(findings)
+    from .value_surface import tag_findings
+
+    return tag_findings(rank_findings(findings), {p: f.masked_source for p, f in parsed_files.items()})

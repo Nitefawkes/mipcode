@@ -3321,7 +3321,9 @@ def audit_solidity_workspace(
             )
     if not incomplete_coverage:
         findings.extend(_detect_cross_library_guard_asymmetry(cross_lib_records, defining_libs_map, intra_emitted))
-    return findings
+    from .value_surface import tag_findings
+
+    return tag_findings(findings, {p: f.masked_source for p, f in parsed.items()})
 
 
 def analyze_solidity_delta(

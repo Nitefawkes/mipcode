@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
 from . import __version__
-from .anchor import audit_anchor_workspace
+from .anchor import audit_anchor_workspace, strip_rust_comments_and_strings
 from .cache import FactCache
 from .delta import (
     OPT_IN_DETECTORS,
@@ -63,7 +63,7 @@ from .review import (
     unified_diff_for_pair,
 )
 from .session import DeltaSession
-from .solidity import analyze_solidity_delta, audit_solidity_workspace
+from .solidity import analyze_solidity_delta, audit_solidity_workspace, strip_comments_and_strings
 from .solidity_fork import analyze_solidity_fork_diff
 from .stubs import parse_stub_tree
 
@@ -347,6 +347,7 @@ def _finding_json(finding: Finding) -> dict[str, Any]:
         "end_line": finding.end_line,
         "resolution_source": finding.resolution_source,
         "evidence": list(finding.evidence),
+        **({"value_surfaces": list(finding.value_surfaces)} if finding.value_surfaces else {}),
     }
 
 
@@ -774,6 +775,33 @@ def _load_solidity_sources(root: Path) -> dict[str, str]:
     return files
 
 
+def _source_diagnostics(files: Mapping[str, str], mask: Callable[[str], str]) -> dict[str, str]:
+    """Report structural delimiter failures detected by the lightweight scanner."""
+    errors = {}
+    closing = {")": "(", "]": "[", "}": "{"}
+    for path, source in files.items():
+        stack: list[str] = []
+        for match in re.finditer(r"[()\[\]{}]", mask(source)):
+            token = match[0]
+            if token in "([{":
+                stack.append(token)
+            elif not stack or stack.pop() != closing[token]:
+                errors[path] = f"unmatched {token} at line {source.count(chr(10), 0, match.start()) + 1}"
+                break
+        else:
+            if stack:
+                errors[path] = f"unclosed {stack[-1]}"
+    return errors
+
+
+def _parse_coverage(errors: Mapping[str, str]) -> dict[str, Any]:
+    return {
+        "parse_error_count": len(errors),
+        "parse_errors": dict(errors),
+        "parse_check": "masked_delimiter_balance",
+    }
+
+
 def _run_audit_solidity(
     root: Path,
     max_bytes: int | None,
@@ -782,14 +810,16 @@ def _run_audit_solidity(
 ) -> int:
     t0 = time.perf_counter()
     sol_files = _load_solidity_sources(root)
-    findings = audit_solidity_workspace(sol_files)
+    errors = _source_diagnostics(sol_files, strip_comments_and_strings)
+    findings = audit_solidity_workspace({p: s for p, s in sol_files.items() if p not in errors})
     ranked = tuple(rank_findings(findings))
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
     payload: dict[str, Any] = {
         "mode": "audit-solidity",
-        "files_scanned": len(sol_files),
+        "files_scanned": len(sol_files) - len(errors),
+        **_parse_coverage(errors),
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),
         "wall_ms": wall_ms,
@@ -811,9 +841,13 @@ def _run_fork_diff(
     t0 = time.perf_counter()
     upstream_files = _load_solidity_sources(upstream_path)
     fork_files = _load_solidity_sources(fork_path)
+    upstream_errors = _source_diagnostics(upstream_files, strip_comments_and_strings)
+    fork_errors = _source_diagnostics(fork_files, strip_comments_and_strings)
     include_non_prod = upstream_path.is_file() and fork_path.is_file()
     findings, summary = analyze_solidity_fork_diff(
-        upstream_files, fork_files, include_non_prod=include_non_prod
+        {p: s for p, s in upstream_files.items() if p not in upstream_errors},
+        {p: s for p, s in fork_files.items() if p not in fork_errors},
+        include_non_prod=include_non_prod,
     )
     ranked = tuple(rank_findings(findings))
     advisory_budget = 250 if max_bytes is None else max_bytes
@@ -828,6 +862,12 @@ def _run_fork_diff(
         "wall_ms": wall_ms,
         "findings": [_finding_json(f) for f in ranked],
         **summary,
+        **_parse_coverage(
+            {
+                **{f"upstream/{p}": e for p, e in upstream_errors.items()},
+                **{f"fork/{p}": e for p, e in fork_errors.items()},
+            }
+        ),
     }
     _emit_cli_output(output_format, payload, advisory, [])
     if fail_on_findings and ranked:
@@ -858,14 +898,16 @@ def _run_audit_anchor(
 ) -> int:
     t0 = time.perf_counter()
     rs_files = _load_rust_sources(root)
-    findings = audit_anchor_workspace(rs_files)
+    errors = _source_diagnostics(rs_files, strip_rust_comments_and_strings)
+    findings = audit_anchor_workspace({p: s for p, s in rs_files.items() if p not in errors})
     ranked = tuple(rank_findings(findings))
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
     payload: dict[str, Any] = {
         "mode": "audit-anchor",
-        "files_scanned": len(rs_files),
+        "files_scanned": len(rs_files) - len(errors),
+        **_parse_coverage(errors),
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),
         "wall_ms": wall_ms,
