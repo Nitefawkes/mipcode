@@ -59,7 +59,7 @@ def _resolve_package_version() -> str:
     try:
         return importlib.metadata.version("coherion-mipcode")
     except importlib.metadata.PackageNotFoundError:
-        return "0.6.7"
+        return "0.6.8"
 
 
 __version__ = _resolve_package_version()
