@@ -135,3 +135,40 @@ contract PlainDivVault {
 }
 """
     assert audit_solidity_workspace({"contracts/PlainDivVault.sol": src}) == []
+
+
+def test_abstract_erc4626_base_clean_and_inverted_withdraw():
+    clean_abstract = """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+enum Rounding { Floor, Ceil }
+
+abstract contract BaseERC4626 {
+    uint256 public totalAssetsValue;
+    uint256 public totalSupplyValue;
+
+    function _convertToShares(uint256 assets, Rounding rounding) internal view virtual returns (uint256) {
+        return assets.mulDiv(totalSupplyValue + 1, totalAssetsValue + 1, rounding);
+    }
+
+    function previewDeposit(uint256 assets) public view virtual returns (uint256) {
+        return _convertToShares(assets, Rounding.Floor);
+    }
+
+    function previewWithdraw(uint256 assets) public view virtual returns (uint256) {
+        return _convertToShares(assets, Rounding.Ceil);
+    }
+}
+"""
+    assert audit_solidity_workspace({"contracts/BaseERC4626.sol": clean_abstract}) == []
+
+    buggy_abstract = clean_abstract.replace(
+        "return _convertToShares(assets, Rounding.Ceil);",
+        "return assets.mulDivDown(totalSupplyValue + 1, totalAssetsValue + 1);",
+    )
+    findings = audit_solidity_workspace({"contracts/BaseERC4626.sol": buggy_abstract})
+    assert [(f.detector, f.symbol) for f in findings] == [
+        ("vault_rounding_asymmetry", "BaseERC4626.previewWithdraw")
+    ]
+    assert "DOWN instead of UP" in findings[0].evidence[0]

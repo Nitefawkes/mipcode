@@ -123,6 +123,39 @@ def _first_syntax_error(node) -> tuple[str, int] | None:
     return None
 
 
+def _fn_has_self_receiver(fn_node) -> bool:
+    """Return True if the Rust function signature takes a `self` receiver parameter."""
+    params = fn_node.child_by_field_name("parameters")
+    if params is None:
+        return False
+    for param in params.named_children:
+        if param.type == "self_parameter":
+            return True
+        pat = param.child_by_field_name("pattern")
+        if pat is not None and pat.type == "self":
+            return True
+    return False
+
+
+def _default_method_uses_self(source_bytes: bytes, fn_node) -> bool:
+    """Return True if a trait default method body invokes/forwards via `self` or `Self::`."""
+    body = fn_node.child_by_field_name("body")
+    if body is None:
+        return False
+    stack = [body]
+    while stack:
+        cur = stack.pop()
+        if cur.type == "self":
+            return True
+        if cur.type in ("scoped_identifier", "scoped_type_identifier"):
+            path_node = cur.child_by_field_name("path")
+            if path_node is not None and _node_text(source_bytes, path_node) == "Self":
+                return True
+        for child in reversed(cur.children):
+            stack.append(child)
+    return False
+
+
 def _method_delegates(source_bytes: bytes, fn_node, method_name: str, trait_name: str) -> bool:
     body = fn_node.child_by_field_name("body")
     if body is None:
@@ -196,7 +229,11 @@ def audit_rust_workspace_with_diagnostics(
                     mnode = member.child_by_field_name("name")
                     if mnode is not None:
                         mname = _node_text(data, mnode)
-                        if mname not in _TRIVIAL_DEFAULT_METHODS:
+                        if (
+                            mname not in _TRIVIAL_DEFAULT_METHODS
+                            and _fn_has_self_receiver(member)
+                            and not _default_method_uses_self(data, member)
+                        ):
                             defaults.add(mname)
             traits_by_name.setdefault(tname, []).append(
                 _TraitSpec(

@@ -3285,7 +3285,7 @@ def _detect_vault_rounding_asymmetry(
     ancestor_fns: Mapping[str, list[SolFunctionFact]],
 ) -> list[Finding]:
     """Flag EIP-4626 preview/convert functions whose explicit rounding direction opposes vault favor."""
-    if contract.kind != "contract":
+    if contract.kind not in ("contract", "abstract contract"):
         return []
     fn_by_name: dict[str, SolFunctionFact] = {}
     for name, fns in ancestor_fns.items():

@@ -111,3 +111,63 @@ def test_missing_tree_sitter_rust_fails_gracefully_with_exit_2(monkeypatch, tmp_
     payload = json.loads(capsys.readouterr().out)
     assert payload["mode"] == "audit-rust"
     assert "tree-sitter-rust" in payload["error"]
+
+
+def test_skips_self_derived_defaults_while_flagging_policy_defaults():
+    src = """
+pub trait ClientTrait {
+    fn status(&self) -> bool;
+    fn set_chain_id(&mut self, chain_id: Option<u64>);
+    fn policy(&self) -> Policy { Policy::Standard }
+    fn timeout_policy(&self) -> TimeoutPolicy { TimeoutPolicy::Default }
+    fn ready(&self) -> bool {
+        self.status()
+    }
+    fn with_chain_id(mut self, chain_id: Option<u64>) -> Self where Self: Sized {
+        self.set_chain_id(chain_id);
+        self
+    }
+    fn join_with<T>(self, other: T) -> Joined<Self, T> where Self: Sized {
+        Joined::new(self, other)
+    }
+    fn decode(bytes: &[u8]) -> Result<Self, Err> where Self: Sized;
+    fn decode_exact(bytes: &[u8]) -> Result<Self, Err> where Self: Sized {
+        Self::decode(bytes)
+    }
+    fn builder() -> Factory where Self: Sized {
+        Factory::default()
+    }
+}
+
+pub struct WrappedClient<C> {
+    inner: C,
+}
+
+impl<C: ClientTrait> ClientTrait for WrappedClient<C> {
+    fn status(&self) -> bool {
+        self.inner.status()
+    }
+    fn set_chain_id(&mut self, chain_id: Option<u64>) {
+        self.inner.set_chain_id(chain_id)
+    }
+    fn policy(&self) -> Policy {
+        self.inner.policy()
+    }
+    fn decode(bytes: &[u8]) -> Result<Self, Err> {
+        Ok(WrappedClient { inner: C::decode(bytes)? })
+    }
+}
+"""
+    findings = audit_rust_workspace({"src/client.rs": src})
+    assert len(findings) == 1
+    assert findings[0].symbol == "WrappedClient (ClientTrait)"
+    assert "omits default method(s): timeout_policy" in findings[0].evidence[0]
+
+    clean_policy_src = src.replace(
+        "    fn decode(bytes: &[u8]) -> Result<Self, Err> {",
+        "    fn timeout_policy(&self) -> TimeoutPolicy {\n"
+        "        self.inner.timeout_policy()\n"
+        "    }\n"
+        "    fn decode(bytes: &[u8]) -> Result<Self, Err> {",
+    )
+    assert audit_rust_workspace({"src/client.rs": clean_policy_src}) == []
