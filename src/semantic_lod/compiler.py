@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 lod_build.py — Semantic LOD Container Compiler (v0.3)
-Supports Polyglot Repositories: Rust (.rs), Python (.py), and TypeScript/JavaScript (.ts, .tsx, .js, .jsx).
+Supports Rust, Python, TypeScript/JavaScript and bounded Vyper, Cairo and Aptos Move declaration inventories.
 
 Key Capabilities:
   1. Dual-Plane Container: Working Context (goals, decisions, constraints) + System Map (L0-L3).
@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tokenize
 import zlib
+from semantic_lod.declarations import braced_declarations
 from pathlib import Path
 from typing import Dict, List, Any, Optional, Set, Tuple
 
@@ -1260,14 +1261,19 @@ def parse_vyper_file(path: Path) -> Dict[str, Any]:
             decorators = []
     except (tokenize.TokenError, IndentationError) as exc:
         error = str(exc)
+    return declaration_blueprint(raw, text, "vyper", declarations, excluded, error,
+                                 "Top-level Vyper function names, lines and decorator names")
+
+
+def declaration_blueprint(raw, text, language, declarations, excluded, error, coverage):
     return {
-        "language": "vyper", "parser_backend": "vyper_declaration_tokens", "sha256": sha256_bytes(raw),
+        "language": language, "parser_backend": language + "_declaration_tokens", "sha256": sha256_bytes(raw),
         "line_count": len(text.splitlines()), "embedded_source_b64_zlib": encode_source_blob(text),
         "defined_symbols": sorted(d["name"] for d in declarations), "declarations": declarations,
         "unindexed_statements": excluded, "tokenization_error": error,
         "imports": [], "module_constants": [], "referenced_identifiers": [], "contracts": [],
         "epistemics": {"extracted_facts": [], "declared_rules": [], "heuristic_hazards": []},
-        "loss": {"omitted_at_l1": ["Only top-level Vyper function names, lines and decorator names are indexed."],
+        "loss": {"omitted_at_l1": [coverage + " only."],
                  "truncated_contracts_count": 0, "mandatory_expand_triggers": ["Before inspecting a function body"]},
         "l2_mechanics": {},
     }
@@ -1385,7 +1391,7 @@ def build_lod_container(
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS and not d.startswith(".")]
         for fname in sorted(filenames):
-            if fname in skip_files or not fname.endswith((".rs", ".py", ".ts", ".tsx", ".js", ".jsx", ".vy")):
+            if fname in skip_files or not fname.endswith((".rs", ".py", ".ts", ".tsx", ".js", ".jsx", ".vy", ".cairo", ".move")):
                 continue
             fpath = Path(dirpath) / fname
             rel = fpath.relative_to(root).as_posix()
@@ -1405,6 +1411,14 @@ def build_lod_container(
                 parsed = parse_python_file(fpath, rel, use_tree_sitter=use_tree_sitter)
             elif fname.endswith(".vy"):
                 parsed = parse_vyper_file(fpath)
+            elif fname.endswith((".cairo", ".move")):
+                language = fpath.suffix[1:]
+                raw = fpath.read_bytes()
+                text = raw.decode("utf-8")
+                declarations, error = braced_declarations(text, language)
+                coverage = ("Top-level Cairo function names and lines" if language == "cairo"
+                            else "Names and lines of functions directly inside braced Move modules")
+                parsed = declaration_blueprint(raw, text, language, declarations, [], error, coverage)
             else:
                 parsed = parse_ts_js_file(fpath, rel, use_tree_sitter=use_tree_sitter)
 
@@ -1525,7 +1539,7 @@ def build_lod_container(
             "hash_algorithm": "sha256",
             "ast_backend": "tree_sitter" if ((use_tree_sitter if use_tree_sitter is not None else HAS_TREE_SITTER) and HAS_TREE_SITTER) else "stateful_lexer",
             "sqlite_backing_store": db_path.name,
-            "supported_languages": ["rust", "python", "typescript", "javascript"]
+            "supported_languages": ["rust", "python", "typescript", "javascript", "vyper", "cairo", "move"]
         },
         "incremental_stats": {
             "incremental_mode": incremental,
