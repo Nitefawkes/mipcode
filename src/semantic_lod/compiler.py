@@ -16,11 +16,13 @@ Key Capabilities:
 import ast
 import base64
 import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tokenize
 import zlib
 from pathlib import Path
 from typing import Dict, List, Any, Optional, Set, Tuple
@@ -1228,6 +1230,49 @@ def parse_python_file(path: Path, rel_path: str, use_tree_sitter: Optional[bool]
     }
 
 
+def parse_vyper_file(path: Path) -> Dict[str, Any]:
+    """Index top-level function headers without importing or running the Vyper compiler."""
+    raw = path.read_bytes()
+    text = raw.decode("utf-8")
+    declarations, excluded, decorators, statement = [], [], [], []
+    ignored = {tokenize.NL, tokenize.COMMENT, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER}
+    error = None
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            if tok.type in ignored:
+                continue
+            if tok.type != tokenize.NEWLINE:
+                statement.append(tok)
+                continue
+            if not statement:
+                continue
+            first, *rest = statement
+            statement.clear()
+            if first.start[1] != 0:
+                continue
+            if first.string == "@" and rest and rest[0].type == tokenize.NAME:
+                decorators.append(rest[0].string)
+                continue
+            if first.string == "def" and len(rest) >= 2 and rest[0].type == tokenize.NAME and rest[1].string == "(":
+                declarations.append({"name": rest[0].string, "line": first.start[0], "decorators": decorators})
+            elif first.type == tokenize.NAME:
+                excluded.append({"head": first.string, "line": first.start[0]})
+            decorators = []
+    except (tokenize.TokenError, IndentationError) as exc:
+        error = str(exc)
+    return {
+        "language": "vyper", "parser_backend": "vyper_declaration_tokens", "sha256": sha256_bytes(raw),
+        "line_count": len(text.splitlines()), "embedded_source_b64_zlib": encode_source_blob(text),
+        "defined_symbols": sorted(d["name"] for d in declarations), "declarations": declarations,
+        "unindexed_statements": excluded, "tokenization_error": error,
+        "imports": [], "module_constants": [], "referenced_identifiers": [], "contracts": [],
+        "epistemics": {"extracted_facts": [], "declared_rules": [], "heuristic_hazards": []},
+        "loss": {"omitted_at_l1": ["Only top-level Vyper function names, lines and decorator names are indexed."],
+                 "truncated_contracts_count": 0, "mandatory_expand_triggers": ["Before inspecting a function body"]},
+        "l2_mechanics": {},
+    }
+
+
 def load_working_context(root: Path) -> Dict[str, Any]:
     for fname in ("mip_context.json", "lod_context.json"):
         ctx_file = root / fname
@@ -1340,7 +1385,7 @@ def build_lod_container(
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS and not d.startswith(".")]
         for fname in sorted(filenames):
-            if fname in skip_files or not fname.endswith((".rs", ".py", ".ts", ".tsx", ".js", ".jsx")):
+            if fname in skip_files or not fname.endswith((".rs", ".py", ".ts", ".tsx", ".js", ".jsx", ".vy")):
                 continue
             fpath = Path(dirpath) / fname
             rel = fpath.relative_to(root).as_posix()
@@ -1358,6 +1403,8 @@ def build_lod_container(
                 parsed = parse_rust_file(fpath, rel, use_tree_sitter=use_tree_sitter)
             elif fname.endswith(".py"):
                 parsed = parse_python_file(fpath, rel, use_tree_sitter=use_tree_sitter)
+            elif fname.endswith(".vy"):
+                parsed = parse_vyper_file(fpath)
             else:
                 parsed = parse_ts_js_file(fpath, rel, use_tree_sitter=use_tree_sitter)
 
