@@ -957,7 +957,50 @@ def parse_ts_js_file(path: Path, rel_path: str, use_tree_sitter: Optional[bool] 
     }
 
 
-def parse_python_file(path: Path, rel_path: str, use_tree_sitter: Optional[bool] = None) -> Dict[str, Any]:
+def _nested_python_symbols(tree, rel_path: str) -> Dict[str, Any]:
+    """Index lexically nested handlers under their runtime qualified names."""
+    records: Dict[str, List[Dict[str, Any]]] = {}
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+    def visit(parent, prefix: str = "", in_function: bool = False) -> None:
+        for child in ast.iter_child_nodes(parent):
+            if isinstance(child, functions):
+                name = prefix + child.name
+                if in_function:
+                    symbol = f"sym://{rel_path}#{name}"
+                    entry = {
+                        "signature": f"{name}({ast.unparse(child.args)})",
+                        "kind": "nested_async_function" if isinstance(child, ast.AsyncFunctionDef) else "nested_function",
+                        "is_public": False,
+                        "lines": [child.lineno, child.end_lineno],
+                        "line_count": child.end_lineno - child.lineno + 1,
+                        "docstring": ast.get_docstring(child),
+                        "trait_bounds": [],
+                        "outgoing_calls": sorted({ast.unparse(n.func) for n in ast.walk(child) if isinstance(n, ast.Call)})[:200],
+                        "referenced_identifiers": sorted({n.id for n in ast.walk(child) if isinstance(n, ast.Name)})[:200],
+                        "gate_policy": {"requires_l1_mounted": True},
+                    }
+                    records.setdefault(symbol, []).append(entry)
+                visit(child, name + ".<locals>.", True)
+            elif isinstance(child, ast.ClassDef):
+                visit(child, prefix + child.name + ".", in_function)
+            else:
+                visit(child, prefix, in_function)
+
+    visit(tree)
+    return {
+        symbol if len(entries) == 1 else f"{symbol}@{entry['lines'][0]}": entry
+        for symbol, entries in records.items()
+        for entry in entries
+    }
+
+
+def parse_python_file(
+    path: Path,
+    rel_path: str,
+    use_tree_sitter: Optional[bool] = None,
+    include_nested: bool = False,
+) -> Dict[str, Any]:
     raw_bytes = path.read_bytes()
     text = raw_bytes.decode("utf-8", errors="replace")
     lines = text.splitlines()
@@ -998,6 +1041,8 @@ def parse_python_file(path: Path, rel_path: str, use_tree_sitter: Optional[bool]
             "l2_mechanics": {}
         }
 
+    if include_nested:
+        mechanics.update(_nested_python_symbols(tree, rel_path))
     mod_doc = ast.get_docstring(tree)
     if mod_doc:
         for line in mod_doc.splitlines():
@@ -1336,7 +1381,8 @@ def build_lod_container(
     default_l0_token_budget: int = 500,
     use_tree_sitter: Optional[bool] = None,
     incremental: bool = False,
-    sqlite_file: Optional[str] = None
+    sqlite_file: Optional[str] = None,
+    include_nested_python: bool = False,
 ) -> Dict[str, Any]:
     import time
     t0 = time.perf_counter()
@@ -1404,7 +1450,9 @@ def build_lod_container(
                 cached_sha, cached_data = cached_by_mod[mod_id]
                 current_reader = (fpath.suffix != ".move" or
                                   cached_data.get("declaration_reader_version") == MOVE_INVENTORY_VERSION)
-                if live_sha == cached_sha and "referenced_identifiers" in cached_data and current_reader:
+                index_matches = (fpath.suffix != ".py" or
+                                 bool(cached_data.get("includes_nested_functions")) == include_nested_python)
+                if live_sha == cached_sha and "referenced_identifiers" in cached_data and current_reader and index_matches:
                     if restoring_json_cache:
                         cache_upserts.append((mod_id, live_sha, cached_data.get("parser_backend", "hybrid"),
                                               json.dumps(cached_data), now_ts))
@@ -1415,7 +1463,9 @@ def build_lod_container(
             if fname.endswith(".rs"):
                 parsed = parse_rust_file(fpath, rel, use_tree_sitter=use_tree_sitter)
             elif fname.endswith(".py"):
-                parsed = parse_python_file(fpath, rel, use_tree_sitter=use_tree_sitter)
+                parsed = parse_python_file(fpath, rel, use_tree_sitter=use_tree_sitter, include_nested=include_nested_python)
+                if include_nested_python:
+                    parsed["includes_nested_functions"] = True
             elif fname.endswith(".vy"):
                 parsed = parse_vyper_file(fpath)
             elif fname.endswith((".cairo", ".move")):
@@ -1601,7 +1651,8 @@ def build_mip_container(
     default_l0_token_budget: int = 500,
     use_tree_sitter: Optional[bool] = None,
     incremental: bool = False,
-    sqlite_file: Optional[str] = None
+    sqlite_file: Optional[str] = None,
+    include_nested_python: bool = False,
 ) -> Dict[str, Any]:
     return build_lod_container(
         repo_dir=repo_dir,
@@ -1610,6 +1661,7 @@ def build_mip_container(
         use_tree_sitter=use_tree_sitter,
         incremental=incremental,
         sqlite_file=sqlite_file,
+        include_nested_python=include_nested_python,
     )
 
 
@@ -1629,7 +1681,8 @@ def main_cli() -> None:
         output_file=out_file,
         default_l0_token_budget=budget,
         use_tree_sitter=use_ts,
-        incremental=incremental
+        incremental=incremental,
+        include_nested_python="--python-nested" in flags,
     )
 
 
