@@ -1353,6 +1353,7 @@ def build_lod_container(
 
     raw_modules: Dict[str, Any] = {}
     cached_by_mod: Dict[str, Tuple[str, Dict[str, Any]]] = {}
+    restoring_json_cache = False
 
     conn = _init_sqlite_store(db_path)
     if incremental:
@@ -1362,6 +1363,7 @@ def build_lod_container(
             except Exception:
                 pass
         if not cached_by_mod and out_path.exists():
+            restoring_json_cache = True
             try:
                 prev_container = json.loads(out_path.read_text(encoding="utf-8"))
                 for mod_id, mdata in prev_container.get("l1_blueprints", {}).items():
@@ -1403,6 +1405,9 @@ def build_lod_container(
                 current_reader = (fpath.suffix != ".move" or
                                   cached_data.get("declaration_reader_version") == MOVE_INVENTORY_VERSION)
                 if live_sha == cached_sha and "referenced_identifiers" in cached_data and current_reader:
+                    if restoring_json_cache:
+                        cache_upserts.append((mod_id, live_sha, cached_data.get("parser_backend", "hybrid"),
+                                              json.dumps(cached_data), now_ts))
                     raw_modules[mod_id] = json.loads(json.dumps(cached_data))
                     reused_modules.append(mod_id)
                     continue
