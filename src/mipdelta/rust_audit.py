@@ -44,6 +44,11 @@ class _TraitSpec:
     name: str
     required_methods: frozenset[str]
     default_methods: frozenset[str]
+    input_defaults: Mapping[str, frozenset[str]]
+
+
+def _line_number(source_bytes: bytes, byte_offset: int) -> int:
+    return source_bytes.count(b"\n", 0, max(0, byte_offset)) + 1
 
 
 def _get_rust_parser():
@@ -110,12 +115,12 @@ def _walk_non_test(source_bytes: bytes, root_node):
             stack.append(child)
 
 
-def _first_syntax_error(node) -> tuple[str, int] | None:
+def _first_syntax_error(source_bytes: bytes, node) -> tuple[str, int] | None:
     stack = [node]
     while stack:
         cur = stack.pop()
         if cur.type == "ERROR" or cur.is_missing:
-            line = cur.start_point[0] + 1
+            line = _line_number(source_bytes, cur.start_byte)
             reason = "missing syntax token" if cur.is_missing else "syntax error"
             return reason, line
         for child in reversed(cur.children):
@@ -189,6 +194,202 @@ def _method_delegates(source_bytes: bytes, fn_node, method_name: str, trait_name
     return False
 
 
+def _field(node, key: str) -> str:
+    if node is None:
+        return ""
+    child = node.child_by_field_name(key)
+    return child.text.decode("utf-8", errors="replace") if child is not None else ""
+
+
+def _inside(node):
+    """Visit named nodes in a body without following nested item definitions."""
+    if node is None:
+        return
+    yield node
+    for child in node.named_children:
+        if child.type not in {"function_item", "impl_item", "trait_item", "mod_item", "macro_definition"}:
+            yield from _inside(child)
+
+
+def _method_call(node):
+    if node is None or node.type != "call_expression":
+        return None
+    callee = node.child_by_field_name("function")
+    return callee if callee is not None and callee.type == "field_expression" else None
+
+
+def _builder_chain(node) -> bool:
+    setters: list[str] = []
+    while node is not None and node.type == "call_expression":
+        method = _method_call(node)
+        if method is None:
+            callee = node.child_by_field_name("function")
+            fluent = any(s.startswith(("with_", "set_")) for s in setters) or ("build" in setters and len(setters) > 1)
+            return bool(
+                fluent
+                and callee is not None
+                and callee.type == "scoped_identifier"
+                and _field(callee, "name") in {"new", "default", "builder"}
+            )
+        setters.append(_field(method, "field"))
+        node = method.child_by_field_name("value")
+    return False
+
+
+def _ast_finding(rule: str, path: str, symbol: str, source_bytes: bytes, node, message: str) -> Finding:
+    return Finding(
+        detector=rule,
+        symbol=symbol,
+        path=path,
+        start_line=_line_number(source_bytes, node.start_byte),
+        end_line=_line_number(source_bytes, node.end_byte),
+        confidence="medium",
+        evidence=(message,),
+        resolution_source="tree_sitter_ast",
+    )
+
+
+def _unused_parameters(method, nodes):
+    params = method.child_by_field_name("parameters")
+    if params is None:
+        return
+    used = {n.text for n in nodes if n.type == "identifier"}
+    for param in params.named_children:
+        if param.type == "parameter":
+            pattern = param.child_by_field_name("pattern")
+            if pattern is not None and pattern.type == "identifier" and pattern.text not in used:
+                yield param
+
+
+def _input_default(method) -> frozenset[str]:
+    """A branching default derives a decision from self but discards a caller input."""
+    body = method.child_by_field_name("body")
+    if body is None:
+        return frozenset()
+    nodes = list(_inside(body))
+    if not any(n.type in {"match_expression", "if_expression"} for n in nodes):
+        return frozenset()
+    if not any(_unused_parameters(method, nodes)):
+        return frozenset()
+    return frozenset(
+        _field(call, "field")
+        for n in nodes
+        if (call := _method_call(n)) is not None and _field(call, "value") == "self"
+    )
+
+
+def _loop_cases(loop):
+    """Identify plain enum dispatch over the key of an option collection."""
+    iterator = loop.child_by_field_name("value")
+    call = _method_call(iterator)
+    if call is None or _field(call, "field") not in {"iter", "into_iter"}:
+        return
+    collection = call.child_by_field_name("value")
+    if collection is None or collection.type != "field_expression":
+        return
+    pattern = loop.child_by_field_name("pattern")
+    body = loop.child_by_field_name("body")
+    if pattern is None or body is None:
+        return
+    names = [n.text for n in _inside(pattern) if n.type == "identifier"]
+    if not names:
+        return
+    for match in _inside(body):
+        if match.type != "match_expression":
+            continue
+        match_val = match.child_by_field_name("value")
+        match_body = match.child_by_field_name("body")
+        if match_val is None or match_body is None or match_val.text != names[0]:
+            continue
+        groups: dict[tuple[str, str], set[str]] = {}
+        passthrough = False
+        for arm in match_body.named_children:
+            if arm.type != "match_arm":
+                continue
+            pat = arm.child_by_field_name("pattern")
+            value = arm.child_by_field_name("value")
+            if pat is None or value is None:
+                continue
+            if pat.text == b"_":
+                parent = match.parent
+                left = parent.child_by_field_name("left") if parent is not None else None
+                passthrough = bool(
+                    parent is not None
+                    and parent.type == "assignment_expression"
+                    and value.type == "identifier"
+                    and left is not None
+                    and left.text == value.text
+                )
+                continue
+            if pat.child_by_field_name("condition") is not None or not pat.named_children:
+                continue
+            variant = pat.named_children[0]
+            if variant.type == "tuple_struct_pattern":
+                variant = variant.child_by_field_name("type")
+            if variant is not None and variant.type == "scoped_identifier":
+                uses_value = any(n.type == "identifier" and n.text in names[1:] for n in _inside(value))
+                if uses_value:
+                    groups.setdefault((_field(variant, "path"), _field(variant, "name")), set())
+        # Separate outer loop: collect variants per enum path
+        enum_cases: dict[str, set[str]] = {}
+        for enum_path, vname in groups:
+            enum_cases.setdefault(enum_path, set()).add(vname)
+        for enum_path, cases in enum_cases.items():
+            yield (_field(collection, "field"), enum_path), cases, passthrough, match
+
+
+def _impl_options(path: str, source_bytes: bytes, impl):
+    body = impl.child_by_field_name("body")
+    if body is None:
+        return
+    wrapper = _field(impl, "type")
+    loops = []
+    for method in body.named_children:
+        if method.type != "function_item":
+            continue
+        mbody = method.child_by_field_name("body")
+        if mbody is None:
+            continue
+        symbol = f"{wrapper}::{_field(method, 'name')}"
+        nodes = list(_inside(mbody))
+        if any(_builder_chain(n) for n in nodes):
+            for param in _unused_parameters(method, nodes):
+                typ = param.child_by_field_name("type")
+                if typ is not None and any(
+                    n.type == "type_identifier" and n.text.endswith((b"Options", b"Config", b"Settings"))
+                    for n in _inside(typ)
+                ):
+                    yield _ast_finding(
+                        "rust_unused_builder_option",
+                        path,
+                        symbol,
+                        source_bytes,
+                        param,
+                        f"Builder constructed without reading parameter {_field(param, 'pattern')} of type {typ.text.decode('utf-8', errors='replace')}",
+                    )
+        for loop in (n for n in nodes if n.type == "for_expression"):
+            for key, variants, catchall, match in _loop_cases(loop):
+                loops.append((symbol, key, variants, catchall, match))
+    for symbol, key, seen, catchall, match in loops:
+        if not catchall or len(seen) < 2:
+            continue
+        peers = [
+            (other, variants)
+            for other, peer_key, variants, _, _ in loops
+            if other != symbol and peer_key == key and seen < variants
+        ]
+        for variant in sorted(set().union(*(variants - seen for _, variants in peers))):
+            witness = next(other for other, variants in peers if variant in variants)
+            yield _ast_finding(
+                "rust_option_match_omission",
+                path,
+                symbol,
+                source_bytes,
+                match,
+                f"{key[1]}::{variant} is forwarded by {witness} on .{key[0]}; here the wildcard returns the unchanged builder",
+            )
+
+
 def audit_rust_workspace_with_diagnostics(
     files: Mapping[str, str],
 ) -> tuple[list[Finding], dict[str, str]]:
@@ -205,7 +406,7 @@ def audit_rust_workspace_with_diagnostics(
         text = files[path]
         data = text.encode("utf-8")
         tree = parser.parse(data)
-        err = _first_syntax_error(tree.root_node)
+        err = _first_syntax_error(data, tree.root_node)
         if err is not None:
             parse_errors[path] = f"{err[0]} at line {err[1]}"
             continue
@@ -220,6 +421,7 @@ def audit_rust_workspace_with_diagnostics(
             tname = _node_text(data, name_node)
             required: set[str] = set()
             defaults: set[str] = set()
+            input_defaults: dict[str, frozenset[str]] = {}
             for member in decl_list.named_children:
                 if member.type == "function_signature_item":
                     mnode = member.child_by_field_name("name")
@@ -229,6 +431,8 @@ def audit_rust_workspace_with_diagnostics(
                     mnode = member.child_by_field_name("name")
                     if mnode is not None:
                         mname = _node_text(data, mnode)
+                        if _fn_has_self_receiver(member) and (accessors := _input_default(member)):
+                            input_defaults[mname] = accessors
                         if (
                             mname not in _TRIVIAL_DEFAULT_METHODS
                             and _fn_has_self_receiver(member)
@@ -240,6 +444,7 @@ def audit_rust_workspace_with_diagnostics(
                     name=tname,
                     required_methods=frozenset(required),
                     default_methods=frozenset(defaults),
+                    input_defaults=input_defaults,
                 )
             )
 
@@ -248,6 +453,7 @@ def audit_rust_workspace_with_diagnostics(
         for node in _walk_non_test(data, root_node):
             if node.type != "impl_item":
                 continue
+            findings.extend(_impl_options(path, data, node))
             trait_node = node.child_by_field_name("trait")
             type_node = node.child_by_field_name("type")
             decl_list = node.child_by_field_name("body")
@@ -261,8 +467,6 @@ def audit_rust_workspace_with_diagnostics(
             if len(candidates) != 1:
                 continue
             spec = candidates[0]
-            if not spec.default_methods or len(spec.default_methods) > 12:
-                continue
             implemented: set[str] = set()
             delegating: set[str] = set()
             for member in decl_list.named_children:
@@ -275,6 +479,20 @@ def audit_rust_workspace_with_diagnostics(
                 implemented.add(mname)
                 if _method_delegates(data, member, mname, trait_name):
                     delegating.add(mname)
+            for name, accessors in sorted(spec.input_defaults.items()):
+                if name not in implemented and len(delegating) >= 2 and accessors & delegating:
+                    findings.append(
+                        _ast_finding(
+                            "rust_default_input_delegation",
+                            path,
+                            wrapper_name,
+                            data,
+                            node,
+                            f"Missing {name}: the inherited default ignores a call input and branches on a delegated accessor ({', '.join(sorted(accessors & delegating))})",
+                        )
+                    )
+            if not spec.default_methods or len(spec.default_methods) > 12:
+                continue
             missing_defaults = sorted(spec.default_methods - implemented)
             if not missing_defaults or len(delegating) < 2:
                 continue
@@ -286,8 +504,8 @@ def audit_rust_workspace_with_diagnostics(
                     detector="rust_trait_delegation_omission",
                     symbol=f"{wrapper_name} ({trait_name})",
                     path=path,
-                    start_line=node.start_point[0] + 1,
-                    end_line=node.end_point[0] + 1,
+                    start_line=_line_number(data, node.start_byte),
+                    end_line=_line_number(data, node.end_byte),
                     confidence="high",
                     evidence=(
                         f"`impl {trait_name} for {wrapper_name}` delegates {len(delegating)} method(s) "

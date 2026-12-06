@@ -6,7 +6,7 @@ import json
 import sys
 
 from mipdelta import cli
-from mipdelta.rust_audit import RustAstUnavailableError, audit_rust_workspace
+from mipdelta.rust_audit import RustAstUnavailableError, audit_rust_workspace, audit_rust_workspace_with_diagnostics
 
 
 def test_openhuman_7719_tool_delegation_omission_and_fixed_control():
@@ -171,3 +171,41 @@ impl<C: ClientTrait> ClientTrait for WrappedClient<C> {
         "    fn decode(bytes: &[u8]) -> Result<Self, Err> {",
     )
     assert audit_rust_workspace({"src/client.rs": clean_policy_src}) == []
+
+
+def test_impl_builder_and_used_input():
+    src = "impl Desk { async fn layout(&self, cfg: PageSettings){ Print::new().margin(3).build(); } }"
+    assert [f.detector for f in audit_rust_workspace({"paper.rs": src})] == ["rust_unused_builder_option"]
+    assert not audit_rust_workspace({"paper.rs": src.replace("margin(3)", "margin(cfg.margin)")})
+
+
+def test_enum_sibling_needs_same_collection_and_forwarded_value():
+    src = """impl Printer {
+    fn a(&self,o:Cfg){for (k,v) in o.tags.iter(){ b=match k{
+    Tag::Hue=>b.hue(v),Tag::Mix=>b.mix(v),_=>b};}}
+    fn b(&self,o:Cfg){for (k,v) in o.tags.iter(){match k{
+    Tag::Hue=>p.hue(v),Tag::Mix=>p.mix(v),Tag::Width=>p.width(v),_=>{}};}}}"""
+    hits = audit_rust_workspace({"printer.rs": src})
+    assert len(hits) == 1 and hits[0].detector == "rust_option_match_omission" and "Tag::Width" in hits[0].evidence[0]
+    assert not audit_rust_workspace({"printer.rs": src.replace("p.width(v)", "p.width(1)")})
+    assert not audit_rust_workspace({"printer.rs": src.replace("p.mix(v)", "p.mix(1)")})
+
+
+def test_branching_default_requires_trait_and_delegated_accessor():
+    trait = """trait Canvas {fn scale(&self)->u8;fn name(&self)->String;
+    fn width(&self,_page:Page)->u8 {if self.scale()>1 {80} else {40}}}"""
+    impl = """impl Canvas for Wrapped {fn scale(&self)->u8{self.inner.scale()}
+    fn name(&self)->String{self.inner.name()} }"""
+    assert not audit_rust_workspace({"adapter.rs": impl})
+    hits = audit_rust_workspace({"adapter.rs": impl, "contract.rs": trait})
+    assert len(hits) == 1 and hits[0].detector == "rust_default_input_delegation" and "Missing width" in hits[0].evidence[0]
+    assert not audit_rust_workspace(
+        {"adapter.rs": impl[:-1] + "fn width(&self,p:Page)->u8{self.inner.width(p)}}", "contract.rs": trait}
+    )
+
+
+def test_rust_syntax_error_reports_byte_offset_line():
+    src = "fn ok() {}\nfn broken( {\n"
+    findings, errors = audit_rust_workspace_with_diagnostics({"bad.rs": src})
+    assert findings == []
+    assert "bad.rs" in errors and "line 2" in errors["bad.rs"]
