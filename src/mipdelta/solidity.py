@@ -8,6 +8,7 @@ from typing import Iterable, Mapping
 
 from .delta import _is_mock_dir, _is_test_path, _path_tier, is_vendored_path
 from .model import Finding
+from .solidity_auth import analyze as check_solidity_authorization
 
 _IDENT_RE = re.compile(r"\b([A-Za-z_$][A-Za-z0-9_$]*)\b")
 _CONTRACT_HDR_RE = re.compile(

@@ -1,0 +1,67 @@
+[
+  {
+    "expected": "authorized",
+    "hops": 0,
+    "id": "attribute-signer",
+    "language": "anchor",
+    "request": {
+      "account": "sheet",
+      "path": "src/lib.rs",
+      "role": "owner",
+      "symbol": "Paint"
+    },
+    "source": "use anchor_lang::prelude::*;\n#[account]\npub struct Sheet { pub owner: Pubkey, pub tint: u8 }\n#[derive(Accounts)]\npub struct Paint<'info> {\n    #[account(mut, has_one = owner)]\n    pub sheet: Account<'info, Sheet>,\n    #[account(signer)]\n    pub owner: UncheckedAccount<'info>,\n    pub reviewer: Signer<'info>,\n}\n#[derive(Accounts)]\npub struct Print<'info> {\n    #[account(mut, has_one = owner)]\n    pub sheet: Account<'info, Sheet>,\n    pub owner: Signer<'info>,\n    pub reviewer: Signer<'info>,\n}\n#[derive(Accounts)]\npub struct Frame<'info> {\n    #[account(mut, has_one = owner)]\n    pub sheet: Account<'info, Sheet>,\n    pub owner: Signer<'info>,\n    pub reviewer: Signer<'info>,\n}\npub fn paint(ctx: Context<Paint>) -> Result<()> {\n    \n    ctx.accounts.sheet.tint = 3;\n    Ok(())\n}\n\n"
+  },
+  {
+    "expected": "authorized",
+    "hops": 1,
+    "id": "renamed-keys",
+    "language": "anchor",
+    "request": {
+      "account": "sheet",
+      "path": "src/lib.rs",
+      "role": "owner",
+      "symbol": "Paint"
+    },
+    "source": "use anchor_lang::prelude::*;\n#[account]\npub struct Sheet { pub owner: Pubkey, pub tint: u8 }\n#[derive(Accounts)]\npub struct Paint<'info> {\n    #[account(mut)]\n    pub sheet: Account<'info, Sheet>,\n    pub owner: Signer<'info>,\n    pub reviewer: Signer<'info>,\n}\n#[derive(Accounts)]\npub struct Print<'info> {\n    #[account(mut, has_one = owner)]\n    pub sheet: Account<'info, Sheet>,\n    pub owner: Signer<'info>,\n    pub reviewer: Signer<'info>,\n}\n#[derive(Accounts)]\npub struct Frame<'info> {\n    #[account(mut, has_one = owner)]\n    pub sheet: Account<'info, Sheet>,\n    pub owner: Signer<'info>,\n    pub reviewer: Signer<'info>,\n}\npub fn paint(ctx: Context<Paint>) -> Result<()> {\n    verify(ctx.accounts.owner.key(), ctx.accounts.sheet.owner)?;\n    ctx.accounts.sheet.tint = 3;\n    Ok(())\n}\nfn verify(left: Pubkey, right: Pubkey) -> Result<()> {\n    require_keys_eq!(right, left);\n    Ok(())\n}\n"
+  },
+  {
+    "expected": "alternate_barrier",
+    "hops": 0,
+    "id": "operator-table",
+    "language": "solidity",
+    "request": {
+      "contract": "Palette",
+      "path": "src/Palette.sol",
+      "role": "owner",
+      "symbol": "paint"
+    },
+    "source": "pragma solidity ^0.8.20;\ncontract Palette {\n    address public owner;\n    mapping(address => bool) public editors;\n    mapping(bytes => uint256) public ready;\n    mapping(address => mapping(address => bool)) public operators;\n    uint256 public tint;\n    function print(uint256 n) external { require(msg.sender == owner); tint = n; }\n    function frame(uint256 n) external { require(msg.sender == owner); tint = n; }\n    function paint(uint256 n) external  {\n        require(operators[owner][msg.sender]);\n        tint = n;\n    }\n    \n}\n"
+  },
+  {
+    "expected": "not_proven",
+    "hops": null,
+    "id": "other-operator-table",
+    "language": "solidity",
+    "request": {
+      "contract": "Palette",
+      "path": "src/Palette.sol",
+      "role": "owner",
+      "symbol": "paint"
+    },
+    "source": "pragma solidity ^0.8.20;\ncontract Palette {\n    address public owner;\n    mapping(address => bool) public editors;\n    mapping(bytes => uint256) public ready;\n    mapping(address => mapping(address => bool)) public operators;\n    uint256 public tint;\n    function print(uint256 n) external { require(msg.sender == owner); tint = n; }\n    function frame(uint256 n) external { require(msg.sender == owner); tint = n; }\n    function paint(uint256 n) external  {\n        require(operators[msg.sender][msg.sender]);\n        tint = n;\n    }\n    \n}\n"
+  },
+  {
+    "expected": "unresolved_helper_path",
+    "hops": null,
+    "id": "signature-context-unknown",
+    "language": "solidity",
+    "request": {
+      "contract": "Palette",
+      "path": "src/Palette.sol",
+      "role": "owner",
+      "symbol": "paint"
+    },
+    "source": "pragma solidity ^0.8.20;\ncontract Palette {\n    address public owner;\n    mapping(address => bool) public editors;\n    mapping(bytes => uint256) public ready;\n    uint256 public tint;\n    function print(uint256 n) external { require(msg.sender == owner); tint = n; }\n    function frame(uint256 n) external { require(msg.sender == owner); tint = n; }\n    function paint(uint256 n, bytes32 digest, uint8 v, bytes32 r, bytes32 s) external  {\n        require(ecrecover(digest, v, r, s) == owner);\n        tint = n;\n    }\n    \n}\n"
+  }
+]

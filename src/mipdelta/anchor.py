@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Iterable, Mapping
 
 from .delta import _path_tier, is_vendored_path, rank_findings
+from .anchor_auth import analyze as check_anchor_authorization
 from .model import Finding
 
 _SPL_AND_FRAMEWORK_TYPES = frozenset(

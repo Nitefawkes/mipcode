@@ -1,0 +1,7 @@
+{
+  "anchor/attribute-signer": "013f4d01d52260633e25b06c8e77172289f654acd2ffbcf48f5b27e011d91d02",
+  "anchor/renamed-keys": "b50021dd69a4e43bd08ee453e5e2900092369ed02fecc7af219eb0d1d9a62a35",
+  "solidity/operator-table": "cfb53e5313e4a206ba4400525224cddf2f12d98a38371d1332d7ea9c6ca402f5",
+  "solidity/other-operator-table": "1657b43f8d6aa6816d159df6dde202b394c908c38f50a01eb4c7763f5f6a04e1",
+  "solidity/signature-context-unknown": "bdfeb3f49d31f081f86bd80e7f05ee16f2e6f38324f6f458e26de7c997fcdd5d"
+}

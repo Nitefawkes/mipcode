@@ -2,7 +2,7 @@ import importlib.metadata
 import re
 from pathlib import Path
 
-from .anchor import audit_anchor_workspace, parse_anchor_file
+from .anchor import audit_anchor_workspace, check_anchor_authorization, parse_anchor_file
 from .cache import CacheStats, FactCache
 from .delta import (
     OPT_IN_DETECTORS,
@@ -37,7 +37,7 @@ from .monitoring import (
 )
 from .resolve import MutableResolutionIndex
 from .session import DeltaSession
-from .solidity import analyze_solidity_delta, audit_solidity_workspace, parse_solidity_file
+from .solidity import analyze_solidity_delta, audit_solidity_workspace, check_solidity_authorization, parse_solidity_file
 from .solidity_fork import analyze_solidity_fork_diff
 from .stubs import TypeCandidateIndex, parse_stub_tree
 
@@ -90,6 +90,8 @@ __all__ = [
     "analyze_solidity_delta",
     "analyze_solidity_fork_diff",
     "audit_anchor_workspace",
+    "check_anchor_authorization",
+    "check_solidity_authorization",
     "audit_index",
     "audit_solidity_workspace",
     "audit_workspace",

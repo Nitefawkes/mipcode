@@ -885,16 +885,92 @@ def _parse_coverage(errors: Mapping[str, str]) -> dict[str, Any]:
     }
 
 
+def _named_authorizations(manifest, files, language, findings):
+    """Append a review finding for each explicitly requested role lacking proof."""
+    if manifest is None:
+        return {}
+    from hashlib import sha256
+    from .anchor import check_anchor_authorization
+    from .anchor_policy import check_anchor_policy
+    from .solc_authorization import check_compiled_authorization
+    from .solidity import check_solidity_authorization
+
+    check = check_anchor_authorization if language == "anchor" else check_solidity_authorization
+    scope_key = "account" if language == "anchor" else "contract"
+    try:
+        requests = json.loads(manifest.read_text(encoding="utf-8"))
+        if not isinstance(requests, list) or not requests:
+            raise ValueError("expected a nonempty JSON array of obligations")
+        results = []
+        for req in requests:
+            required = {"path", "symbol", "role", scope_key}
+            if not isinstance(req, dict) or not required <= req.keys() or not all(isinstance(v, str) for v in req.values()):
+                raise ValueError(f"each {language} obligation needs path, symbol, role, {scope_key}")
+            path = req["path"]
+            if not isinstance(path, str) or path not in files:
+                raise ValueError(f"requested source absent from the audit: {path!r}")
+            extra = req.keys() - required
+            if not extra:
+                evidence = check(source=files[path], **req)
+            elif language == "anchor" and {"entry", "policy"} <= extra <= {"entry", "policy", "helper_path", "account_path"}:
+                evidence = check_anchor_policy(
+                    files,
+                    path=path,
+                    entry=req["entry"],
+                    context=req["symbol"],
+                    role=req["role"],
+                    storage=req["account"],
+                    policy=req["policy"],
+                    helper_path=req.get("helper_path"),
+                    account_path=req.get("account_path"),
+                )
+            elif language == "solidity" and extra == {"build_file", "build_sha256"}:
+                artifact = (manifest.parent / req["build_file"]).read_bytes()
+                if sha256(artifact).hexdigest() != req["build_sha256"]:
+                    raise ValueError("compiler artifact digest mismatch")
+                evidence = check_compiled_authorization(
+                    json.loads(artifact),
+                    files,
+                    path=path,
+                    contract=req["contract"],
+                    symbol=req["symbol"],
+                    role=req["role"],
+                )
+            else:
+                raise ValueError(f"unsupported context keys for {language}: {sorted(extra)}")
+            results.append(evidence.as_dict())
+            if evidence.classification != "authorized":
+                sites = evidence.call_path or evidence.relation_evidence or evidence.signer_evidence
+                line = sites[0]["line"] if sites else 1
+                detail = f"{req[scope_key]}.{req['role']} in {evidence.symbol}: {evidence.classification}"
+                findings.append(
+                    Finding(
+                        "authorization_evidence_incomplete",
+                        evidence.symbol,
+                        sites[0].get("path", path) if sites else path,
+                        line,
+                        line,
+                        "candidate",
+                        (detail, evidence.reason) if evidence.reason else (detail,),
+                    )
+                )
+        return {"authorization_checks": results}
+    except ValueError as exc:
+        raise AnalysisError(f"Named authorization audit: {exc}") from exc
+
+
 def _run_audit_solidity(
     root: Path,
     max_bytes: int | None,
     output_format: str,
     fail_on_findings: bool,
+    auth_obligations: Path | None = None,
 ) -> int:
     t0 = time.perf_counter()
     sol_files = _load_solidity_sources(root)
     errors = _source_diagnostics(sol_files, strip_comments_and_strings)
     findings = audit_solidity_workspace({p: s for p, s in sol_files.items() if p not in errors})
+    checks = _named_authorizations(auth_obligations, sol_files, "solidity", findings)
     ranked = tuple(rank_findings(findings))
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
@@ -902,6 +978,7 @@ def _run_audit_solidity(
     files_scanned = len(sol_files) - len(errors)
     payload: dict[str, Any] = {
         "mode": "audit-solidity",
+        **checks,
         "files_scanned": files_scanned,
         "coverage": _snapshot_coverage(files_scanned, len(errors)),
         **_parse_coverage(errors),
@@ -980,17 +1057,20 @@ def _run_audit_anchor(
     max_bytes: int | None,
     output_format: str,
     fail_on_findings: bool,
+    auth_obligations: Path | None = None,
 ) -> int:
     t0 = time.perf_counter()
     rs_files = _load_rust_sources(root)
     errors = _source_diagnostics(rs_files, strip_rust_comments_and_strings)
     findings = audit_anchor_workspace({p: s for p, s in rs_files.items() if p not in errors})
+    checks = _named_authorizations(auth_obligations, rs_files, "anchor", findings)
     ranked = tuple(rank_findings(findings))
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
     payload: dict[str, Any] = {
         "mode": "audit-anchor",
+        **checks,
         "files_scanned": len(rs_files) - len(errors),
         **_parse_coverage(errors),
         "advisory_text": advisory,
@@ -1411,7 +1491,15 @@ def main_cli(argv: list[str] | None = None) -> int:
         help="Output format: text (default), json, or github (GitHub Actions ::warning annotations)",
     )
     parser.add_argument("--json", action="store_true", help="Emit full JSON readout (shorthand for --format json)")
+    parser.add_argument(
+        "--auth-obligations",
+        type=Path,
+        metavar="JSON",
+        help="Check named signer/role obligations during an Anchor or Solidity audit",
+    )
     args = parser.parse_args(argv)
+    if args.auth_obligations and (args.audit_anchor == args.audit_solidity):
+        parser.error("--auth-obligations requires one of --audit-anchor or --audit-solidity")
 
     if args.json and args.format is not None and args.format != "json":
         parser.error("--json conflicts with --format.")
@@ -1494,6 +1582,7 @@ def main_cli(argv: list[str] | None = None) -> int:
                 raise AnalysisError(f"Solidity audit target does not exist: {root}")
             return _run_audit_solidity(
                 root=root,
+                auth_obligations=args.auth_obligations,
                 max_bytes=args.max_bytes,
                 output_format=output_format,
                 fail_on_findings=args.fail_on_findings,
@@ -1503,6 +1592,7 @@ def main_cli(argv: list[str] | None = None) -> int:
                 raise AnalysisError(f"Anchor audit target does not exist: {root}")
             return _run_audit_anchor(
                 root=root,
+                auth_obligations=args.auth_obligations,
                 max_bytes=args.max_bytes,
                 output_format=output_format,
                 fail_on_findings=args.fail_on_findings,
