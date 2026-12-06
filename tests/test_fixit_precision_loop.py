@@ -6,8 +6,6 @@ import inspect
 from typing import Any
 
 from mipdelta import audit_solidity_workspace, audit_workspace
-from mipdelta.cli import _load_config_files, main_cli
-from mipdelta.delta import rank_findings
 
 
 @dataclass(frozen=True)
@@ -742,6 +740,8 @@ def test_must_not_fire_fp_regressions_are_suppressed():
 
 
 def test_layer2_confidence_tiering_and_caller_config_proof():
+    from mipdelta.delta import rank_findings
+
     rave_case = next(c for c in GOLDEN_CASES if c.case_id == "tp_rave_audio_monitor_epochs")
     seq_case = next(c for c in GOLDEN_CASES if c.case_id == "tp_offlinerlkit_sequence_dataset")
 
@@ -765,6 +765,8 @@ def test_layer2_confidence_tiering_and_caller_config_proof():
 
 def test_layer4_cli_confidence_config_safety_and_coverage_badges(tmp_path, capsys):
     import json
+
+    from mipdelta.cli import _load_config_files, main_cli
 
     (tmp_path / "rave").mkdir()
     (tmp_path / "rave" / "configs").mkdir()
