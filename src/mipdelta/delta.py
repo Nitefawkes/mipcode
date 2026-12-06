@@ -1928,6 +1928,53 @@ def _is_data_model_class(cls: ClassFact, index: MutableResolutionIndex) -> bool:
     return False
 
 
+def _is_polymorphic_interface_parity_param(
+    fn: FunctionFact,
+    target: FunctionFact,
+    param: str,
+    ff: FileFacts,
+    index: MutableResolutionIndex,
+) -> bool:
+    """Suppress wrapper drops when a polymorphic method family requires uniform signature parity."""
+    if (
+        fn.class_qualname is None
+        or fn.name == "__init__"
+        or target.name == fn.name
+        or param in fn.local_name_reads
+    ):
+        return False
+    cls = ff.classes.get(fn.class_qualname)
+    if cls is None:
+        return False
+
+    ancestors = list(_iter_class_hierarchy(cls, index))
+    roots = [c for c in ancestors if fn.name in c.methods] or [cls]
+
+    visited: set[tuple[str, str]] = set()
+    queue: list[ClassFact] = [*roots, cls]
+    family: dict[tuple[str, str], FunctionFact] = {}
+    while queue:
+        cur = queue.pop(0)
+        key = (cur.path, cur.qualname)
+        if key in visited:
+            continue
+        visited.add(key)
+        method = cur.methods.get(fn.name)
+        if method is not None:
+            family[(method.path, method.qualname)] = method
+        for sub in index.subclasses_of(cur.name):
+            if (sub.path, sub.qualname) not in visited:
+                queue.append(sub)
+
+    if len(family) < 2:
+        return False
+    self_key = (fn.path, fn.qualname)
+    return any(
+        k != self_key and param in other.local_name_reads
+        for k, other in family.items()
+    )
+
+
 def _cold_wrapper_findings(
     index: MutableResolutionIndex,
     forwarded_to_target: Mapping[tuple[str, str], set[str]],
@@ -1935,6 +1982,7 @@ def _cold_wrapper_findings(
     include_local_read: bool = False,
 ) -> tuple[list[Finding], int]:
     findings: list[Finding] = []
+    emitted_keys: set[tuple[str, str, str, str, str]] = set()
     inspected = 0
     for path, ff in sorted(index.files.items()):
         if _is_audit_excluded_path(path):
@@ -1993,6 +2041,8 @@ def _cold_wrapper_findings(
                         continue
                     if _sibling_forwards_param(fn, target.name, p, target_pos):
                         continue
+                    if _is_polymorphic_interface_parity_param(fn, target, p, ff, index):
+                        continue
                     stem = _prefix_stem(p)
                     unread_hit = (
                         not is_recursive
@@ -2024,6 +2074,10 @@ def _cold_wrapper_findings(
                         and not _constructor_pair_reads(fn, p, ff)
                     )
                     if unread_hit or stored_hit or family_hit or local_read_hit:
+                        emit_key = (ff.path, fn.qualname, target.path, target.qualname, p)
+                        if emit_key in emitted_keys:
+                            continue
+                        emitted_keys.add(emit_key)
                         findings.append(
                             Finding(
                                 "delegating_wrapper_review",

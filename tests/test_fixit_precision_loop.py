@@ -199,6 +199,156 @@ contract CreateSponsoredDeposit {
 """
         },
     ),
+    GoldenCase(
+        case_id="tp_pyoidc_provider_capabilities",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="Provider.__init__",
+        reason_substring="capabilities",
+        cluster="verified_tp",
+        files={
+            "oic/provider.py": """
+class AProvider:
+    def __init__(self, name: str, capabilities=None, jwks_uri: str = ""):
+        self.name = name
+        self.capabilities = capabilities
+        self.jwks_uri = jwks_uri
+
+class Provider(AProvider):
+    def __init__(self, name: str, capabilities=None, jwks_uri: str = ""):
+        AProvider.__init__(self, name=name)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_pyoidc_provider_jwks_uri",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="Provider.__init__",
+        reason_substring="jwks_uri",
+        cluster="verified_tp",
+        files={
+            "oic/provider.py": """
+class AProvider:
+    def __init__(self, name: str, capabilities=None, jwks_uri: str = ""):
+        self.name = name
+        self.capabilities = capabilities
+        self.jwks_uri = jwks_uri
+
+class Provider(AProvider):
+    def __init__(self, name: str, capabilities=None, jwks_uri: str = ""):
+        AProvider.__init__(self, name=name)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_yolov3_benchmarks_test",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="test",
+        reason_substring="batch_size",
+        cluster="verified_tp",
+        files={
+            "export.py": """
+def run(weights="yolov3.pt", imgsz=640, batch_size=1):
+    return (weights, imgsz, batch_size)
+""",
+            "benchmarks.py": """
+import export
+
+def test(weights="yolov3.pt", imgsz=640, batch_size=1):
+    return export.run(weights=weights, imgsz=imgsz)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_offlinerlkit_sequence_dataset",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="SequenceDataset.__init__",
+        reason_substring="max_ep_len",
+        cluster="verified_tp",
+        files={
+            "offlinerlkit/load_dataset.py": """
+class SequenceDataset:
+    def __init__(self, max_ep_len: int = 1000, max_seq_len: int = 20):
+        self.max_ep_len = max_ep_len
+        self.max_seq_len = max_seq_len
+
+    def sample(self, step: int):
+        return step % self.max_seq_len
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_tinytuya_wizard_discover",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="wizard",
+        reason_substring="discover",
+        cluster="verified_tp",
+        files={
+            "tinytuya/scanner.py": """
+def deviceScan(verbose=False, maxretry=None, discover=True):
+    return (verbose, maxretry, discover)
+""",
+            "tinytuya/wizard.py": """
+from tinytuya.scanner import deviceScan
+
+def wizard(verbose=False, maxretry=None, discover=True):
+    return deviceScan(verbose=verbose, maxretry=maxretry)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_ai_rag_diff_app",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="DiffApp.__init__",
+        reason_substring="changed",
+        cluster="verified_tp",
+        files={
+            "evaltools/diff_app.py": """
+def diff_directories(dirs, changed=None):
+    return [dirs]
+
+class DiffApp:
+    def __init__(self, dirs, changed=None):
+        self.dirs = dirs
+        self.changed = changed
+
+    def mount(self):
+        return diff_directories(self.dirs)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_wrapper_multi_callsite_dedupes_to_one",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="Client.fetch",
+        reason_substring="timeout",
+        cluster="positive_control",
+        files={
+            "client.py": """
+class Client:
+    def _send(self, url: str, retries: int = 1, timeout: float = 5.0):
+        return (url, retries, timeout)
+
+    def fetch(self, url: str, retries: int = 1, timeout: float = 5.0, fallback: bool = False):
+        if fallback:
+            return self._send(url, retries=retries)
+        return self._send(url, retries=retries)
+"""
+        },
+    ),
     # ------------------------------------------------------------------
     # Must-Not-Fire FP Regression Controls
     # ------------------------------------------------------------------
@@ -380,6 +530,132 @@ class _Resolver:
 """
         },
     ),
+    GoldenCase(
+        case_id="fp_humming_polymorphic_base_get_config",
+        kind="must_not_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="DeviceHeuristics.get_config",
+        reason_substring="use_m_major_input_scale",
+        cluster="delegating_wrapper_review:interface_parity_param",
+        files={
+            "humming/smem.py": """
+def estimate_smem_size_layer(block_n: int, use_m_major_input_scale: bool = False) -> int:
+    return block_n + (1 if use_m_major_input_scale else 0)
+""",
+            "humming/tune/base.py": """
+from humming.smem import estimate_smem_size_layer
+
+class DeviceHeuristics:
+    def get_config(self, block_n: int, use_m_major_input_scale: bool = False) -> int:
+        if block_n > 64:
+            return estimate_smem_size_layer(block_n=block_n)
+        return estimate_smem_size_layer(block_n=block_n)
+
+class Sm90Heuristics(DeviceHeuristics):
+    def get_config(self, block_n: int, use_m_major_input_scale: bool = False) -> int:
+        return estimate_smem_size_layer(
+            block_n=block_n,
+            use_m_major_input_scale=use_m_major_input_scale,
+        )
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_humming_polymorphic_sub_get_config",
+        kind="must_not_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="PPUSm80Heuristics.get_config",
+        reason_substring="use_m_major_input_scale",
+        cluster="delegating_wrapper_review:interface_parity_param",
+        files={
+            "humming/smem.py": """
+def estimate_smem_size_layer(block_n: int, use_m_major_input_scale: bool = False) -> int:
+    return block_n + (1 if use_m_major_input_scale else 0)
+""",
+            "humming/tune/base.py": """
+from humming.smem import estimate_smem_size_layer
+
+class DeviceHeuristics:
+    def get_config(self, block_n: int, use_m_major_input_scale: bool = False) -> int:
+        return estimate_smem_size_layer(block_n=block_n)
+
+class Sm90Heuristics(DeviceHeuristics):
+    def get_config(self, block_n: int, use_m_major_input_scale: bool = False) -> int:
+        return estimate_smem_size_layer(
+            block_n=block_n,
+            use_m_major_input_scale=use_m_major_input_scale,
+        )
+""",
+            "humming/tune/ppu_sm80.py": """
+from humming.smem import estimate_smem_size_layer
+from humming.tune.base import DeviceHeuristics
+
+class PPUSm80Heuristics(DeviceHeuristics):
+    def get_config(self, block_n: int, use_m_major_input_scale: bool = False) -> int:
+        return estimate_smem_size_layer(block_n=block_n)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_mattergen_lattice_vpsde",
+        kind="must_not_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="LatticeVPSDE.sample_marginal",
+        reason_substring="batch_idx",
+        cluster="delegating_wrapper_review:interface_parity_param",
+        files={
+            "mattergen/sde_lib.py": """
+class SDE:
+    def marginal_prob(self, x, t, batch_idx=None, batch=None):
+        return (x, t)
+
+    def sample_marginal(self, x, t, batch_idx=None, batch=None):
+        return self.marginal_prob(x=x, t=t, batch_idx=batch_idx, batch=batch)
+""",
+            "mattergen/corruption.py": """
+from mattergen.sde_lib import SDE
+
+class LatticeVPSDE(SDE):
+    def marginal_prob(self, x, t, batch_idx=None, batch=None):
+        return (x, batch_idx, batch)
+
+    def sample_marginal(self, x, t, batch_idx=None, batch=None):
+        return self.marginal_prob(x=x, t=t, batch=batch)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_exactly_market_delegatecall",
+        kind="must_not_fire",
+        language="solidity",
+        detector="parameter_sink_review",
+        expected_symbol="Market.initialize",
+        cluster="parameter_sink_review:inline_assembly_or_delegatecall",
+        files={
+            "contracts/Market.sol": """
+pragma solidity ^0.8.20;
+contract Market {
+    address public extension;
+    function delegateToExtension() internal {
+        address impl = extension;
+        assembly {
+            calldatacopy(0, 0, calldatasize())
+            let ok := delegatecall(gas(), impl, 0, calldatasize(), 0, 0)
+            returndatacopy(0, 0, returndatasize())
+            if iszero(ok) { revert(0, returndatasize()) }
+            return(0, returndatasize())
+        }
+    }
+    function initialize(uint256 maxFuturePools, uint256 earningsAccumulatorSmoothFactor) external {
+        delegateToExtension();
+    }
+}
+"""
+        },
+    ),
 )
 
 
@@ -439,6 +715,8 @@ def test_must_fire_positive_controls_preserve_100pct_recall():
         if case.kind == "must_fire":
             res = evaluate_case(case)
             assert res["passed"], f"Positive control failed to fire: {res}"
+            if case.case_id == "tp_wrapper_multi_callsite_dedupes_to_one":
+                assert res["match_count"] == 1, f"Expected 1 deduplicated finding, got: {res}"
 
 
 def test_must_not_fire_fp_regressions_are_suppressed():
