@@ -1,6 +1,6 @@
 # Qualification of the 9318cf7 sink and wrapper changes
 
-**Decision: hold the standalone prototype.** The N=67 historical replay lost five previously adjudicated real omissions. The subsequent fix and local main recovered them. Both revisions are already ancestors of local main at `c119040`. This study changes no detector, runtime configuration, or release default.
+**Decision on `9318cf7`** — hold the standalone prototype. On the 67-commit replay it lost five previously adjudicated real omissions. The follow-up `05e6e42` and the tested snapshot of `main` at `c119040` recovered all five. Every result labeled `main` in this report and its data files refers to that snapshot.
 
 ## Historical replay
 
@@ -11,7 +11,7 @@ We ran each analyzer's own history-replay entry point on the parent and child Py
 | Parent `dfb9674` | 13 | 5 | 18 | 0 | 188 |
 | Prototype `9318cf7` | 11 | 5 | 13 | 0 | 172 |
 | Follow-up `05e6e42` | 13 | 5 | 18 | 0 | 188 |
-| Local main `c119040` | 13 | 5 | 18 | 0 | 188 |
+| `main` at `c119040` | 13 | 5 | 18 | 0 | 188 |
 
 A flagged commit can contain an unrelated report. We therefore also compared exact findings using repository, commit, detector, path, line, symbol and evidence text. The prototype removed 16 findings and added zero. The previous adjudications classified 11 removed findings as false reports and five as real omissions. The follow-up and main exactly matched the parent's finding set. Of the parent's 188 findings, 59 lacked an exact match to the archived site adjudications. They remain unscored.
 
