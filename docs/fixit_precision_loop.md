@@ -72,3 +72,17 @@ Brian reviews diff & scorecard -> Merges to `main` -> Bumps pinned worker Docker
   - `tests/test_fixit_precision_loop.py`: Added `rave/configs/v2_nopqmf.gin` config proof to `tp_rave_audio_monitor_epochs`, plus Layer 2 confidence/ranking and Layer 4 CLI/secret-exclusion/coverage-badge tests.
 - **Verification & Scorecard:** Targeted CLI/delta/golden tests `51 passed`; full suite + scorecard in `D:/Projects/sprite-dashboard/data/work_documents/mipcode-daily/fixit-sprints/2026-12-05-sprint3/scorecard.json`.
 - **Status:** Committed on `fixit/precision-sprint-2026-12-05`; stopped at operator review/merge gate before Mission Control worker/UI promotion.
+
+---
+
+## Release & Integration Milestone Log (`2026-12-06`)
+
+- **`v0.6.9` Merge & Docker Worker Promotion (`eafffd9` / `sprite-dashboard` @ `7e4ea47`):**
+  - Merged `fixit/precision-sprint-2026-12-05` + Target 06 parser coverage (Vyper, Cairo, Aptos Move, file-scoped Sui Move 2024, SQLite cache-rebuild fix) into local `main` (`eafffd9`).
+  - Built & qualified `ailchemy-mipcode-worker:eafffd9f` (`sha256:a7ce9b129780f930e4a37172741d022246de9c3a1be070abd4d84d0d3300ba6e`; `57/57` runner & API tests passed) and activated its preflight check in `daily-mipcode-dual-scan/sidecar.json`.
+- **`v0.7.0` Phase 2 Integration (`e4af202`):**
+  - Promoted Target 07 (`mipdelta.api_contract` + `--python-nested` in `semantic_lod.compiler`), Target 12 (`--auth-obligations` / `auth_evidence.py` with byte-offset line safety + `anchor_policy.py` + `solc_authorization.py`), Target 01 (`abi_roles.py`, `consumer_drift.py`), Target 03 (`foundry_receipts.py` wired into `qualification.py`), Target 10 (`precision_shadow.py` + daily `--shadow-dir` telemetry -> `shadow-observations.sqlite3`), and Target 15 (`precision_controls.py` exhaustive 65,536-input oracle gating weekly scorecards). Full suite passed (`675 passed, 52 skipped`).
+- **Post-`0.7.0` Tooling & CI Follow-ups (`cfa858f` + `0c02118`):**
+  - Fixed `rust_audit.py` Windows `tree-sitter 0.26.0` `.point` crashes using byte offsets and harvested Target 02 Path A's 3 Rust option/trait rules (`rust_unused_builder_option`, `rust_option_match_omission`, `rust_default_input_delegation`).
+  - Upgraded `action.yml` with `audit-rust`, `--auth-obligations`, and Target 21 non-blocking JSON telemetry outputs (`status`, `findings-count`, `parse-error-count`, `wall-ms`, `telemetry-path`).
+- **Next UI Enhancement:** Surface per-finding `confidence` tiers and `coverage.badge` (`"Partial snapshot"` / `"Complete snapshot"`) in Mission Control (`control_plane/repo_scan/worker.py` + `static/mipcode_repo_scan.js`) alongside the next Docker worker pin bump.
