@@ -24,7 +24,7 @@ import subprocess
 import sys
 import tokenize
 import zlib
-from semantic_lod.declarations import braced_declarations
+from semantic_lod.declarations import MOVE_INVENTORY_VERSION, braced_declarations
 from pathlib import Path
 from typing import Dict, List, Any, Optional, Set, Tuple
 
@@ -1400,7 +1400,9 @@ def build_lod_container(
             if incremental and mod_id in cached_by_mod:
                 live_sha = sha256_bytes(fpath.read_bytes())
                 cached_sha, cached_data = cached_by_mod[mod_id]
-                if live_sha == cached_sha and "referenced_identifiers" in cached_data:
+                current_reader = (fpath.suffix != ".move" or
+                                  cached_data.get("declaration_reader_version") == MOVE_INVENTORY_VERSION)
+                if live_sha == cached_sha and "referenced_identifiers" in cached_data and current_reader:
                     raw_modules[mod_id] = json.loads(json.dumps(cached_data))
                     reused_modules.append(mod_id)
                     continue
@@ -1417,8 +1419,10 @@ def build_lod_container(
                 text = raw.decode("utf-8")
                 declarations, error = braced_declarations(text, language)
                 coverage = ("Top-level Cairo function names and lines" if language == "cairo"
-                            else "Names and lines of functions directly inside braced Move modules")
+                            else "Names and lines of direct functions in braced and file-scoped Move modules")
                 parsed = declaration_blueprint(raw, text, language, declarations, [], error, coverage)
+                if language == "move":
+                    parsed["declaration_reader_version"] = MOVE_INVENTORY_VERSION
             else:
                 parsed = parse_ts_js_file(fpath, rel, use_tree_sitter=use_tree_sitter)
 

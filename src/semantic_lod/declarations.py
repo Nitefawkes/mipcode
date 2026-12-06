@@ -1,10 +1,11 @@
-"""A bounded inventory of source-level Cairo and Aptos Move declarations."""
+"""A bounded inventory of source-level Cairo and Move function declarations."""
 import re
 from bisect import bisect_right
 
 TOKEN = re.compile(r"""//[^\n]*|/\*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_][A-Za-z_0-9]*|[^\s]""", re.S)
 COMMENT_BOUNDARY = re.compile(r"/\*|\*/")
 IDENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*\Z")
+MOVE_INVENTORY_VERSION = 2
 
 
 def _tokens(source, language):
@@ -36,6 +37,7 @@ def braced_declarations(source, language):
     lines = [i for i, c in enumerate(source) if c == "\n"]
     scopes, declarations = [], []
     module_header = False
+    file_scoped_module = False
     grouping = 0
     for i, (value, position) in enumerate(tokens):
         if value in ("(", "["):
@@ -45,9 +47,11 @@ def braced_declarations(source, language):
             if grouping < 0:
                 return [], "Unbalanced declaration delimiters"
         elif not grouping:
-            if value == "module" and not scopes:
+            if value == "module" and not scopes and not file_scoped_module:
                 module_header = True
             elif value == ";":
+                if module_header and language == "move":
+                    file_scoped_module = True
                 module_header = False
             elif value == "{":
                 scopes.append("module" if module_header else "block")
@@ -56,8 +60,12 @@ def braced_declarations(source, language):
                 if not scopes:
                     return [], "Unbalanced closing brace"
                 scopes.pop()
-            elif (value == keyword and (not scopes if language == "cairo" else scopes == ["module"])
-                  and i + 2 < len(tokens)):
+            elif value == keyword and i + 2 < len(tokens):
+                if language == "cairo" or file_scoped_module:
+                    if scopes:
+                        continue
+                elif scopes != ["module"]:
+                    continue
                 name = tokens[i + 1][0]
                 if IDENT.fullmatch(name) and tokens[i + 2][0] in ("(", "<"):
                     declarations.append({"name": name, "line": bisect_right(lines, position) + 1})

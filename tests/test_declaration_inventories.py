@@ -21,6 +21,20 @@ spec module { fun nested(): bool; }
     assert names == [] and "Block comments" in diagnostic
 
 
+def test_file_scoped_move_inventory_skips_nested_scopes_and_decoys():
+    source = """module print_math::press;
+public struct Sheet has drop { w: u64 }
+// fun comment() {}
+public fun size(x: u64): Sheet { Sheet { w: x } }
+spec module { fun nested(): bool; }
+fun helper<T>() {}
+"""
+    assert braced_declarations(source, "move") == (
+        [{"name": "size", "line": 4}, {"name": "helper", "line": 6}], None
+    )
+    assert braced_declarations("fun outside() {}", "move") == ([], None)
+
+
 def test_build_reports_its_indexed_languages_and_invalidates_changed_file(tmp_path):
     sources = {"a.vy":"@external\ndef a():\n    pass\n", "b.cairo":"fn b() {}",
                "c.move":"module 0x42::demo { public fun c() {} }"}
