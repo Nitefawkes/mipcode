@@ -7,12 +7,14 @@ COMMENT_BOUNDARY = re.compile(r"/\*|\*/")
 IDENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*\Z")
 
 
-def _tokens(source):
+def _tokens(source, language):
     pos = 0
     while match := TOKEN.search(source, pos):
         value = match[0]
         pos = match.end()
         if value == "/*":
+            if language == "cairo":
+                raise ValueError("Block comments are unsupported in this Cairo declaration reader")
             depth = 1
             for boundary in COMMENT_BOUNDARY.finditer(source, pos):
                 depth += 1 if boundary[0] == "/*" else -1
@@ -27,7 +29,7 @@ def _tokens(source):
 
 def braced_declarations(source, language):
     try:
-        tokens = list(_tokens(source))
+        tokens = list(_tokens(source, language))
     except ValueError as exc:
         return [], str(exc)
     keyword = "fn" if language == "cairo" else "fun"
