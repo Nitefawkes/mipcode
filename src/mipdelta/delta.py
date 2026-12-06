@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import builtins
 import re
-from typing import Iterable, Mapping
+from typing import Iterable, Mapping, Sequence
 
 from .cache import FactCache
 from .facts import callable_stores, parse_file
@@ -176,6 +176,7 @@ def finding_rank_key(finding: Finding) -> tuple:
     return (
         _path_tier(finding.path),
         _DETECTOR_PRIORITY.get(finding.detector, 99),
+        0 if finding.confidence == "high" else (1 if finding.confidence == "candidate" else 2),
         0
         if finding.resolution_source == "observed_runtime"
         else (1 if finding.resolution_source == "static_ast" else 2),
@@ -1928,13 +1929,134 @@ def _is_data_model_class(cls: ClassFact, index: MutableResolutionIndex) -> bool:
     return False
 
 
+def _is_polymorphic_interface_parity_param(
+    fn: FunctionFact,
+    target: FunctionFact,
+    param: str,
+    ff: FileFacts,
+    index: MutableResolutionIndex,
+) -> bool:
+    """Suppress wrapper drops when a polymorphic method family requires uniform signature parity."""
+    if (
+        fn.class_qualname is None
+        or fn.name == "__init__"
+        or target.name == fn.name
+        or param in fn.local_name_reads
+    ):
+        return False
+    cls = ff.classes.get(fn.class_qualname)
+    if cls is None:
+        return False
+
+    ancestors = list(_iter_class_hierarchy(cls, index))
+    roots = [c for c in ancestors if fn.name in c.methods] or [cls]
+
+    visited: set[tuple[str, str]] = set()
+    queue: list[ClassFact] = [*roots, cls]
+    family: dict[tuple[str, str], FunctionFact] = {}
+    while queue:
+        cur = queue.pop(0)
+        key = (cur.path, cur.qualname)
+        if key in visited:
+            continue
+        visited.add(key)
+        method = cur.methods.get(fn.name)
+        if method is not None:
+            family[(method.path, method.qualname)] = method
+        for sub in index.subclasses_of(cur.name):
+            if (sub.path, sub.qualname) not in visited:
+                queue.append(sub)
+
+    if len(family) < 2:
+        return False
+    self_key = (fn.path, fn.qualname)
+    return any(
+        k != self_key and param in other.local_name_reads
+        for k, other in family.items()
+    )
+
+
+_CONFIG_KEY_RE = re.compile(
+    r"""^\s*(?:["'])?(?:[A-Za-z0-9_.-]+\.)?([A-Za-z_][A-Za-z0-9_]*)(?:["'])?\s*(?:=|:)\s*(\S+)"""
+)
+
+
+def _collect_param_proofs(
+    index: MutableResolutionIndex,
+    config_files: Mapping[str, str] | None = None,
+) -> tuple[dict[tuple[str, str], list[tuple[str | None, str, int]]], dict[str, list[str]]]:
+    """Index keyword call sites and non-source config assignments for evidence corroboration."""
+    caller_proofs: dict[tuple[str, str], list[tuple[str | None, str, int]]] = {}
+    for path, ff in sorted(index.files.items()):
+        if _is_audit_excluded_path(path):
+            continue
+        for call in ff.calls:
+            if not call.callee_name or not call.keyword_names:
+                continue
+            for kw in call.keyword_names:
+                key = (call.callee_name, kw)
+                bucket = caller_proofs.setdefault(key, [])
+                if len(bucket) < 4:
+                    item = (call.owner_function, call.path, call.line)
+                    if item not in bucket:
+                        bucket.append(item)
+
+    config_proofs: dict[str, list[str]] = {}
+    if config_files:
+        for cfg_path, text in sorted(config_files.items()):
+            for lineno, raw_line in enumerate(text.splitlines(), 1):
+                stripped = raw_line.strip()
+                if not stripped or stripped.startswith(("#", "//", ";")):
+                    continue
+                match = _CONFIG_KEY_RE.match(raw_line)
+                if not match:
+                    continue
+                key, val = match.group(1), match.group(2).rstrip(",")
+                if val in {"{", "[", "|", ">"}:
+                    continue
+                bucket = config_proofs.setdefault(key, [])
+                loc = f"{cfg_path}:{lineno}"
+                if loc not in bucket and len(bucket) < 4:
+                    bucket.append(loc)
+    return caller_proofs, config_proofs
+
+
+def _format_param_proofs(
+    fn: FunctionFact,
+    ff: FileFacts,
+    param_name: str,
+    callee_name: str,
+    caller_proofs: Mapping[tuple[str, str], Sequence[tuple[str | None, str, int]]] | None,
+    config_proofs: Mapping[str, Sequence[str]] | None,
+) -> tuple[str, tuple[str, ...]]:
+    """Return `(confidence, extra_evidence)` when callers or configs corroborate `param_name`."""
+    caller_locs: list[str] = []
+    if caller_proofs:
+        for owner_fn, c_path, c_line in caller_proofs.get((callee_name, param_name), ()):
+            if owner_fn == fn.qualname and c_path == ff.path:
+                continue
+            loc = f"{c_path}:{c_line}"
+            if loc not in caller_locs:
+                caller_locs.append(loc)
+    config_locs = list(config_proofs.get(param_name, ())) if config_proofs else []
+    extras: list[str] = []
+    if config_locs:
+        extras.append(f"configured at {', '.join(config_locs[:2])}")
+    if caller_locs:
+        extras.append(f"passed by caller at {', '.join(caller_locs[:2])}")
+    return ("high" if extras else "candidate", tuple(extras))
+
+
 def _cold_wrapper_findings(
     index: MutableResolutionIndex,
     forwarded_to_target: Mapping[tuple[str, str], set[str]],
     *,
     include_local_read: bool = False,
+    caller_proofs: Mapping[tuple[str, str], Sequence[tuple[str | None, str, int]]] | None = None,
+    config_proofs: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[list[Finding], int]:
     findings: list[Finding] = []
+    emitted_keys: set[tuple[str, str, str, str, str]] = set()
     inspected = 0
     for path, ff in sorted(index.files.items()):
         if _is_audit_excluded_path(path):
@@ -1993,6 +2115,8 @@ def _cold_wrapper_findings(
                         continue
                     if _sibling_forwards_param(fn, target.name, p, target_pos):
                         continue
+                    if _is_polymorphic_interface_parity_param(fn, target, p, ff, index):
+                        continue
                     stem = _prefix_stem(p)
                     unread_hit = (
                         not is_recursive
@@ -2024,6 +2148,19 @@ def _cold_wrapper_findings(
                         and not _constructor_pair_reads(fn, p, ff)
                     )
                     if unread_hit or stored_hit or family_hit or local_read_hit:
+                        emit_key = (ff.path, fn.qualname, target.path, target.qualname, p)
+                        if emit_key in emitted_keys:
+                            continue
+                        emitted_keys.add(emit_key)
+                        owner_cls = ff.classes.get(fn.class_qualname) if fn.class_qualname else None
+                        lookup_callee = (
+                            owner_cls.name
+                            if fn.name == "__init__" and owner_cls is not None
+                            else fn.name
+                        )
+                        confidence, extra_ev = _format_param_proofs(
+                            fn, ff, p, lookup_callee, caller_proofs, config_proofs
+                        )
                         findings.append(
                             Finding(
                                 "delegating_wrapper_review",
@@ -2031,9 +2168,10 @@ def _cold_wrapper_findings(
                                 ff.path,
                                 call.line,
                                 call.line,
-                                "candidate",
+                                confidence,
                                 (
                                     f"delegating wrapper {fn.qualname} calls {target.qualname} without forwarding optional parameter {p}",
+                                    *extra_ev,
                                 ),
                                 prov,
                             )
@@ -2041,7 +2179,17 @@ def _cold_wrapper_findings(
     return findings, inspected
 
 
-def _cold_dead_store_findings(index: MutableResolutionIndex, all_attr_loads: set[str]) -> list[Finding]:
+def _cold_dead_store_findings(
+    index: MutableResolutionIndex,
+    all_attr_loads: set[str],
+    *,
+    incomplete_coverage: bool = False,
+    caller_proofs: Mapping[tuple[str, str], Sequence[tuple[str | None, str, int]]] | None = None,
+    config_proofs: Mapping[str, Sequence[str]] | None = None,
+) -> list[Finding]:
+    if incomplete_coverage:
+        # Whole-repo unread-attribute claims are unsound when files were skipped by source_file_limit.
+        return []
     findings: list[Finding] = []
     callee_params_by_class: dict[tuple[str, str], set[str]] = {}
     for path, ff in sorted(index.files.items()):
@@ -2105,6 +2253,14 @@ def _cold_dead_store_findings(index: MutableResolutionIndex, all_attr_loads: set
                             callee_params_by_class[cache_key] = callee_param_names
                     if name not in callee_param_names:
                         continue
+                lookup_callee = (
+                    cls.name
+                    if fn.name == "__init__" and cls is not None
+                    else fn.name
+                )
+                confidence, extra_ev = _format_param_proofs(
+                    fn, ff, name, lookup_callee, caller_proofs, config_proofs
+                )
                 findings.append(
                     Finding(
                         "parameter_sink_review",
@@ -2112,9 +2268,10 @@ def _cold_dead_store_findings(index: MutableResolutionIndex, all_attr_loads: set
                         ff.path,
                         fn.line,
                         fn.end_line,
-                        "candidate",
+                        confidence,
                         (
                             f"parameter {name} is only stored on self.{name}, which is never read; verify its intended behavioral sink",
+                            *extra_ev,
                         ),
                         "static_ast",
                     )
@@ -2187,16 +2344,28 @@ def audit_index(
     *,
     include_local_read: bool = False,
     incomplete_coverage: bool = False,
+    config_files: Mapping[str, str] | None = None,
 ) -> tuple[list[Finding], int]:
     """Scan a workspace snapshot without a diff for standing wrapper, dead-store, and override contracts."""
+    caller_proofs, config_proofs = _collect_param_proofs(index, config_files)
     forwarded_to_target = _collect_forwarded_keywords(index)
     wrapper_findings, inspected = _cold_wrapper_findings(
-        index, forwarded_to_target, include_local_read=include_local_read
+        index,
+        forwarded_to_target,
+        include_local_read=include_local_read,
+        caller_proofs=caller_proofs,
+        config_proofs=config_proofs,
     )
     all_attr_loads: set[str] = set()
     for ff in index.files.values():
         all_attr_loads.update(ff.attr_loads)
-    dead_store_findings = _cold_dead_store_findings(index, all_attr_loads)
+    dead_store_findings = _cold_dead_store_findings(
+        index,
+        all_attr_loads,
+        incomplete_coverage=incomplete_coverage,
+        caller_proofs=caller_proofs,
+        config_proofs=config_proofs,
+    )
     override_findings = _cold_override_findings(index, incomplete_coverage=incomplete_coverage)
     combined = [*wrapper_findings, *dead_store_findings, *override_findings]
     filtered = [f for f in combined if not is_vendored_path(f.path)]
@@ -2211,6 +2380,7 @@ def audit_workspace(
     runtime_edges: Iterable[ObservedCallEdge] | None = None,
     include_local_read: bool = False,
     incomplete_coverage: bool = False,
+    config_files: Mapping[str, str] | None = None,
 ) -> list[Finding]:
     """Audit a complete Python source mapping at rest for standing contract defects."""
     parse = cache.load if cache is not None else parse_file
@@ -2226,5 +2396,6 @@ def audit_workspace(
         index,
         include_local_read=include_local_read,
         incomplete_coverage=incomplete_coverage,
+        config_files=config_files,
     )
     return findings
