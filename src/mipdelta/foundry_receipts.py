@@ -1,0 +1,205 @@
+"""Pure-stdlib Foundry trace reader and execution-receipt adapter for `qualification.py`."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from .qualification import ReceiptAttachment
+
+_OBSERVED_CALL_KINDS = frozenset({"STATICCALL", "CALL", "DELEGATECALL", "CALLCODE"})
+
+
+def _sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def load_forge_artifacts(out_dir: Path, contracts: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """Load creation-bytecode hashes and 4-byte method selectors from Forge artifacts."""
+    bindings: dict[str, dict[str, Any]] = {}
+    for name in contracts:
+        artifact = json.loads((out_dir / f"{name}.json").read_bytes())
+        code = bytes.fromhex(artifact["bytecode"]["object"].removeprefix("0x"))
+        if not code:
+            raise ValueError(f"missing creation bytecode for {name}")
+        bindings[name.split("/")[-1]] = {
+            "creation_sha256": _sha256_hex(code),
+            "creation_bytes": len(code),
+            "methods": dict(artifact["methodIdentifiers"]),
+        }
+    return bindings
+
+
+def extract_deployments(batches: Sequence[Any], bindings: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """Bind deployed temporary contract addresses to artifact names via creation bytecode prefix."""
+    addresses: dict[str, str] = {}
+    for phase, arena in batches:
+        if phase not in ("Deployment", "Setup"):
+            continue
+        for node in arena["arena"]:
+            trace = node["trace"]
+            if trace["kind"] != "CREATE" or not trace["success"]:
+                continue
+            data = bytes.fromhex(trace["data"].removeprefix("0x"))
+            matches = [
+                name
+                for name, bind in bindings.items()
+                if len(data) >= bind["creation_bytes"]
+                and _sha256_hex(data[: bind["creation_bytes"]]) == bind["creation_sha256"]
+            ]
+            if len(matches) == 1:
+                address = trace["address"].lower()
+                if address in addresses:
+                    raise ValueError(f"ambiguous deployment at {address}")
+                addresses[address] = matches[0]
+    return addresses
+
+
+def bound_method(
+    trace: Mapping[str, Any],
+    addresses: Mapping[str, str],
+    bindings: Mapping[str, Mapping[str, Any]],
+) -> str | None:
+    """Resolve a trace frame's target address + 4-byte selector to `Contract.signature`, or None."""
+    contract = addresses.get(trace["address"].lower())
+    if not contract:
+        return None
+    selector = trace["data"].removeprefix("0x")[:8]
+    names = [name for name, sel in bindings[contract]["methods"].items() if sel == selector]
+    if len(names) == 1:
+        return f"{contract}.{names[0]}"
+    return None
+
+
+def read_forge_test(
+    result: Mapping[str, Any],
+    bindings: Mapping[str, Mapping[str, Any]],
+    *,
+    allowed_call_kinds: frozenset[str] = frozenset({"STATICCALL"}),
+) -> dict[str, Any]:
+    """Extract normalized runtime call edges and unresolved frames from a passing Forge test trace."""
+    if result.get("status") != "Success":
+        raise ValueError("fixture test did not succeed")
+    batches = result["traces"]
+    addresses = extract_deployments(batches, bindings)
+    executions = [arena["arena"] for phase, arena in batches if phase == "Execution"]
+    if len(executions) != 1 or not executions[0]:
+        raise ValueError("missing or ambiguous execution arena")
+    nodes = executions[0]
+    by_id = {n["idx"]: n for n in nodes}
+    if len(by_id) != len(nodes):
+        raise ValueError("duplicate frame ID")
+    roots = [n for n in nodes if n["parent"] is None]
+    if len(roots) != 1:
+        raise ValueError("expected a single execution root")
+
+    edges: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    visited: set[int] = set()
+
+    def visit(frame: Mapping[str, Any]) -> None:
+        if frame["idx"] in visited:
+            raise ValueError("cycle or repeated frame")
+        visited.add(frame["idx"])
+        parent = frame["trace"]
+        for child_id in frame["children"]:
+            child = by_id.get(child_id)
+            if child is None or child["parent"] != frame["idx"]:
+                raise ValueError("invalid child link")
+            t = child["trace"]
+            if t["depth"] != parent["depth"] + 1:
+                raise ValueError("invalid frame depth")
+            src = bound_method(parent, addresses, bindings)
+            dst = bound_method(t, addresses, bindings)
+            if (
+                t["kind"] in allowed_call_kinds
+                and t["success"]
+                and src
+                and dst
+                and t["caller"].lower() == parent["address"].lower()
+            ):
+                edges.append(
+                    {
+                        "caller": src,
+                        "callee": dst,
+                        "call_kind": t["kind"],
+                        "parent": frame["idx"],
+                        "child": child_id,
+                        "edge_label": "observed_runtime",
+                    }
+                )
+            else:
+                unresolved.append(
+                    {
+                        "parent": frame["idx"],
+                        "child": child_id,
+                        "kind": t["kind"],
+                        "caller": src,
+                        "target_contract": addresses.get(t["address"].lower()),
+                        "selector": t["data"][:10],
+                        "success": t["success"],
+                    }
+                )
+            visit(child)
+
+    visit(roots[0])
+    if len(visited) != len(nodes):
+        raise ValueError("unreachable frame")
+    return {
+        "edges": edges,
+        "unresolved": unresolved,
+        "execution_frames": len(nodes),
+        "excluded_phase_frames": {
+            phase: len(arena["arena"]) for phase, arena in batches if phase != "Execution"
+        },
+    }
+
+
+def summarize_forge_trace(
+    raw_trace_bytes: bytes,
+    bindings: Mapping[str, Mapping[str, Any]],
+    *,
+    suite: str | None = None,
+    allowed_call_kinds: frozenset[str] = _OBSERVED_CALL_KINDS,
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Parse raw `forge test -vvvv --json` bytes into normalized per-suite, per-test receipts."""
+    suites = json.loads(raw_trace_bytes)
+    if suite is not None:
+        if suite not in suites:
+            raise ValueError(f"missing Forge suite: {suite}")
+        selected = {suite: suites[suite]}
+    else:
+        selected = {k: v for k, v in suites.items() if isinstance(v, Mapping) and "test_results" in v}
+    if not selected:
+        raise ValueError("no Forge test suites present in trace")
+    return {
+        suite_name: {
+            test_name: read_forge_test(test_data, bindings, allowed_call_kinds=allowed_call_kinds)
+            for test_name, test_data in sorted(suite_data["test_results"].items())
+        }
+        for suite_name, suite_data in sorted(selected.items())
+    }
+
+
+def build_qualification_receipt(
+    raw_trace_bytes: bytes,
+    bindings: Mapping[str, Mapping[str, Any]],
+    *,
+    source_pin: str,
+    suite: str | None = None,
+    allowed_call_kinds: frozenset[str] = _OBSERVED_CALL_KINDS,
+) -> tuple[dict[str, dict[str, dict[str, Any]]], ReceiptAttachment]:
+    """Validate a raw Forge trace and wrap it as a hash-pinned `ReceiptAttachment` for `qualify()`."""
+    summary = summarize_forge_trace(
+        raw_trace_bytes,
+        bindings,
+        suite=suite,
+        allowed_call_kinds=allowed_call_kinds,
+    )
+    receipt = ReceiptAttachment(
+        source_pin=source_pin,
+        expected_sha256=_sha256_hex(raw_trace_bytes),
+        artifact=raw_trace_bytes,
+    )
+    return summary, receipt

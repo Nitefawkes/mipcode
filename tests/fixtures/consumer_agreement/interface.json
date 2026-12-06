@@ -1,0 +1,8 @@
+{
+  "instructions": [
+    {
+      "name": "RecordEntry",
+      "accounts": [{"name": "ledger"}, {"name": "owner"}]
+    }
+  ]
+}
