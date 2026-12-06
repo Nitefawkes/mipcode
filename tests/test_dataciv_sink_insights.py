@@ -455,6 +455,8 @@ def test_section5_callee_added_param_still_flags_when_wrapper_stores_attr_or_cal
 
 
 _OPTIONAL_AST_IMPORTS = {
+    "api_contract.py": frozenset({"fastapi", "pydantic", "semantic_lod", "starlette", "yaml"}),
+    "auth_evidence.py": frozenset({"tree_sitter", "tree_sitter_rust", "tree_sitter_solidity"}),
     "rust_audit.py": frozenset({"tree_sitter", "tree_sitter_rust"}),
 }
 
