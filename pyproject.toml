@@ -44,6 +44,7 @@ ast = [
 ]
 
 [project.scripts]
+mip-precision = "mipdelta.precision_shadow:main"
 mip-delta = "mipdelta.cli:main_cli"
 mip-build = "mipcode.compiler:main_cli"
 mip-verify-edit = "mipcode.mcp_server:main_verify_edit_cli"
