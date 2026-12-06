@@ -30,10 +30,10 @@ Brian reviews diff & scorecard -> Merges to `main` -> Bumps pinned worker Docker
    - *Done (Sprint #1):* Solidity cryptographic signature recovery (`ecrecover` / `ECDSA.recover` / `isValidSignatureNow` + `require`/`revert`) and timelock execution barriers (`executableAt[msg.data]` / `timelocked()` + `block.timestamp`) recognized as `caller_auth` in `_extract_direct_guards`.
    - *Done (Sprint #1):* Python `_cold_dead_store_findings` abstains when `incomplete_coverage=True` (whole-repo unread-attribute claims are unsound when `source_file_limit > 0`).
    - *Done (Sprint #2):* Python `_cold_wrapper_findings` suppresses polymorphic method-family `interface_parity_param` drops (`_is_polymorphic_interface_parity_param`: multi-implementation class hierarchy excluding `__init__` and same-name delegation, where another implementation reads `param`) and deduplicates multi-callsite wrapper emissions per `(caller, target, param)`.
-   - *Next:* Layer 2 confidence tiering + Layer 4 partial-snapshot UX badges (`"Partial snapshot (256/N files)"` + config/caller proof lines).
+   - *Next:* Mission Control worker & UI integration (`worker.py` forwarding `confidence` + config snapshot files + `mipcode_repo_scan.js` rendering `"Partial snapshot"` / `"High confidence"` badges after Docker worker image promotion).
 
 2. **Layer 2 — Confidence Tiering & Evidence Scoring**
-   - Distinguish **High-Confidence** `parameter_sink_review` (complete snapshot AND an in-repo caller or config file passes a non-default value, e.g. `acids-ircam/RAVE` `.gin` presets) from **Low-Confidence** dead boilerplate (`OpenDriveLab/WorldEngine`).
+   - *Done (Sprint #3):* `_collect_param_proofs` + `_format_param_proofs` index keyword call sites and non-secret config files (`.gin`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.json`). Findings corroborated by external callers or configs promote from `confidence="candidate"` to `confidence="high"` with explicit location proof (`configured at ...`, `passed by caller at ...`), and `finding_rank_key` sorts `high` ahead of `candidate`.
    - **Critical Recall Invariant (Learned 2026-12-05):** NEVER suppress `parameter_sink_review` solely because a class inherits from an external base class (`pl.LightningModule` in `RAVE`, `Dataset` in `OfflineRL-Kit` are real verified bugs!). Only abstain on *specific* known dynamic/schema mixins (`dataclasses`, `BaseModel`, `ctypes.Structure`, `__getattr__`).
 
 3. **Layer 3 — Two-Sided Golden Regression Corpus (`tests/test_fixit_precision_loop.py`)**
@@ -41,8 +41,8 @@ Brian reviews diff & scorecard -> Merges to `main` -> Bumps pinned worker Docker
    - *Done (Sprint #2):* Expanded corpus to **22 cases (`13` Must-Fire + `9` Must-Not-Fire)** covering every verified TP shape from `fp-ledger.jsonl` (`RAVE`, `pypa/bandersnatch`, `CZ-NIC/pyoidc`, `ultralytics/yolov3`, `across-protocol/contracts`, `yihaosun1124/OfflineRL-Kit`, `jasonacox/tinytuya`, `Azure-Samples/ai-rag-chat-evaluator`), multi-callsite deduplication, and `exactly/protocol` `msg.data` proxy guard.
 
 4. **Layer 4 — Product UX & Explainability**
-   - Surface `"Partial snapshot (256/N files)"` badges on whole-repo findings whenever `source_file_limit > 0`.
-   - Surface config/caller proof lines (e.g., `set in rave/configs/v2_nopqmf.gin:106`) in report evidence.
+   - *Done (Sprint #3):* `mipdelta.cli` emits `"confidence"` in `_finding_json` and `[confidence=...]` in GitHub annotations, loads bounded non-secret config files via `_load_config_files` (strictly skipping `.env` and `*secret*`/`*token*`/`*credential*`/`*password*`/`*private*` filenames), wires `incomplete_coverage=bool(cache.skipped)` into `--audit-repo`, and emits `coverage.partial_snapshot` + `coverage.badge` (`"Complete snapshot (N files)"` vs `"Partial snapshot (M/N files)"`) in `--audit-repo` and `--audit-solidity`.
+   - *Next:* Wire `confidence` and `coverage.badge` surfacing into Mission Control (`control_plane/repo_scan/worker.py` + `static/mipcode_repo_scan.js`) when promoting the next worker image.
 
 ---
 
@@ -63,3 +63,12 @@ Brian reviews diff & scorecard -> Merges to `main` -> Bumps pinned worker Docker
   - `tests/test_fixit_precision_loop.py`: Expanded golden corpus to `22` cases (`13` Must-Fire covering all `9` verified TPs + positive controls + deduplication check; `9` Must-Not-Fire covering `alt_auth_barrier`, `snapshot_truncation`, `interface_parity_param`, and `inline_assembly_or_delegatecall`).
 - **Verification & Scorecard:** Full suite `530 passed, 2 skipped`; scorecard recorded in `D:/Projects/sprite-dashboard/data/work_documents/mipcode-daily/fixit-sprints/2026-12-05-sprint2/scorecard.json` (`13/13` Must-Fire recall, `8/8` Sprint #1+#2 FP controls eliminated; projected `c11904033132` precision `8.33% -> 50.0%`, `20/22` FPs and `800s` triage drag eliminated).
 - **Status:** Committed on `fixit/precision-sprint-2026-12-05`; stopped at operator review/merge gate. Next: Layer 2 confidence tiering + Layer 4 partial-snapshot UX badges.
+
+### Sprint #3 — `2026-12-05` (`fixit/precision-sprint-2026-12-05`)
+- **Hypothesis:** Surfacing caller/config corroboration (`"high"` vs `"candidate"`) and snapshot coverage badges directly in `mipdelta` findings and CLI output makes verified bugs like `acids-ircam/RAVE` (`audio_monitor_epochs = 10` in `.gin` + caller) immediately distinguishable and prioritizes high-signal leads before uncorroborated candidates.
+- **Changes:**
+  - `src/mipdelta/delta.py`: Added `_collect_param_proofs`, `_format_param_proofs`, `config_files` parameter on `audit_index` / `audit_workspace`, `"high"` confidence promotion + proof evidence in `_cold_dead_store_findings` / `_cold_wrapper_findings`, and confidence-tier ordering in `finding_rank_key`.
+  - `src/mipdelta/cli.py`: Added secret-safe `_load_config_files`, `_snapshot_coverage`, `"confidence"` in `_finding_json` and `_format_github_annotations`, and `coverage.badge` + `incomplete_coverage=bool(cache.skipped)` in `_run_audit_repo` / `_run_audit_solidity`.
+  - `tests/test_fixit_precision_loop.py`: Added `rave/configs/v2_nopqmf.gin` config proof to `tp_rave_audio_monitor_epochs`, plus Layer 2 confidence/ranking and Layer 4 CLI/secret-exclusion/coverage-badge tests.
+- **Verification & Scorecard:** Targeted CLI/delta/golden tests `51 passed`; full suite + scorecard in `D:/Projects/sprite-dashboard/data/work_documents/mipcode-daily/fixit-sprints/2026-12-05-sprint3/scorecard.json`.
+- **Status:** Committed on `fixit/precision-sprint-2026-12-05`; stopped at operator review/merge gate before Mission Control worker/UI promotion.

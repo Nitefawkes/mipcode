@@ -69,6 +69,11 @@ from .solidity_fork import analyze_solidity_fork_diff
 from .stubs import parse_stub_tree
 
 _SKIP_DIRS = {"__pycache__", "venv", ".venv", "build", "dist", "node_modules"}
+_CONFIG_EXTENSIONS = frozenset({".gin", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".json"})
+_CONFIG_LOCKFILES = frozenset(
+    {"package-lock.json", "poetry.lock", "pipfile.lock", "composer.lock", "cargo.lock"}
+)
+_SECRET_NAME_TOKENS = ("secret", "token", "credential", "password", "private")
 
 
 class AnalysisError(ValueError):
@@ -133,6 +138,69 @@ def _read_sources(root: Path, paths: Iterable[str]) -> dict[str, str]:
 def _load_python_tree(root: Path) -> dict[str, str]:
     paths = (path.relative_to(root).as_posix() for path in root.rglob("*.py*"))
     return _read_sources(root, (path for path in paths if _is_python_source(path)))
+
+
+def _is_safe_config_path(relative: str) -> bool:
+    parts = relative.split("/")
+    if any(part.startswith(".") or part in _SKIP_DIRS for part in parts):
+        return False
+    if any(part in {"tests", "test", "fixtures"} for part in parts[:-1]):
+        return False
+    low_name = parts[-1].lower()
+    if low_name in _CONFIG_LOCKFILES:
+        return False
+    if any(tok in low_name for tok in _SECRET_NAME_TOKENS):
+        return False
+    return Path(low_name).suffix in _CONFIG_EXTENSIONS
+
+
+def _load_config_files(
+    root: Path, *, max_files: int = 256, max_bytes: int = 65_536
+) -> dict[str, str]:
+    """Load bounded non-secret config files (.gin, .yaml, .toml, etc.) for proof corroboration."""
+    if not root.is_dir():
+        return {}
+    loaded: dict[str, str] = {}
+    for p in sorted(root.rglob("*")):
+        if len(loaded) >= max_files:
+            break
+        if not p.is_file():
+            continue
+        rel = p.relative_to(root).as_posix()
+        if not _is_safe_config_path(rel):
+            continue
+        try:
+            raw = p.read_bytes()
+            if len(raw) > max_bytes:
+                continue
+            loaded[rel] = raw.decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+    return loaded
+
+
+def _snapshot_coverage(
+    files_scanned: int,
+    skipped_count: int,
+    *,
+    config_files_scanned: int | None = None,
+) -> dict[str, Any]:
+    partial = skipped_count > 0
+    total = files_scanned + skipped_count
+    badge = (
+        f"Partial snapshot ({files_scanned}/{total} files)"
+        if partial
+        else f"Complete snapshot ({files_scanned} files)"
+    )
+    out: dict[str, Any] = {
+        "files_scanned": files_scanned,
+        "skipped_count": skipped_count,
+        "partial_snapshot": partial,
+        "badge": badge,
+    }
+    if config_files_scanned is not None:
+        out["config_files_scanned"] = config_files_scanned
+    return out
 
 
 def _check_stubs(files: dict[str, str], cache: FactCache) -> dict[str, str]:
@@ -346,6 +414,7 @@ def _finding_json(finding: Finding) -> dict[str, Any]:
         "path": finding.path,
         "start_line": finding.start_line,
         "end_line": finding.end_line,
+        "confidence": finding.confidence,
         "resolution_source": finding.resolution_source,
         "evidence": list(finding.evidence),
         **({"value_surfaces": list(finding.value_surfaces)} if finding.value_surfaces else {}),
@@ -523,7 +592,11 @@ def _format_github_annotations(payload: Mapping[str, Any]) -> str:
         detector = _escape_github_property(key[2])
         symbol = key[1]
         evidence = "; ".join(str(e) for e in item.get("evidence") or ())
-        message = _escape_github_data(f"{symbol}: {evidence}" if evidence else symbol)
+        confidence = str(item.get("confidence") or "").strip()
+        base_msg = f"{symbol}: {evidence}" if evidence else symbol
+        if confidence:
+            base_msg = f"{base_msg} [confidence={confidence}]"
+        message = _escape_github_data(base_msg)
         lines.append(
             f"::warning file={path},line={start_line},endLine={end_line},title=mip-delta ({detector})::{message}"
         )
@@ -704,6 +777,7 @@ def _run_audit_repo(
 ) -> int:
     t0 = time.perf_counter()
     files = _load_snapshot_sources(root)
+    config_files = _load_config_files(root)
     runtime_edges = _load_runtime_edges(runtime_dir)
     cache = _CheckingCache(())
     stubs = _check_stubs(files, cache)
@@ -716,7 +790,12 @@ def _run_audit_repo(
             parsed_files[path] = facts
     parsed_stubs = parse_stub_tree(stubs) if stubs else None
     index = build_index(parsed_files, stub_files=parsed_stubs, runtime_edges=runtime_edges)
-    findings, candidate_calls_inspected = audit_index(index, include_local_read=review)
+    findings, candidate_calls_inspected = audit_index(
+        index,
+        include_local_read=review,
+        incomplete_coverage=bool(cache.skipped),
+        config_files=config_files,
+    )
     ranked = tuple(rank_findings(findings))
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
@@ -746,6 +825,9 @@ def _run_audit_repo(
         "mode": "audit-repo",
         "files_scanned": len(parsed_files),
         "skipped_unparsed_paths": skipped,
+        "coverage": _snapshot_coverage(
+            len(parsed_files), len(skipped), config_files_scanned=len(config_files)
+        ),
         "runtime_edges_loaded": len(runtime_edges),
         "candidate_calls_inspected": candidate_calls_inspected,
         "advisory_text": advisory,
@@ -817,9 +899,11 @@ def _run_audit_solidity(
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+    files_scanned = len(sol_files) - len(errors)
     payload: dict[str, Any] = {
         "mode": "audit-solidity",
-        "files_scanned": len(sol_files) - len(errors),
+        "files_scanned": files_scanned,
+        "coverage": _snapshot_coverage(files_scanned, len(errors)),
         **_parse_coverage(errors),
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),

@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import inspect
 from typing import Any
 
 from mipdelta import audit_solidity_workspace, audit_workspace
+from mipdelta.cli import _load_config_files, main_cli
+from mipdelta.delta import rank_findings
 
 
 @dataclass(frozen=True)
@@ -18,6 +21,7 @@ class GoldenCase:
     incomplete_coverage: bool = False
     reason_substring: str = ""
     cluster: str = ""
+    config_files: dict[str, str] | None = None
 
 
 GOLDEN_CASES: tuple[GoldenCase, ...] = (
@@ -51,6 +55,13 @@ from rave.model import RAVE
 
 def build():
     return RAVE(audio_monitor_epochs=10, sr=48000)
+""",
+        },
+        config_files={
+            "rave/configs/v2_nopqmf.gin": """
+rave.RAVE:
+    output_mode = "raw"
+    audio_monitor_epochs = 10
 """,
         },
     ),
@@ -663,9 +674,13 @@ def evaluate_case(case: GoldenCase) -> dict[str, Any]:
     if case.language == "solidity":
         all_findings = audit_solidity_workspace(case.files)
     else:
-        all_findings = audit_workspace(
-            case.files, incomplete_coverage=case.incomplete_coverage
-        )
+        kwargs: dict[str, Any] = {"incomplete_coverage": case.incomplete_coverage}
+        if (
+            case.config_files is not None
+            and "config_files" in inspect.signature(audit_workspace).parameters
+        ):
+            kwargs["config_files"] = case.config_files
+        all_findings = audit_workspace(case.files, **kwargs)
 
     matched = [
         f
@@ -724,3 +739,80 @@ def test_must_not_fire_fp_regressions_are_suppressed():
         if case.kind == "must_not_fire":
             res = evaluate_case(case)
             assert res["passed"], f"False-positive regression still fired: {res}"
+
+
+def test_layer2_confidence_tiering_and_caller_config_proof():
+    rave_case = next(c for c in GOLDEN_CASES if c.case_id == "tp_rave_audio_monitor_epochs")
+    seq_case = next(c for c in GOLDEN_CASES if c.case_id == "tp_offlinerlkit_sequence_dataset")
+
+    rave_hits = audit_workspace(rave_case.files, config_files=rave_case.config_files)
+    seq_hits = audit_workspace(seq_case.files)
+
+    assert len(rave_hits) == 1
+    assert rave_hits[0].confidence == "high"
+    ev_blob = " | ".join(rave_hits[0].evidence)
+    assert "configured at rave/configs/v2_nopqmf.gin:4" in ev_blob
+    assert "passed by caller at rave/train.py:5" in ev_blob
+
+    assert len(seq_hits) == 1
+    assert seq_hits[0].confidence == "candidate"
+
+    # Rank high confidence ahead of uncorroborated candidate within the same detector/path tier
+    ranked = rank_findings([seq_hits[0], rave_hits[0]])
+    assert ranked[0].symbol == "RAVE.__init__"
+    assert ranked[0].confidence == "high"
+
+
+def test_layer4_cli_confidence_config_safety_and_coverage_badges(tmp_path, capsys):
+    import json
+
+    (tmp_path / "rave").mkdir()
+    (tmp_path / "rave" / "configs").mkdir()
+    (tmp_path / "rave" / "model.py").write_text(
+        "class RAVE:\n"
+        "    def __init__(self, audio_monitor_epochs: int = 1, sr: int = 44100):\n"
+        "        self.audio_val_buffer = []\n"
+        "        self.audio_monitor_epochs = audio_monitor_epochs\n"
+        "        self.sr = sr\n"
+        "    def end(self):\n"
+        "        return self.sr, self.audio_val_buffer\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "rave" / "train.py").write_text(
+        "from rave.model import RAVE\n"
+        "def run():\n"
+        "    return RAVE(audio_monitor_epochs=10)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "rave" / "configs" / "v2.gin").write_text(
+        "rave.RAVE:\n    audio_monitor_epochs = 10\n",
+        encoding="utf-8",
+    )
+    # Secret-like files must never be loaded by _load_config_files
+    (tmp_path / ".env").write_text("API_TOKEN=should_never_load\n", encoding="utf-8")
+    (tmp_path / "rave" / "configs" / "client_secret.json").write_text(
+        '{"audio_monitor_epochs": 99}', encoding="utf-8"
+    )
+
+    loaded_cfg = _load_config_files(tmp_path)
+    assert list(loaded_cfg.keys()) == ["rave/configs/v2.gin"]
+
+    capsys.readouterr()
+    rc = main_cli(["--root", str(tmp_path), "--audit-repo", "--json"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["coverage"]["partial_snapshot"] is False
+    assert payload["coverage"]["config_files_scanned"] == 1
+    assert payload["coverage"]["badge"] == "Complete snapshot (2 files)"
+    assert payload["findings"][0]["confidence"] == "high"
+    assert any("rave/configs/v2.gin:2" in e for e in payload["findings"][0]["evidence"])
+
+    # Introduce an unparsable Python file -> partial snapshot badge + dead-store abstention
+    (tmp_path / "rave" / "broken.py").write_text("def broken(:\n", encoding="utf-8")
+    capsys.readouterr()
+    rc2 = main_cli(["--root", str(tmp_path), "--audit-repo", "--json"])
+    assert rc2 == 0
+    payload2 = json.loads(capsys.readouterr().out)
+    assert payload2["coverage"]["partial_snapshot"] is True
+    assert payload2["coverage"]["badge"] == "Partial snapshot (2/3 files)"
+    assert payload2["findings"] == []
