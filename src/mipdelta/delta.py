@@ -2041,7 +2041,15 @@ def _cold_wrapper_findings(
     return findings, inspected
 
 
-def _cold_dead_store_findings(index: MutableResolutionIndex, all_attr_loads: set[str]) -> list[Finding]:
+def _cold_dead_store_findings(
+    index: MutableResolutionIndex,
+    all_attr_loads: set[str],
+    *,
+    incomplete_coverage: bool = False,
+) -> list[Finding]:
+    if incomplete_coverage:
+        # Whole-repo unread-attribute claims are unsound when files were skipped by source_file_limit.
+        return []
     findings: list[Finding] = []
     callee_params_by_class: dict[tuple[str, str], set[str]] = {}
     for path, ff in sorted(index.files.items()):
@@ -2196,7 +2204,9 @@ def audit_index(
     all_attr_loads: set[str] = set()
     for ff in index.files.values():
         all_attr_loads.update(ff.attr_loads)
-    dead_store_findings = _cold_dead_store_findings(index, all_attr_loads)
+    dead_store_findings = _cold_dead_store_findings(
+        index, all_attr_loads, incomplete_coverage=incomplete_coverage
+    )
     override_findings = _cold_override_findings(index, incomplete_coverage=incomplete_coverage)
     combined = [*wrapper_findings, *dead_store_findings, *override_findings]
     filtered = [f for f in combined if not is_vendored_path(f.path)]

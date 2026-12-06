@@ -1609,7 +1609,13 @@ _SENDER_CMP_RE = re.compile(
 )
 _ZERO_ADDR_EXPR_RE = re.compile(r"^\s*address\s*\(\s*0\s*\)\s*$")
 _ALLOWANCE_AUTH_RE = re.compile(r"\b(?:_spendAllowance|_checkApproved|isApprovedForAll|isOperator)\s*\(")
+_SIG_AUTH_RE = re.compile(
+    r"\b(?:ecrecover|isValidSignatureNow)\s*\(|\bECDSA\s*\.\s*(?:recover|tryRecover)\s*\("
+)
 _TIMELOCK_MOD_RE = re.compile(r"(?:aftertimelock|timelock|afterdelay)", re.IGNORECASE)
+_TIMELOCK_DATA_RE = re.compile(
+    r"\b(?:executableAt|queuedTransactions|pendingOperations|timelockQueue|operationTimestamp)\s*\[|\bmsg\.data\b"
+)
 _CONFIG_SETTER_RE = re.compile(
     r"^(?:set|add|remove|delete|clear|update|configure|config|revoke|submit|grant|enable|disable|register|unregister|pause|unpause|freeze|unfreeze|whitelist|blacklist)[A-Z_]"
 )
@@ -2024,6 +2030,23 @@ def _extract_direct_guards(
     # Allowance/operator authorization helpers (e.g., ERC-20/4626/7540 `_spendAllowance` or `isOperator`)
     if _ALLOWANCE_AUTH_RE.search(fn.body_masked):
         guards.setdefault("caller_auth", "allowance/operator auth")
+
+    # Cryptographic signature recovery authorization (e.g., EIP-712 ecrecover / ECDSA.recover + require/revert)
+    if (
+        "caller_auth" not in guards
+        and _SIG_AUTH_RE.search(fn.body_masked)
+        and _REQUIRE_RE.search(fn.body_masked)
+    ):
+        guards.setdefault("caller_auth", "signature auth")
+
+    # Timelock execution barrier (e.g., internal `timelocked()` gating on `executableAt[msg.data]` + `block.timestamp`)
+    if (
+        "caller_auth" not in guards
+        and _REQUIRE_RE.search(fn.body_masked)
+        and "block.timestamp" in fn.body_masked
+        and (_TIMELOCK_MOD_RE.search(fn.name) or _TIMELOCK_DATA_RE.search(fn.body_masked))
+    ):
+        guards.setdefault("caller_auth", "timelock auth")
 
     # Satisfy custom state-gate modifiers when the same underlying state flag is checked inline
     for gkey, req_idents in custom_mod_inline_idents.items():
