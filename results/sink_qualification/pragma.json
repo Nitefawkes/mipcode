@@ -1,0 +1,69 @@
+{
+  "scope": "historical one-file slice with controlled after-side edits",
+  "commit": "58d8b55beb7b341fb7d8a90a0a0bce1e701fb280",
+  "path": "src/_pytest/assertion/_compare_set.py",
+  "rows": [
+    {
+      "variant": "original",
+      "mode": "diff",
+      "wrapper_hits": [
+        "_compare_gt_set",
+        "_compare_lt_set"
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "cold",
+      "wrapper_hits": [
+        "_compare_gt_set",
+        "_compare_lt_set"
+      ]
+    },
+    {
+      "variant": "named_comment",
+      "mode": "diff",
+      "wrapper_hits": [
+        "_compare_lt_set"
+      ]
+    },
+    {
+      "variant": "named_comment",
+      "mode": "cold",
+      "wrapper_hits": [
+        "_compare_lt_set"
+      ]
+    },
+    {
+      "variant": "other_name",
+      "mode": "diff",
+      "wrapper_hits": [
+        "_compare_gt_set",
+        "_compare_lt_set"
+      ]
+    },
+    {
+      "variant": "other_name",
+      "mode": "cold",
+      "wrapper_hits": [
+        "_compare_gt_set",
+        "_compare_lt_set"
+      ]
+    },
+    {
+      "variant": "string",
+      "mode": "diff",
+      "wrapper_hits": [
+        "_compare_gt_set",
+        "_compare_lt_set"
+      ]
+    },
+    {
+      "variant": "string",
+      "mode": "cold",
+      "wrapper_hits": [
+        "_compare_gt_set",
+        "_compare_lt_set"
+      ]
+    }
+  ]
+}

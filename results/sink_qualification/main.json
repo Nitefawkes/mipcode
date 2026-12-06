@@ -1,0 +1,2479 @@
+{
+  "manifest_sha256": "63bbbe9c1e923158406507d429b9b5817dbe4575075d2073db20384cd53afbf5",
+  "engine_source_sha256": {
+    "__init__.py": "dff0ce778032d5fd5ca3db8ab07f80e1944725d6be24ac5f71d14aef528f4a3f",
+    "anchor.py": "9f63e21ab719a659ea679aba1cd6310b122d9816bcee29cc1e7cf937cc53fec9",
+    "brief.py": "8d2a73b448310b963c3f939cca25eb8851d08fdd531938d2b9fa174c566bb4ac",
+    "cache.py": "c2a1d5d616b49b922cf306515d43678ad8638550de305e8f13214e4bcfda30a0",
+    "cli.py": "1dd54aca10e0722034c1ccdb7e14798574ecce57de5e50f2b4a1c9bf3fdec2a1",
+    "delta.py": "6cf14f01eaf4b2ec41a06bd1c505cd168da68b92b29301e88bdccb4416f5004a",
+    "facts.py": "8f616234f4e785fb94bb7c56eec584d18a42573aa7f0edddc0ba46cc2c555ebc",
+    "gateway.py": "f5ee6e6038aa32dd945328516a92b990a6194920e591cbfd9a6e7cf8134f5c8c",
+    "ledger.py": "be3932b0ded02e355e00ece9ccfe91d5c18f157459747a8910d58a248d42d0c0",
+    "model.py": "dc7b35b099b2f9c21cc935981f9260fab3f4d58e4786d8cc596f5f047af5adfe",
+    "monitoring.py": "51181909067962343060b29b839468f4d4c71311f1c8fe69bffca5a4193507a2",
+    "resolve.py": "c4899f9436635023589b786f665ff9a6bddbef154f5a16cd09132a619f992f49",
+    "review.py": "3ea35d82531a08453de8f7639fbd2c23eff2d34213ee2328335b27da2f5878fc",
+    "session.py": "b16d4fa28937f409ea73bb5e0498974698ab37bad4b2e64a18967586f9266e8a",
+    "signatures.py": "9c52dba5883bc897c9eebc9edaca5fe487609a70cf3d35e25a1409b1f704e04e",
+    "solidity.py": "eda3ae231292804950a40eff6283389849ed25f9e0acdc8810d324a80cd580bf",
+    "solidity_fork.py": "7eb6ac9e6dd1a7bf5dd53fde891e710373c5098a59431ae8512d4b147e219920",
+    "stubs.py": "9cb1a691ce9accbfbec44893c3dbe6cfed57a93c7fdb50c06c63f0cf6603003a"
+  },
+  "rows": [
+    {
+      "repo": "attrs",
+      "commit": "deb97638a7d01b58319c9c2279a201830cd45671",
+      "parent": "9b9a69140dbeac2f6f032f5912198d9111bd44a3",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "attrs",
+      "commit": "c860e9dd2548e634c83f8e425ced3aede15d316a",
+      "parent": "20453b1a61b514b13d1023edb7d42ba6950076e0",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "attrs",
+      "commit": "d0c73d8faa184cdff8d6a0378ed5b85ca57cde7d",
+      "parent": "b75436630fafde95ba2954052c5c4d7d4f506b28",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "httpx",
+      "commit": "926a55a84f0add72f689182c5ca64b4135829907",
+      "parent": "35f09d13941647bb677f2749c4230bec664b8c15",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "httpx/_client.py",
+          "line": 502,
+          "symbol": "Client._init_transport",
+          "anchor": "Client._init_transport",
+          "evidence": [
+            "delegating wrapper Client._init_transport calls create_ssl_context without forwarding optional parameter http2"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "httpx/_client.py",
+          "line": 521,
+          "symbol": "Client._init_proxy_transport",
+          "anchor": "Client._init_proxy_transport",
+          "evidence": [
+            "delegating wrapper Client._init_proxy_transport calls create_ssl_context without forwarding optional parameter http2"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "httpx/_client.py",
+          "line": 1031,
+          "symbol": "AsyncClient._init_transport",
+          "anchor": "AsyncClient._init_transport",
+          "evidence": [
+            "delegating wrapper AsyncClient._init_transport calls create_ssl_context without forwarding optional parameter http2"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "httpx/_client.py",
+          "line": 1050,
+          "symbol": "AsyncClient._init_proxy_transport",
+          "anchor": "AsyncClient._init_proxy_transport",
+          "evidence": [
+            "delegating wrapper AsyncClient._init_proxy_transport calls create_ssl_context without forwarding optional parameter http2"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "httpx",
+      "commit": "e0b4528b170be0835d1ed4ffcafd1141fa9dfc6d",
+      "parent": "33d339a2622cbb6c8670ba07389a842c8c85c616",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "exception_contract_review",
+          "path": "httpx/_decoders.py",
+          "line": 193,
+          "symbol": "TextDecoder._detector_result",
+          "anchor": "TextDecoder.decode",
+          "evidence": [
+            "TextDecoder._detector_result newly raises ValueError, bypassing caller try/except (UnicodeDecodeError)"
+          ]
+        },
+        {
+          "detector": "exception_contract_review",
+          "path": "httpx/_decoders.py",
+          "line": 209,
+          "symbol": "TextDecoder._detector_result",
+          "anchor": "TextDecoder.flush",
+          "evidence": [
+            "TextDecoder._detector_result newly raises ValueError, bypassing caller try/except (UnicodeDecodeError)"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "httpx",
+      "commit": "feb404f86b46c3d3650fabc090f8a8dbf3afe3ff",
+      "parent": "54f7708e2b8bc9bbd5f4ea9f1e4386b8acbf3811",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "httpx/_models.py",
+          "line": 1219,
+          "symbol": "Cookies._CookieCompatRequest.__init__",
+          "anchor": "Cookies._CookieCompatRequest.__init__",
+          "evidence": [
+            "override may omit changed base parameter content"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "httpx",
+      "commit": "27df5e49c7a97a17f68862a3fa901c11e30a4b5a",
+      "parent": "c4d2e6fa2872e9f035e5369d25e94aec8886b18e",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "httpx/_models.py",
+          "line": 1180,
+          "symbol": "Response.iter_bytes",
+          "anchor": "Response.iter_bytes",
+          "evidence": [
+            "delegating wrapper Response.iter_bytes calls Response.iter_raw without forwarding optional parameter chunk_size"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "httpx/_models.py",
+          "line": 1199,
+          "symbol": "Response.iter_text",
+          "anchor": "Response.iter_text",
+          "evidence": [
+            "delegating wrapper Response.iter_text calls Response.iter_bytes without forwarding optional parameter chunk_size"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "httpx/_models.py",
+          "line": 1275,
+          "symbol": "Response.aiter_bytes",
+          "anchor": "Response.aiter_bytes",
+          "evidence": [
+            "delegating wrapper Response.aiter_bytes calls Response.aiter_raw without forwarding optional parameter chunk_size"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "httpx/_models.py",
+          "line": 1294,
+          "symbol": "Response.aiter_text",
+          "anchor": "Response.aiter_text",
+          "evidence": [
+            "delegating wrapper Response.aiter_text calls Response.aiter_bytes without forwarding optional parameter chunk_size"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "httpx",
+      "commit": "9b17671f155aa857fb52911d94357147ba2a3ea4",
+      "parent": "69409bb8b9e85caf2dd63f9b76f0aa920feaf4f1",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "parameter_sink_review",
+          "path": "httpx/_client.py",
+          "line": 1402,
+          "symbol": "AsyncClient._init_proxy_transport",
+          "anchor": "AsyncClient._init_proxy_transport",
+          "evidence": [
+            "new parameter http1 is not read in the function body; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "httpx",
+      "commit": "541a0afe5636248e5251894903b86ef17aaf5ebc",
+      "parent": "ee24e6718035e048ec86f3490a964b08fd49031c",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "httpx/_client.py",
+          "line": 602,
+          "symbol": "Client.__init__",
+          "anchor": "Client.__init__",
+          "evidence": [
+            "override may omit changed base parameter allow_redirects"
+          ]
+        },
+        {
+          "detector": "override_signature_review",
+          "path": "httpx/_client.py",
+          "line": 1312,
+          "symbol": "AsyncClient.__init__",
+          "anchor": "AsyncClient.__init__",
+          "evidence": [
+            "override may omit changed base parameter allow_redirects"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "httpx",
+      "commit": "ff9813e84dab56f0f3c4ef3a159a4cce8c644a91",
+      "parent": "47266d763bdef9dc99f9c9d09d49d441b87802e6",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "httpx/_models.py",
+          "line": 1839,
+          "symbol": "Cookies._CookieCompatRequest.__init__",
+          "anchor": "Cookies._CookieCompatRequest.__init__",
+          "evidence": [
+            "override may omit changed base parameter extensions"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "httpx",
+      "commit": "2e60e145d772371b3148b63939b829141e2cbe7f",
+      "parent": "6421575f5fef92fe8eb055d5ca1b87062b38b4d0",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "httpx",
+      "commit": "33d339a2622cbb6c8670ba07389a842c8c85c616",
+      "parent": "fa7661b306037b36b97c3cb5ce007cabc5ad2dab",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "httpx",
+      "commit": "d25f2bfeff35bc1d35959a06e84e33484f3a257a",
+      "parent": "257b8fab6adae656bbe577da9221f142526a9a9f",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "marshmallow",
+      "commit": "013abfd669f64446cc7954d0320cf5f1d668bd49",
+      "parent": "2993bf0372ab8bd41ec229131a4898d8faee04a1",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "src/marshmallow/fields.py",
+          "line": 1868,
+          "symbol": "Inferred.__init__",
+          "anchor": "Inferred.__init__",
+          "evidence": [
+            "override may omit changed base parameter metadata",
+            "override may omit changed base parameter additional_metadata"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "marshmallow",
+      "commit": "1db1a8a8704133d751ec6a4a94b7beb00552413e",
+      "parent": "8af34a94322bf4fff71eaff0f29d5e1655fc9c6e",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "src/marshmallow/fields.py",
+          "line": 1971,
+          "symbol": "Inferred.__init__",
+          "anchor": "Inferred.__init__",
+          "evidence": [
+            "override may omit changed base parameter load_default",
+            "override may omit changed base parameter dump_default"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "marshmallow",
+      "commit": "447eb86c9c7073784ae669dc17aac3982f565952",
+      "parent": "c188cdb25c86c2453f904cf650f5972263956482",
+      "cross_file": true,
+      "label": "review_worthy",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "src/marshmallow/fields.py",
+          "line": 730,
+          "symbol": "Pluck._deserialize",
+          "anchor": "Pluck._deserialize",
+          "evidence": [
+            "override default for changed base parameter data differs from the new base default"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "marshmallow",
+      "commit": "2bf3ae6ac656c977ec10808b5eb0e7480ced0311",
+      "parent": "c860f56d7b7232037c1e1636e499b0d15cb671cc",
+      "cross_file": true,
+      "label": "review_worthy",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "src/marshmallow/fields.py",
+          "line": 657,
+          "symbol": "Pluck.__init__",
+          "anchor": "Pluck.__init__",
+          "evidence": [
+            "override default for changed base parameter many differs from the new base default"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "marshmallow",
+      "commit": "dbfc7476e06aa191b359676a6e4a6e920bd6e826",
+      "parent": "23d0551569d748460c504af85996451edd685371",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "marshmallow",
+      "commit": "3273a5beb9db746217390589d72e92230255fede",
+      "parent": "168fae7e827ba761ffdf638aab43a32bfdfa3453",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "marshmallow",
+      "commit": "2fc8207da9cf0cf1d9b9b4ab76d4d0478b588325",
+      "parent": "b7026f3b2622cffc981588b647526fa9525f063d",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "mkdocs",
+      "commit": "a3e60f138508485f63cab20047de0ba72f32b7e6",
+      "parent": "d6449f90808b50979694a3e91b49b532f3bf785d",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "mkdocs/config/config_options.py",
+          "line": 51,
+          "symbol": "SubConfig.__init__",
+          "anchor": "SubConfig.__init__",
+          "evidence": [
+            "override may omit changed base parameter config_file_path"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "mkdocs/config/config_options.py",
+          "line": 53,
+          "symbol": "SubConfig.__init__",
+          "anchor": "SubConfig.__init__",
+          "evidence": [
+            "delegating wrapper SubConfig.__init__ calls Config.__init__ without forwarding optional parameter config_file_path"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "mkdocs",
+      "commit": "5c2b4f13536009852046c89aadd63ac46eacbaaa",
+      "parent": "56f98cb72264136aa017020c56885b49ba64a9b7",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "removed_callable_review",
+          "path": "mkdocs/commands/gh_deploy.py",
+          "line": 107,
+          "symbol": "ghp_import",
+          "anchor": "gh_deploy",
+          "evidence": [
+            "previous declaration at mkdocs/utils/ghp_import.py:160 was removed; review this call"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "mkdocs",
+      "commit": "57b5ccd7d63e5b7067d37d0433111e9a5278fb6d",
+      "parent": "70f2cca09d4c7a896070ecc2fa98df03b6f6ad1d",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "mkdocs/utils/__init__.py",
+          "line": 55,
+          "symbol": "yaml_load",
+          "anchor": "yaml_load",
+          "evidence": [
+            "delegating wrapper yaml_load calls get_yaml_loader without forwarding optional parameter loader"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "mkdocs",
+      "commit": "cf9d23757e4da73b3f4bf6346a86e67eb7619756",
+      "parent": "4470c75ee94d33805ffc7b3502b93beb4b6c77e7",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "mkdocs/config/config_options.py",
+          "line": 969,
+          "symbol": "Hooks.__init__",
+          "anchor": "Hooks.__init__",
+          "evidence": [
+            "override may omit changed base parameter default"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "mkdocs",
+      "commit": "7d8483904a5fde632fd7d12f8b4c74fd0f36fa49",
+      "parent": "a59e280d80830ddf2bef3967fd0fe8813b3872e6",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "mkdocs/utils/yaml.py",
+          "line": 102,
+          "symbol": "yaml_load",
+          "anchor": "yaml_load",
+          "evidence": [
+            "delegating wrapper yaml_load calls get_yaml_loader without forwarding optional parameter loader"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "mkdocs",
+      "commit": "a42ab62311b02a6fa2a32f43a8f549ccb96dbbf2",
+      "parent": "9e443d212058306984e20ef6daf6939ca402d6bc",
+      "cross_file": true,
+      "label": "review_worthy",
+      "sites": [
+        {
+          "detector": "parameter_sink_review",
+          "path": "mkdocs/structure/pages.py",
+          "line": 361,
+          "symbol": "_RelativePathTreeprocessor._possible_target_uris",
+          "anchor": "_RelativePathTreeprocessor._possible_target_uris",
+          "evidence": [
+            "new parameter suggest_absolute is not read in the function body; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "mkdocs",
+      "commit": "a444c43474f91dea089922dd8fb188d1db3a4535",
+      "parent": "d54419d54b40ad780a5c6387e6ad1e7d373666c9",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "mkdocs",
+      "commit": "fafdcc240e0520e34ac30b4dcf78adc4514101ec",
+      "parent": "dc35569ade5e101c8c48b78bbed8708dd0b1b49a",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "mkdocs",
+      "commit": "6a694fd87ba5576a51c4060ab111a5cec3a9fbaf",
+      "parent": "0da7f7247874c630738b2092e2a73571d5a51839",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "paramiko",
+      "commit": "b5a7c1c327ffc8a9a798a9dedc97b24f6a6fd586",
+      "parent": "964c34017fe648df21c9c330887796f14609c59b",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "parameter_sink_review",
+          "path": "paramiko/client.py",
+          "line": 218,
+          "symbol": "SSHClient.connect",
+          "anchor": "SSHClient.connect",
+          "evidence": [
+            "new parameter disable_algorithms is not read in the function body; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "path": "paramiko/transport.py",
+          "line": 302,
+          "symbol": "Transport.__init__",
+          "anchor": "Transport.__init__",
+          "evidence": [
+            "new parameter disable_algorithms is not read in the function body; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "paramiko",
+      "commit": "363a28d94cada17f012c1604a3c99c71a2bda003",
+      "parent": "dfffaeaa0170c784307d1c89dad60528a59b6ff2",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "parameter_sink_review",
+          "path": "paramiko/agent.py",
+          "line": 414,
+          "symbol": "AgentKey.sign_ssh_data",
+          "anchor": "AgentKey.sign_ssh_data",
+          "evidence": [
+            "new parameter algorithm is not read in the function body; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "path": "paramiko/dsskey.py",
+          "line": 108,
+          "symbol": "DSSKey.sign_ssh_data",
+          "anchor": "DSSKey.sign_ssh_data",
+          "evidence": [
+            "new parameter algorithm is not read in the function body; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "path": "paramiko/ecdsakey.py",
+          "line": 214,
+          "symbol": "ECDSAKey.sign_ssh_data",
+          "anchor": "ECDSAKey.sign_ssh_data",
+          "evidence": [
+            "new parameter algorithm is not read in the function body; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "path": "paramiko/ed25519key.py",
+          "line": 194,
+          "symbol": "Ed25519Key.sign_ssh_data",
+          "anchor": "Ed25519Key.sign_ssh_data",
+          "evidence": [
+            "new parameter algorithm is not read in the function body; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "path": "paramiko/pkey.py",
+          "line": 199,
+          "symbol": "PKey.sign_ssh_data",
+          "anchor": "PKey.sign_ssh_data",
+          "evidence": [
+            "new parameter algorithm is not read in the function body; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "paramiko",
+      "commit": "5c4b311b6951dbfcca1206d10bcbdef1a8dda219",
+      "parent": "defe76d8e324b6d8a1ee2a04f153b17a9c3a56c7",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "removed_callable_review",
+          "path": "demos/demo_keygen.py",
+          "line": 165,
+          "symbol": "u",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "demos/demo_server.py",
+          "line": 39,
+          "symbol": "u",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "demos/demo_server.py",
+          "line": 67,
+          "symbol": "u",
+          "anchor": "Server.check_auth_publickey",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "demos/interactive.py",
+          "line": 54,
+          "symbol": "u",
+          "anchor": "posix_shell",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/_winapi.py",
+          "line": 162,
+          "symbol": "u",
+          "anchor": "MemoryMap.__enter__",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/agent.py",
+          "line": 40,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/agent.py",
+          "line": 42,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/auth_handler.py",
+          "line": 328,
+          "symbol": "u",
+          "anchor": "AuthHandler._finalize_pubkey_algorithm",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/auth_handler.py",
+          "line": 329,
+          "symbol": "b",
+          "anchor": "AuthHandler._finalize_pubkey_algorithm",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/auth_handler.py",
+          "line": 381,
+          "symbol": "b",
+          "anchor": "AuthHandler._parse_service_accept",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/ber.py",
+          "line": 34,
+          "symbol": "b",
+          "anchor": "BER.__init__",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/ber.py",
+          "line": 52,
+          "symbol": "byte_ord",
+          "anchor": "BER.decode_next",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/ber.py",
+          "line": 58,
+          "symbol": "byte_ord",
+          "anchor": "BER.decode_next",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/ber.py",
+          "line": 66,
+          "symbol": "byte_ord",
+          "anchor": "BER.decode_next",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/ber.py",
+          "line": 108,
+          "symbol": "byte_chr",
+          "anchor": "BER.encode_tlv",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/ber.py",
+          "line": 111,
+          "symbol": "byte_chr",
+          "anchor": "BER.encode_tlv",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/ber.py",
+          "line": 113,
+          "symbol": "byte_chr",
+          "anchor": "BER.encode_tlv",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/buffered_pipe.py",
+          "line": 103,
+          "symbol": "b",
+          "anchor": "BufferedPipe.feed",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 66,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 67,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 68,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 69,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 70,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 71,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 72,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 73,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 74,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 75,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 76,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 77,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 78,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 79,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 80,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 81,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 82,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 83,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 84,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 87,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 88,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 89,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 90,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 91,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 92,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 93,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 94,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 95,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 96,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 97,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 98,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 99,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 100,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 101,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 102,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 103,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 180,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 181,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 182,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 183,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 184,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 185,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/common.py",
+          "line": 204,
+          "symbol": "b",
+          "anchor": "asbytes",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/ed25519key.py",
+          "line": 121,
+          "symbol": "b",
+          "anchor": "Ed25519Key._parse_signing_key_data",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/file.py",
+          "line": 297,
+          "symbol": "u",
+          "anchor": "BufferedFile.readline",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/file.py",
+          "line": 309,
+          "symbol": "u",
+          "anchor": "BufferedFile.readline",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/file.py",
+          "line": 334,
+          "symbol": "u",
+          "anchor": "BufferedFile.readline",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/hostkeys.py",
+          "line": 307,
+          "symbol": "b",
+          "anchor": "HostKeys.hash_host",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/hostkeys.py",
+          "line": 309,
+          "symbol": "b",
+          "anchor": "HostKeys.hash_host",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/hostkeys.py",
+          "line": 310,
+          "symbol": "u",
+          "anchor": "HostKeys.hash_host",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/hostkeys.py",
+          "line": 359,
+          "symbol": "b",
+          "anchor": "HostKeyEntry.from_line",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_curve25519.py",
+          "line": 17,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_ecdh_nist.py",
+          "line": 16,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_gex.py",
+          "line": 49,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_gex.py",
+          "line": 113,
+          "symbol": "byte_ord",
+          "anchor": "KexGex._generate_x",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_gex.py",
+          "line": 121,
+          "symbol": "byte_mask",
+          "anchor": "KexGex._generate_x",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:145 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_group1.py",
+          "line": 35,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_group1.py",
+          "line": 37,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_group1.py",
+          "line": 90,
+          "symbol": "byte_mask",
+          "anchor": "KexGroup1._generate_x",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:145 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_gss.py",
+          "line": 64,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_gss.py",
+          "line": 66,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_gss.py",
+          "line": 79,
+          "symbol": "byte_chr",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_gss.py",
+          "line": 149,
+          "symbol": "byte_mask",
+          "anchor": "KexGSSGroup1._generate_x",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:145 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_gss.py",
+          "line": 402,
+          "symbol": "byte_ord",
+          "anchor": "KexGSSGex._generate_x",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/kex_gss.py",
+          "line": 410,
+          "symbol": "byte_mask",
+          "anchor": "KexGSSGex._generate_x",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:145 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/message.py",
+          "line": 178,
+          "symbol": "u",
+          "anchor": "Message.get_text",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/packet.py",
+          "line": 386,
+          "symbol": "u",
+          "anchor": "Packetizer.readline",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/packet.py",
+          "line": 394,
+          "symbol": "byte_ord",
+          "anchor": "Packetizer.send_message",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/packet.py",
+          "line": 518,
+          "symbol": "byte_ord",
+          "anchor": "Packetizer.read_message",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/packet.py",
+          "line": 567,
+          "symbol": "byte_ord",
+          "anchor": "Packetizer.read_message",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 197,
+          "symbol": "u",
+          "anchor": "PKey.get_base64",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 379,
+          "symbol": "b",
+          "anchor": "PKey._read_private_key_pem",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 406,
+          "symbol": "b",
+          "anchor": "PKey._read_private_key_pem",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 421,
+          "symbol": "b",
+          "anchor": "PKey._read_private_key_openssh",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 439,
+          "symbol": "b",
+          "anchor": "PKey._read_private_key_openssh",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 440,
+          "symbol": "b",
+          "anchor": "PKey._read_private_key_openssh",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 442,
+          "symbol": "b",
+          "anchor": "PKey._read_private_key_openssh",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 463,
+          "symbol": "b",
+          "anchor": "PKey._read_private_key_openssh",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 464,
+          "symbol": "b",
+          "anchor": "PKey._read_private_key_openssh",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 480,
+          "symbol": "b",
+          "anchor": "PKey._read_private_key_openssh",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 582,
+          "symbol": "b",
+          "anchor": "PKey._write_private_key",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/pkey.py",
+          "line": 720,
+          "symbol": "b",
+          "anchor": "PublicBlob.from_string",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/primes.py",
+          "line": 45,
+          "symbol": "byte_mask",
+          "anchor": "_roll_random",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:145 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp.py",
+          "line": 195,
+          "symbol": "byte_chr",
+          "anchor": "BaseSFTP._send_packet",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp.py",
+          "line": 204,
+          "symbol": "byte_ord",
+          "anchor": "BaseSFTP._read_packet",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp.py",
+          "line": 211,
+          "symbol": "byte_ord",
+          "anchor": "BaseSFTP._read_packet",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp_attr.py",
+          "line": 211,
+          "symbol": "strftime",
+          "anchor": "SFTPAttributes._as_text",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:111 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp_attr.py",
+          "line": 213,
+          "symbol": "strftime",
+          "anchor": "SFTPAttributes._as_text",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:111 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp_client.py",
+          "line": 379,
+          "symbol": "u",
+          "anchor": "SFTPClient.open",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp_client.py",
+          "line": 525,
+          "symbol": "b",
+          "anchor": "SFTPClient.symlink",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp_client.py",
+          "line": 662,
+          "symbol": "b",
+          "anchor": "SFTPClient.chdir",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp_client.py",
+          "line": 673,
+          "symbol": "u",
+          "anchor": "SFTPClient.getcwd",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp_client.py",
+          "line": 914,
+          "symbol": "b",
+          "anchor": "SFTPClient._adjust_cwd",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp_file.py",
+          "line": 94,
+          "symbol": "u",
+          "anchor": "SFTPFile._close",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:158 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/sftp_server.py",
+          "line": 250,
+          "symbol": "b",
+          "anchor": "SFTPServer._send_handle_response",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/transport.py",
+          "line": 1158,
+          "symbol": "byte_ord",
+          "anchor": "Transport.send_ignore",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/transport.py",
+          "line": 1954,
+          "symbol": "b",
+          "anchor": "Transport._compute_key",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/transport.py",
+          "line": 2089,
+          "symbol": "b",
+          "anchor": "Transport.run",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 42,
+          "symbol": "byte_ord",
+          "anchor": "inflate_long",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 86,
+          "symbol": "byte_ord",
+          "anchor": "deflate_long",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 88,
+          "symbol": "byte_ord",
+          "anchor": "deflate_long",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 105,
+          "symbol": "byte_ord",
+          "anchor": "format_binary_line",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 107,
+          "symbol": "byte_ord",
+          "anchor": "format_binary_line",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 115,
+          "symbol": "byte_ord",
+          "anchor": "safe_string",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 117,
+          "symbol": "byte_chr",
+          "anchor": "safe_string",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:141 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 119,
+          "symbol": "b",
+          "anchor": "safe_string",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 128,
+          "symbol": "byte_ord",
+          "anchor": "bit_length",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 164,
+          "symbol": "b",
+          "anchor": "generate_key_bytes",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/util.py",
+          "line": 291,
+          "symbol": "byte_ord",
+          "anchor": "constant_time_bytes_eq",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:135 was removed; review this call"
+          ]
+        },
+        {
+          "detector": "removed_callable_review",
+          "path": "paramiko/win_pageant.py",
+          "line": 98,
+          "symbol": "b",
+          "anchor": "_query_pageant",
+          "evidence": [
+            "previous declaration at paramiko/py3compat.py:149 was removed; review this call"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "paramiko",
+      "commit": "c2ba378ef2ea767bb2de47559e18324955f1ad13",
+      "parent": "2af0dd788d8e97dff51212baed2d870abf3b38eb",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "removed_callable_review",
+          "path": "setup.py",
+          "line": 25,
+          "symbol": "install_custom_make_tarball",
+          "anchor": "",
+          "evidence": [
+            "previous declaration at setup_helper.py:159 was removed; review this call"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "paramiko",
+      "commit": "2bc68629f386e1eb4771cc363d64665e51eebea0",
+      "parent": "413bf37df7c9bf88d70d2b046935687c072980d4",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "paramiko",
+      "commit": "6f02c1e3a4a453fba13d40fc7e2cec9c321cdcfc",
+      "parent": "d99939c27ad8e35ec278d11581d155c309757182",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "paramiko",
+      "commit": "8e5198394252790111d72071a365bfe1f918b1c6",
+      "parent": "d88807841331042b8ff291c2156333a971d8b510",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "pytest",
+      "commit": "58d8b55beb7b341fb7d8a90a0a0bce1e701fb280",
+      "parent": "59dc7f6fa08389798b69a9df2de9a8519181f92c",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "src/_pytest/assertion/_compare_set.py",
+          "line": 44,
+          "symbol": "_compare_gt_set",
+          "anchor": "_compare_gt_set",
+          "evidence": [
+            "delegating wrapper _compare_gt_set calls _compare_gte_set without forwarding optional parameter verbose"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "src/_pytest/assertion/_compare_set.py",
+          "line": 56,
+          "symbol": "_compare_lt_set",
+          "anchor": "_compare_lt_set",
+          "evidence": [
+            "delegating wrapper _compare_lt_set calls _compare_lte_set without forwarding optional parameter verbose"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pytest",
+      "commit": "f3a92199fe963425c2ae4d059dda343cd0d89b24",
+      "parent": "1d7c81714735ba5a8df5d1f11ba41e9a7a7bba94",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "pytest",
+      "commit": "efa9eff5831658f765d4d7590a91ac2f0ff12fa2",
+      "parent": "94534908a0f8295ea1299191c3a321bb9f92ebd4",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "pytest",
+      "commit": "344c23787cdb3431dcc441b8b63ee9950f04b921",
+      "parent": "ef052d0bc481af97afb3fbd2aae24d8abce08604",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "requests",
+      "commit": "7fd9267b3bab1d45f5e4ac0953629c5531ecbc55",
+      "parent": "6ae8a2189235b62d7c5b2a6b95528750f046097c",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "requests",
+      "commit": "bbdbcc8f0553f112ff68b0950b4128bd8af000fc",
+      "parent": "ff0c325014f817095de35013d385e137b111d6e8",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "requests",
+      "commit": "10968357a19a146332c8dfd8e6d17006d746e580",
+      "parent": "b351e906b62083b1dcfdb7a6c8aa8a4d3fb55ff4",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "rich",
+      "commit": "c856e6b46901222f22b4e81473486d81de7a170a",
+      "parent": "80188f22a085690895b02b84f728d1378705f1b5",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "parameter_sink_review",
+          "path": "rich/traceback.py",
+          "line": 241,
+          "symbol": "Traceback.__init__",
+          "anchor": "Traceback.__init__",
+          "evidence": [
+            "new parameter locals_hide_dunder is only stored on self.locals_hide_dunder, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "path": "rich/traceback.py",
+          "line": 241,
+          "symbol": "Traceback.__init__",
+          "anchor": "Traceback.__init__",
+          "evidence": [
+            "new parameter locals_hide_sunder is only stored on self.locals_hide_sunder, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "rich/traceback.py",
+          "line": 263,
+          "symbol": "Traceback.__init__",
+          "anchor": "Traceback.__init__",
+          "evidence": [
+            "delegating wrapper Traceback.__init__ calls Traceback.extract without forwarding optional parameter locals_hide_dunder"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "rich/traceback.py",
+          "line": 263,
+          "symbol": "Traceback.__init__",
+          "anchor": "Traceback.__init__",
+          "evidence": [
+            "delegating wrapper Traceback.__init__ calls Traceback.extract without forwarding optional parameter locals_hide_sunder"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "rich",
+      "commit": "a9669b8859d53259494b5f4cccbff72987554104",
+      "parent": "e9f75c9912ed25b9777bc0257853370951220b17",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "rich/table.py",
+          "line": 246,
+          "symbol": "Table.__init__",
+          "anchor": "Table.__init__",
+          "evidence": [
+            "delegating wrapper Table.__init__ calls Table.add_column without forwarding optional parameter highlight"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "rich",
+      "commit": "e8e797d19d84fc1c580e90e84c00bf6747b6a0d7",
+      "parent": "f82a399d584092f0195d0f68add0c03531e02c84",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "rich/traceback.py",
+          "line": 321,
+          "symbol": "Traceback.__init__",
+          "anchor": "Traceback.__init__",
+          "evidence": [
+            "delegating wrapper Traceback.__init__ calls Traceback.extract without forwarding optional parameter locals_max_depth"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "rich",
+      "commit": "5ffec68c91d460eff61105b736df4768234e40be",
+      "parent": "72b0a9e964a32a9d65a9cf895f7758bb85e0c631",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "rich/cell_string.py",
+          "line": 257,
+          "symbol": "set_cell_size",
+          "anchor": "set_cell_size",
+          "evidence": [
+            "delegating wrapper set_cell_size calls cell_len without forwarding optional parameter unicode_version"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "rich",
+      "commit": "7001a52a356f8e51a3e1cc2ac48192ecb3b46d9d",
+      "parent": "5ffec68c91d460eff61105b736df4768234e40be",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "rich/cells.py",
+          "line": 275,
+          "symbol": "set_cell_size",
+          "anchor": "set_cell_size",
+          "evidence": [
+            "delegating wrapper set_cell_size calls cell_len without forwarding optional parameter unicode_version"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "path": "rich/text.py",
+          "line": 227,
+          "symbol": "Text.cell_len",
+          "anchor": "Text.cell_len",
+          "evidence": [
+            "delegating wrapper Text.cell_len calls cell_len without forwarding optional parameter unicode_version"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "rich",
+      "commit": "b17c6169a4188d4a0ecb0153072a0061e62b8ec7",
+      "parent": "fc41075a3206d2a5fd846c6f41c4d2becab814fa",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "rich",
+      "commit": "bbd3914f98f534efdefd95d693315a36cdd127ea",
+      "parent": "c856e6b46901222f22b4e81473486d81de7a170a",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "rich",
+      "commit": "b7ce2dc48d2974f56648793c4f5d9d5e5c80eb57",
+      "parent": "83c38ebe8b46278e7291d9f3506f732c87b8a848",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "scrapy",
+      "commit": "9bfa58e36ccac20193c2175f3fc55636cd44f585",
+      "parent": "5105f55a980640aa749fdf788fb50f82f385de60",
+      "cross_file": true,
+      "label": "real_omission",
+      "sites": [
+        {
+          "detector": "call_signature_review",
+          "path": "scrapy/extensions/feedexport.py",
+          "line": 509,
+          "symbol": "FeedExporter._close_slot",
+          "anchor": "FeedExporter.close_spider",
+          "evidence": [
+            "target became async; review how the call result is consumed"
+          ]
+        },
+        {
+          "detector": "call_signature_review",
+          "path": "scrapy/extensions/feedexport.py",
+          "line": 619,
+          "symbol": "FeedExporter._close_slot",
+          "anchor": "FeedExporter.item_scraped",
+          "evidence": [
+            "target became async; review how the call result is consumed"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "scrapy",
+      "commit": "5a7e132486f3337956f684fffcac77cb6ad5a8d2",
+      "parent": "c49ae2115afd05afd7d0175f392e262e01b2779e",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "parameter_sink_review",
+          "path": "scrapy/core/downloader/__init__.py",
+          "line": 155,
+          "symbol": "Downloader._get_slot",
+          "anchor": "Downloader._get_slot",
+          "evidence": [
+            "new parameter spider is not read in the function body; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "scrapy",
+      "commit": "180ca39b230590a2a2862c8d18c574661b1d16ad",
+      "parent": "5a7e132486f3337956f684fffcac77cb6ad5a8d2",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "call_signature_review",
+          "path": "scrapy/pipelines/__init__.py",
+          "line": 121,
+          "symbol": "ItemPipelineManager._process_parallel",
+          "anchor": "ItemPipelineManager.open_spider",
+          "evidence": [
+            "target became async; review how the call result is consumed"
+          ]
+        },
+        {
+          "detector": "call_signature_review",
+          "path": "scrapy/pipelines/__init__.py",
+          "line": 133,
+          "symbol": "ItemPipelineManager._process_parallel",
+          "anchor": "ItemPipelineManager.close_spider",
+          "evidence": [
+            "target became async; review how the call result is consumed"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "scrapy",
+      "commit": "f875af4a86b294eb168cb64daba0f60b63d389f4",
+      "parent": "a8a8f20d9c49ae7f611cbdc90676b64f6349dba2",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "parameter_sink_review",
+          "path": "scrapy/core/downloader/handlers/_httpx.py",
+          "line": 184,
+          "symbol": "HttpxDownloadHandler._log_tls_info",
+          "anchor": "HttpxDownloadHandler._log_tls_info",
+          "evidence": [
+            "new parameter request is not read in the function body; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "scrapy",
+      "commit": "db5bad1dddb3d1ac26feeab4fc87879113c9bbd7",
+      "parent": "e8c708f8d4e9c93b8c33f9a743c97275d18c1743",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": []
+    },
+    {
+      "repo": "scrapy",
+      "commit": "4d372f0275c315dd7b0eb2fc9c514951c0085e0a",
+      "parent": "1e0ff6dd7c439b9c6de1d0b39704ec065af8cd18",
+      "cross_file": true,
+      "label": "review_worthy",
+      "sites": [
+        {
+          "detector": "call_signature_review",
+          "path": "scrapy/spiders/crawl.py",
+          "line": 293,
+          "symbol": "CrawlSpider._handle_failure",
+          "anchor": "CrawlSpider._errback",
+          "evidence": [
+            "target became an async generator; review how the call result is iterated"
+          ]
+        },
+        {
+          "detector": "call_signature_review",
+          "path": "scrapy/spiders/feed.py",
+          "line": 167,
+          "symbol": "XMLFeedSpider.parse_nodes",
+          "anchor": "XMLFeedSpider._parse",
+          "evidence": [
+            "target became an async generator; review how the call result is iterated"
+          ]
+        },
+        {
+          "detector": "call_signature_review",
+          "path": "scrapy/spiders/feed.py",
+          "line": 243,
+          "symbol": "CSVFeedSpider.parse_rows",
+          "anchor": "CSVFeedSpider._parse",
+          "evidence": [
+            "target became an async generator; review how the call result is iterated"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "scrapy",
+      "commit": "5b3761361809eeefc86e7fb59abe66c3b8ac8aec",
+      "parent": "13a014d2e6b5b9a3eca67a8f3d9b8e2c7b214f1d",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "scrapy",
+      "commit": "2d007bc4508423bbd57ee9017da22c16bbd576e1",
+      "parent": "2798c03bb006b2041734d71a0046252e1239d631",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "scrapy",
+      "commit": "1157b3e235c957f89e5d598ad2cc2db7779dae9c",
+      "parent": "a54c438da192da7df6b0c6fe6583aecf91839159",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "urllib3",
+      "commit": "cefd1dbba6a20ea4f017e6e472f9ada3a8a743e0",
+      "parent": "342db499634e018f8ba6ace1fc58297f40d17fba",
+      "cross_file": true,
+      "label": "review_worthy",
+      "sites": [
+        {
+          "detector": "exception_contract_review",
+          "path": "src/urllib3/response.py",
+          "line": 615,
+          "symbol": "HTTPResponse.read",
+          "anchor": "HTTPResponse.drain_conn",
+          "evidence": [
+            "HTTPResponse.read newly raises RuntimeError, bypassing caller try/except (BaseSSLError, HTTPError, HTTPException, OSError)"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "urllib3",
+      "commit": "8b4e56854344b43f035a13ae5397e595f163d55f",
+      "parent": "8afb98b3cede2ac14f7d20b3d9ac290cf57fa72d",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "parameter_sink_review",
+          "path": "dummyserver/app.py",
+          "line": 115,
+          "symbol": "echo_uri",
+          "anchor": "echo_uri",
+          "evidence": [
+            "new parameter rest is not read in the function body; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "urllib3",
+      "commit": "52392654b30183129cf3ec06010306f517d9c146",
+      "parent": "b34619f94ece0c40e691a5aaf1304953d88089de",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "override_signature_review",
+          "path": "src/urllib3/contrib/emscripten/response.py",
+          "line": 31,
+          "symbol": "EmscriptenHttpResponseWrapper.__init__",
+          "anchor": "EmscriptenHttpResponseWrapper.__init__",
+          "evidence": [
+            "override may omit changed base parameter version_string"
+          ]
+        },
+        {
+          "detector": "override_signature_review",
+          "path": "src/urllib3/http2.py",
+          "line": 185,
+          "symbol": "HTTP2Response.__init__",
+          "anchor": "HTTP2Response.__init__",
+          "evidence": [
+            "override may omit changed base parameter version_string"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "path": "src/urllib3/response.py",
+          "line": 315,
+          "symbol": "BaseHTTPResponse.__init__",
+          "anchor": "BaseHTTPResponse.__init__",
+          "evidence": [
+            "new parameter version_string is only stored on self.version_string, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "urllib3",
+      "commit": "f7bcf6986fa9c43fc7884b648f66688db593b491",
+      "parent": "e94224931feddf9e12bb25452bf0d0c21da8a7e0",
+      "cross_file": true,
+      "label": "false_only",
+      "sites": [
+        {
+          "detector": "parameter_sink_review",
+          "path": "src/urllib3/contrib/pyopenssl.py",
+          "line": 369,
+          "symbol": "WrappedSocket.shutdown",
+          "anchor": "WrappedSocket.shutdown",
+          "evidence": [
+            "new parameter how is not read in the function body; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "urllib3",
+      "commit": "37c9496befb433ffef41631ce02ea0de9b050dcb",
+      "parent": "5d7979d3f03451c04c80995b8f35cb45ba37c003",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "urllib3",
+      "commit": "06b97c50d72869a3d955e13f3032a93589ae1675",
+      "parent": "314bc8ee91a728f51c2cf04b42353c7b2e12c76b",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    },
+    {
+      "repo": "urllib3",
+      "commit": "24d7b67eac89f94e11003424bcf0d8f7b72222a8",
+      "parent": "c19571de34c47de3a766541b041637ba5f716ed7",
+      "cross_file": true,
+      "label": "silent_control",
+      "sites": []
+    }
+  ]
+}

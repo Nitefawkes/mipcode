@@ -1,0 +1,72 @@
+[
+  {
+    "fixture": "test_imperative_kwargs_and_branch_selected_dispatch_do_not_false_alarm",
+    "case": "before",
+    "mode": "diff",
+    "findings": [
+      {
+        "symbol": "wrap_cfg",
+        "detector": "delegating_wrapper_review",
+        "evidence": [
+          "delegating wrapper wrap_cfg calls send_cfg without forwarding optional parameter use_v2"
+        ]
+      },
+      {
+        "symbol": "wrap_branch_endpoint",
+        "detector": "delegating_wrapper_review",
+        "evidence": [
+          "delegating wrapper wrap_branch_endpoint calls send without forwarding optional parameter use_v2"
+        ]
+      }
+    ]
+  },
+  {
+    "fixture": "test_imperative_kwargs_and_branch_selected_dispatch_do_not_false_alarm",
+    "case": "before",
+    "mode": "cold",
+    "findings": [
+      {
+        "symbol": "wrap_cfg",
+        "detector": "delegating_wrapper_review",
+        "evidence": [
+          "delegating wrapper wrap_cfg calls send_cfg without forwarding optional parameter use_v2"
+        ]
+      },
+      {
+        "symbol": "wrap_branch_endpoint",
+        "detector": "delegating_wrapper_review",
+        "evidence": [
+          "delegating wrapper wrap_branch_endpoint calls send without forwarding optional parameter use_v2"
+        ]
+      }
+    ]
+  },
+  {
+    "fixture": "test_section5_callee_added_param_still_flags_when_wrapper_stores_attr_or_calls_other_helper",
+    "case": "before_cells",
+    "mode": "diff",
+    "findings": [
+      {
+        "symbol": "cell_len",
+        "detector": "parameter_sink_review",
+        "evidence": [
+          "new parameter unicode_version is not read in the function body; verify its intended behavioral sink"
+        ]
+      }
+    ]
+  },
+  {
+    "fixture": "test_section5_callee_added_param_still_flags_when_wrapper_stores_attr_or_calls_other_helper",
+    "case": "before_tb",
+    "mode": "diff",
+    "findings": [
+      {
+        "symbol": "Traceback.__init__",
+        "detector": "parameter_sink_review",
+        "evidence": [
+          "new parameter locals_max_depth is only stored on self.locals_max_depth, which is never read; verify its intended behavioral sink"
+        ]
+      }
+    ]
+  }
+]
