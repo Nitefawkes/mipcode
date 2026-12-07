@@ -665,6 +665,492 @@ contract Market {
 """
         },
     ),
+    # ------------------------------------------------------------------
+    # Sprint #4 Two-Sided Controls (override_modifier_review & sibling_guard_asymmetry)
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="tp_solidity_override_drops_reentrancy_keeps_auth",
+        kind="must_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="HybridVault.withdraw",
+        reason_substring="nonReentrant",
+        cluster="positive_control",
+        files={
+            "src/HybridVault.sol": """
+pragma solidity ^0.8.20;
+contract BaseVault {
+    address public owner;
+    uint256 public total;
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Unauthorized");
+        _;
+    }
+    modifier nonReentrant() { _; }
+    function withdraw(uint256 amount) public virtual onlyOwner nonReentrant {
+        total -= amount;
+    }
+}
+contract HybridVault is BaseVault {
+    function withdraw(uint256 amount) public override {
+        require(msg.sender == owner, "Unauthorized");
+        total -= amount;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_solidity_override_noop_if_branch_without_revert",
+        kind="must_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="WeakOverride.setConfig",
+        reason_substring="onlyOwner",
+        cluster="positive_control",
+        files={
+            "src/WeakOverride.sol": """
+pragma solidity ^0.8.20;
+contract BaseConfig {
+    address public owner;
+    uint256 public config;
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Unauthorized");
+        _;
+    }
+    function setConfig(uint256 value) public virtual onlyOwner {
+        config = value;
+    }
+}
+contract WeakOverride is BaseConfig {
+    uint256 public fee;
+    function setConfig(uint256 value) public override {
+        if (msg.sender != owner) {
+            fee = 1;
+        }
+        config = value;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_solidity_batch_direct_mutation_unguarded",
+        kind="must_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="MixedBatchVault.withdrawBatch",
+        reason_substring="nonReentrant",
+        cluster="positive_control",
+        files={
+            "src/MixedBatchVault.sol": """
+pragma solidity ^0.8.20;
+interface IERC20 {
+    function transfer(address to, uint256 amt) external returns (bool);
+}
+contract MixedBatchVault {
+    IERC20 public token;
+    uint256 private _status;
+    function _nonReentrantBefore() internal {
+        require(_status == 0, "Reentrant");
+        _status = 1;
+    }
+    function _nonReentrantAfter() internal {
+        _status = 0;
+    }
+    function _withdrawOne(address to, uint256 amt) internal {
+        _nonReentrantBefore();
+        token.transfer(to, amt);
+        _nonReentrantAfter();
+    }
+    function withdraw(address to, uint256 amt) external {
+        _withdrawOne(to, amt);
+    }
+    function withdrawBatch(address to, uint256[] calldata amts) external {
+        token.transfer(to, 1);
+        for (uint256 i = 0; i < amts.length; i++) {
+            _withdrawOne(to, amts[i]);
+        }
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_lsp0_override_lsp20_verify_call",
+        kind="must_not_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="LSP0ERC725AccountCore.setData",
+        cluster="override_modifier_review:alt_auth_barrier",
+        files={
+            "packages/lsp20-contracts/contracts/LSP20CallVerification.sol": """
+pragma solidity ^0.8.4;
+interface ILSP20 {
+    function lsp20VerifyCall(address caller, uint256 value, bytes calldata data) external returns (bytes4);
+}
+library LSP20CallVerification {
+    function _verifyCall(address logicVerifier) internal returns (bytes4 magicValue) {
+        magicValue = ILSP20(logicVerifier).lsp20VerifyCall(msg.sender, msg.value, msg.data);
+        if (bytes3(magicValue) != bytes3(ILSP20.lsp20VerifyCall.selector)) {
+            revert("LSP20InvalidMagicValue");
+        }
+    }
+}
+""",
+            "packages/lsp0-contracts/contracts/LSP0ERC725AccountCore.sol": """
+pragma solidity ^0.8.4;
+import {LSP20CallVerification} from "../../lsp20-contracts/contracts/LSP20CallVerification.sol";
+contract ERC725Core {
+    address private _owner;
+    mapping(bytes32 => bytes) internal _store;
+    modifier onlyOwner() {
+        require(msg.sender == _owner, "NotOwner");
+        _;
+    }
+    function owner() public view virtual returns (address) {
+        return _owner;
+    }
+    function setData(bytes32 dataKey, bytes memory dataValue) public payable virtual onlyOwner {
+        _store[dataKey] = dataValue;
+    }
+}
+contract LSP0ERC725AccountCore is ERC725Core {
+    function setData(bytes32 dataKey, bytes memory dataValue) public payable virtual override {
+        address accountOwner = owner();
+        if (msg.sender != accountOwner) {
+            LSP20CallVerification._verifyCall(accountOwner);
+        }
+        _store[dataKey] = dataValue;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_lsp9_override_validate_and_identify_caller",
+        kind="must_not_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="LSP9VaultCore.setData",
+        cluster="override_modifier_review:alt_auth_barrier",
+        files={
+            "packages/lsp9-contracts/contracts/LSP9VaultCore.sol": """
+pragma solidity ^0.8.4;
+contract ERC725YCore {
+    address private _owner;
+    mapping(bytes32 => bytes) internal _store;
+    modifier onlyOwner() {
+        require(msg.sender == _owner, "NotOwner");
+        _;
+    }
+    function owner() public view virtual returns (address) {
+        return _owner;
+    }
+    function setData(bytes32 dataKey, bytes memory dataValue) public payable virtual onlyOwner {
+        _store[dataKey] = dataValue;
+    }
+}
+contract LSP9VaultCore is ERC725YCore {
+    address public universalReceiverDelegate;
+    function _validateAndIdentifyCaller() internal view virtual {
+        if (msg.sender != owner()) {
+            if (msg.sender != universalReceiverDelegate) {
+                revert("LSP9VaultNotOwnerOrDelegate");
+            }
+        }
+    }
+    function setData(bytes32 dataKey, bytes memory dataValue) public payable virtual override {
+        _validateAndIdentifyCaller();
+        _store[dataKey] = dataValue;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_lsp6_execute_batch_loop_reentrancy",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="LSP6KeyManagerCore.executeBatch",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "packages/lsp6-contracts/contracts/LSP6KeyManagerCore.sol": """
+pragma solidity ^0.8.4;
+contract LSP6KeyManagerCore {
+    uint256 private _status;
+    function _nonReentrantBefore() internal {
+        require(_status == 0, "Reentrant");
+        _status = 1;
+    }
+    function _nonReentrantAfter() internal {
+        _status = 0;
+    }
+    function _execute(address target, uint256 value, bytes calldata payload) internal returns (bytes memory) {
+        _nonReentrantBefore();
+        (bool ok, bytes memory res) = target.call{value: value}(payload);
+        require(ok, "CallFailed");
+        _nonReentrantAfter();
+        return res;
+    }
+    function execute(address target, uint256 value, bytes calldata payload) external payable returns (bytes memory) {
+        return _execute(target, value, payload);
+    }
+    function executeBatch(address[] calldata targets, uint256[] calldata values, bytes[] calldata payloads)
+        external
+        payable
+        returns (bytes[] memory results)
+    {
+        results = new bytes[](payloads.length);
+        for (uint256 i = 0; i < payloads.length; i++) {
+            results[i] = _execute(targets[i], values[i], payloads[i]);
+        }
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_lsp26_follow_batch_loop_guard",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="LSP26FollowerSystem.followBatch",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "packages/lsp26-contracts/contracts/LSP26FollowerSystem.sol": """
+pragma solidity ^0.8.20;
+contract LSP26FollowerSystem {
+    mapping(address => mapping(address => bool)) internal _following;
+    bool public paused;
+    function _requireNotPaused() internal view {
+        require(!paused, "Paused");
+    }
+    function _follow(address addr) internal {
+        _requireNotPaused();
+        require(msg.sender != addr, "CannotFollowSelf");
+        _following[msg.sender][addr] = true;
+    }
+    function follow(address addr) external {
+        _follow(addr);
+    }
+    function followBatch(address[] memory addresses) external {
+        for (uint256 i = 0; i < addresses.length; i++) {
+            _follow(addresses[i]);
+        }
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_oz_erc20_burnable_msg_sender_fn",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="ERC20Burnable.burn",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "contracts/ERC20Burnable.sol": """
+pragma solidity ^0.8.20;
+contract ERC20Burnable {
+    mapping(address => uint256) public balances;
+    function _msgSender() internal view virtual returns (address) {
+        return msg.sender;
+    }
+    function _burn(address account, uint256 value) internal {
+        balances[account] -= value;
+    }
+    function _spendAllowance(address owner, address spender, uint256 value) internal {}
+    function burn(uint256 value) public virtual {
+        _burn(_msgSender(), value);
+    }
+    function burnFrom(address account, uint256 value) public virtual {
+        _spendAllowance(account, _msgSender(), value);
+        _burn(account, value);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_standard_bridge_only_eoa_to_variant",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="L1StandardBridge.depositERC20To",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "src/L1/L1StandardBridge.sol": """
+pragma solidity ^0.8.20;
+contract L1StandardBridge {
+    mapping(address => uint256) public deposits;
+    modifier onlyEOA() {
+        require(msg.sender == tx.origin, "NotEOA");
+        _;
+    }
+    function _initiateERC20Deposit(address _from, address _to, uint256 _amount) internal {
+        deposits[_to] += _amount;
+        _from;
+    }
+    function depositERC20(uint256 _amount) external virtual onlyEOA {
+        _initiateERC20Deposit(msg.sender, msg.sender, _amount);
+    }
+    function depositERC20To(address _to, uint256 _amount) external virtual {
+        _initiateERC20Deposit(msg.sender, _to, _amount);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_aggregate_verifier_param_bounds_and_nullify",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="AggregateVerifier.resolve",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "src/L1/proofs/AggregateVerifier.sol": """
+pragma solidity ^0.8.20;
+contract AggregateVerifier {
+    uint256 public rootsCount;
+    mapping(uint256 => uint8) public claims;
+
+    function _getParentGameStatus() internal view returns (uint8) {
+        return 0;
+    }
+    function intermediateOutputRootsCount() public view returns (uint256) {
+        return rootsCount;
+    }
+    function challenge(uint256 _intermediateRootIndex) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        claims[_intermediateRootIndex] = 1;
+    }
+    function step(uint256 _intermediateRootIndex) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        claims[_intermediateRootIndex] = 2;
+    }
+    function prove(uint256 _intermediateRootIndex) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        claims[_intermediateRootIndex] = 6;
+    }
+    function verifyProposalProof(bytes32 _outputRoot, uint256 _l2BlockNumber) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        claims[_l2BlockNumber] = 3;
+        _outputRoot;
+    }
+    function nullify(uint256 _intermediateRootIndex) external {
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        claims[_intermediateRootIndex] = 4;
+    }
+    function resolve() external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        claims[0] = 5;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_aggregate_verifier_verify_proposal_proof",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="AggregateVerifier.verifyProposalProof",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "src/L1/proofs/AggregateVerifier.sol": """
+pragma solidity ^0.8.20;
+contract AggregateVerifier {
+    uint256 public rootsCount;
+    mapping(uint256 => uint8) public claims;
+
+    function _getParentGameStatus() internal view returns (uint8) {
+        return 0;
+    }
+    function intermediateOutputRootsCount() public view returns (uint256) {
+        return rootsCount;
+    }
+    function challenge(uint256 _intermediateRootIndex) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        claims[_intermediateRootIndex] = 1;
+    }
+    function step(uint256 _intermediateRootIndex) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        claims[_intermediateRootIndex] = 2;
+    }
+    function prove(uint256 _intermediateRootIndex) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        claims[_intermediateRootIndex] = 6;
+    }
+    function verifyProposalProof(bytes32 _outputRoot, uint256 _l2BlockNumber) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        claims[_l2BlockNumber] = 3;
+        _outputRoot;
+    }
+    function nullify(uint256 _intermediateRootIndex) external {
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        claims[_intermediateRootIndex] = 4;
+    }
+    function resolve() external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        claims[0] = 5;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_aggregate_verifier_nullify_unconditional_refutation",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="AggregateVerifier.nullify",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "src/L1/proofs/AggregateVerifier.sol": """
+pragma solidity ^0.8.20;
+contract AggregateVerifier {
+    uint256 public rootsCount;
+    uint256 public counteredIndexPlusOne;
+    bool public resolved;
+
+    function _getParentGameStatus() internal view returns (uint8) {
+        return 0;
+    }
+    function intermediateOutputRootsCount() public view returns (uint256) {
+        return rootsCount;
+    }
+    function challenge(uint256 _intermediateRootIndex) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        counteredIndexPlusOne = _intermediateRootIndex + 1;
+    }
+    function step(uint256 _intermediateRootIndex) external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        counteredIndexPlusOne = _intermediateRootIndex + 1;
+    }
+    function nullify(uint256 _intermediateRootIndex) external {
+        if (_intermediateRootIndex >= intermediateOutputRootsCount()) revert("BadIndex");
+        counteredIndexPlusOne = 0;
+    }
+    function resolve() external {
+        if (_getParentGameStatus() != 0) revert("BadParent");
+        resolved = counteredIndexPlusOne == 0;
+    }
+}
+"""
+        },
+    ),
 )
 
 

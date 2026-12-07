@@ -1160,11 +1160,60 @@ def _detect_wrapper_and_override_drops(
     path: str,
     contract: SolContractFact,
     ancestor_fns: Mapping[str, list[SolFunctionFact]],
+    contracts_by_name: Mapping[str, list[SolContractFact]] = {},
 ) -> list[Finding]:
     findings: list[Finding] = []
     by_name: dict[str, list[SolFunctionFact]] = {}
     for fn in contract.functions:
         by_name.setdefault(fn.name, []).append(fn)
+
+    guard_ctx: tuple[
+        dict[str, list[SolFunctionFact]],
+        dict[str, tuple[tuple[SolParamFact, ...], str]],
+        frozenset[str],
+        dict[str, frozenset[str]],
+    ] | None = None
+    eff_guards_cache: dict[int, dict[str, str]] = {}
+
+    def _get_fn_eff_guards(target_fn: SolFunctionFact) -> dict[str, str]:
+        nonlocal guard_ctx
+        if id(target_fn) in eff_guards_cache:
+            return eff_guards_cache[id(target_fn)]
+        if guard_ctx is None:
+            guard_ctx = _build_contract_guard_ctx(contract, contracts_by_name, ancestor_fns)
+        all_fns_by_name, modifier_defs, zero_arg_view_helpers, custom_mod_inline_idents = guard_ctx
+        direct_cache: dict[int, dict[str, str]] = {}
+
+        def _ensure_guards(f: SolFunctionFact) -> dict[str, str]:
+            fid = id(f)
+            if fid not in direct_cache:
+                direct_cache[fid] = _extract_direct_guards(
+                    f,
+                    modifier_defs,
+                    zero_arg_view_helpers,
+                    custom_mod_inline_idents,
+                    all_fns_by_name=all_fns_by_name,
+                    contracts_by_name=contracts_by_name,
+                )
+            return direct_cache[fid]
+
+        guards = dict(_ensure_guards(target_fn))
+        visited: set[int] = {id(target_fn)}
+        frontier: list[tuple[SolFunctionFact, int]] = [(target_fn, 0)]
+        while frontier:
+            cur, depth = frontier.pop(0)
+            if depth >= 2:
+                continue
+            for callee_name in _top_level_unconditional_callees(cur.body_masked):
+                for cand in all_fns_by_name.get(callee_name, ()):
+                    if not cand.has_body or id(cand) in visited:
+                        continue
+                    visited.add(id(cand))
+                    for gk, gl in _ensure_guards(cand).items():
+                        guards.setdefault(gk, gl)
+                    frontier.append((cand, depth + 1))
+        eff_guards_cache[id(target_fn)] = guards
+        return guards
 
     for fn in contract.functions:
         if not fn.has_body:
@@ -1181,6 +1230,18 @@ def _detect_wrapper_and_override_drops(
                 for base_fn in ancestor_fns[fn.name]:
                     base_sec = [m for m in base_fn.modifiers if m in _SECURITY_MODIFIERS]
                     missing = [m for m in base_sec if m not in fn.modifiers]
+                    if missing:
+                        if guard_ctx is None:
+                            guard_ctx = _build_contract_guard_ctx(contract, contracts_by_name, ancestor_fns)
+                        mod_defs = guard_ctx[1]
+                        fn_guards = _get_fn_eff_guards(fn)
+                        still_missing: list[str] = []
+                        for mod in missing:
+                            classified = _classify_modifier_guard(mod, mod_defs)
+                            gkey = classified[0] if classified is not None else f"mod:{mod}"
+                            if gkey not in fn_guards:
+                                still_missing.append(mod)
+                        missing = still_missing
                     if missing:
                         findings.append(
                             Finding(
@@ -1280,6 +1341,10 @@ _IGNORED_GUARD_MODIFIERS = frozenset(
         "onlySelf",
         "notDelegated",
         "onlyDelegateCall",
+        "onlyEOA",
+        "eoaOnly",
+        "noContract",
+        "notContract",
         "virtual",
         "override",
         "payable",
@@ -1681,7 +1746,11 @@ def _is_caller_auth_cond(cond: str) -> bool:
         return True
     for m in _SENDER_CMP_RE.finditer(cond):
         other = (m.group(1) or m.group(2) or "").strip()
-        if other and not _ZERO_ADDR_EXPR_RE.match(other):
+        if (
+            other
+            and not _ZERO_ADDR_EXPR_RE.match(other)
+            and not re.match(r"^\s*tx\s*\.\s*origin\s*$", other)
+        ):
             return True
     return False
 
@@ -1696,14 +1765,18 @@ def _has_global_pause_ident(cond: str) -> bool:
 _USER_SCOPED_RE = re.compile(
     r"(?:\b(?:balances|_balances|stakes|_stakes|deposits|_deposits|shares|_shares|positions|_positions|"
     r"userInfo|users|accounts|debts|borrows|collateral|rewards|staked|locked|pending|allowances|_allowances|"
-    r"nonces|_nonces|credits|principal)\s*\[[^\]]*\b(?:msg\.sender|_msgSender\s*\(\s*\))\b|"
-    r"\b(?:sender|owner|account|user|caller|from)\s*:\s*(?:msg\.sender|_msgSender\s*\(\s*\))\b|"
-    r"\.(?:safeTransferFrom|transferFrom)\s*\(\s*(?:msg\.sender|_msgSender\s*\(\s*\))\b|"
-    r"\b(?:_burn|_transfer)\s*\(\s*(?:msg\.sender|_msgSender\s*\(\s*\))\b|"
+    r"nonces|_nonces|credits|principal)\s*\[[^\]]*\b(?:msg\.sender\b|_msgSender\s*\(\s*\))|"
+    r"\b(?:sender|owner|account|user|caller|from)\s*:\s*(?:msg\.sender\b|_msgSender\s*\(\s*\))|"
+    r"\.(?:safeTransferFrom|transferFrom)\s*\(\s*(?:msg\.sender\b|_msgSender\s*\(\s*\))|"
+    r"\b(?:_burn|_transfer)\s*\(\s*(?:msg\.sender\b|_msgSender\s*\(\s*\))|"
     r"\bmsg\.value\b)",
 )
 _EMERGENCY_OR_PAUSE_FN_RE = re.compile(
     r"(?:^|_)(?:emergency|forcewithdraw|ragequit|rescue|unpause|pause|setpaused|freeze|unfreeze|shutdown|init|initialize|reinitialize)",
+    re.IGNORECASE,
+)
+_CUSTOM_GATE_EXEMPT_RE = re.compile(
+    r"(?:^|_)(?:nullify|invalidate|halt|circuitbreak)",
     re.IGNORECASE,
 )
 _ETH_SEND_RE = re.compile(
@@ -1790,9 +1863,12 @@ def _extract_inline_guard_conditions(body_masked: str) -> list[str]:
     return conds
 
 
-def _top_level_unconditional_callees(body_masked: str) -> set[str]:
-    """Return bare callee names invoked at brace depth 0 (unconditional control flow)."""
-    callees: set[str] = set()
+def _top_level_unconditional_call_sites(
+    body_masked: str,
+    *,
+    skip_control_headers: bool = False,
+) -> tuple[tuple[str | None, str], ...]:
+    """Return `(target_ident_or_None, callee_name)` invoked unconditionally at brace depth 0."""
     skip_kw = {
         "if",
         "for",
@@ -1810,6 +1886,7 @@ def _top_level_unconditional_callees(body_masked: str) -> set[str]:
         "assembly",
         "try",
     }
+    sites: list[tuple[str | None, str]] = []
     depth = 0
     n = len(body_masked)
     i = 0
@@ -1830,17 +1907,46 @@ def _top_level_unconditional_callees(body_masked: str) -> set[str]:
             while prev >= 0 and body_masked[prev].isspace():
                 prev -= 1
             nxt = _skip_ws(body_masked, j)
-            if (
-                tok not in skip_kw
-                and nxt < n
-                and body_masked[nxt] == "("
-                and (prev < 0 or body_masked[prev] != ".")
-            ):
-                callees.add(tok)
+            if skip_control_headers and tok in ("if", "for", "while") and nxt < n and body_masked[nxt] == "(":
+                close_p = _find_matching(body_masked, nxt, "(", ")")
+                if close_p > nxt:
+                    after = _skip_ws(body_masked, close_p + 1)
+                    if after < n and body_masked[after] == "{":
+                        close_b = _find_matching(body_masked, after, "{", "}")
+                        if close_b > after:
+                            i = close_b + 1
+                            continue
+                    elif after < n:
+                        semi = body_masked.find(";", after)
+                        if semi > after:
+                            i = semi + 1
+                            continue
+            if tok not in skip_kw and nxt < n and body_masked[nxt] == "(":
+                if prev >= 0 and body_masked[prev] == ".":
+                    end_t = prev - 1
+                    while end_t >= 0 and body_masked[end_t].isspace():
+                        end_t -= 1
+                    start_t = end_t
+                    while start_t >= 0 and (body_masked[start_t].isalnum() or body_masked[start_t] in "_$"):
+                        start_t -= 1
+                    target_tok = body_masked[start_t + 1 : end_t + 1]
+                    if target_tok:
+                        sites.append((target_tok, tok))
+                else:
+                    sites.append((None, tok))
             i = j
         else:
             i += 1
-    return callees
+    return tuple(sites)
+
+
+def _top_level_unconditional_callees(body_masked: str) -> set[str]:
+    """Return bare callee names invoked at brace depth 0 (unconditional control flow)."""
+    return {
+        callee
+        for target, callee in _top_level_unconditional_call_sites(body_masked)
+        if target is None
+    }
 
 
 def _extract_base_ident(expr: str) -> str | None:
@@ -1976,11 +2082,183 @@ def _classify_modifier_guard(
     return None
 
 
+def _is_negated_caller_auth_cond(cond: str) -> bool:
+    if not _is_caller_auth_cond(cond):
+        return False
+    if re.search(
+        r"(?:\b(?:msg\.sender|_msgSender\s*\(\s*\))\s*!=|!=\s*\b(?:msg\.sender|_msgSender\s*\(\s*\)))",
+        cond,
+    ):
+        return True
+    return cond.lstrip().startswith("!")
+
+
+def _has_unconditional_require_or_revert(body_masked: str) -> bool:
+    depth = 0
+    n = len(body_masked)
+    i = 0
+    while i < n:
+        ch = body_masked[i]
+        if ch == "{":
+            depth += 1
+            i += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+            i += 1
+        elif depth == 0 and (ch.isalpha() or ch in "_$"):
+            j = i + 1
+            while j < n and (body_masked[j].isalnum() or body_masked[j] in "_$"):
+                j += 1
+            tok = body_masked[i:j]
+            nxt = _skip_ws(body_masked, j)
+            if tok in ("if", "for", "while") and nxt < n and body_masked[nxt] == "(":
+                close_p = _find_matching(body_masked, nxt, "(", ")")
+                if close_p > nxt:
+                    after = _skip_ws(body_masked, close_p + 1)
+                    if after < n and body_masked[after] == "{":
+                        close_b = _find_matching(body_masked, after, "{", "}")
+                        if close_b > after:
+                            i = close_b + 1
+                            continue
+                    elif after < n:
+                        semi = body_masked.find(";", after)
+                        if semi > after:
+                            i = semi + 1
+                            continue
+            if tok in ("require", "revert"):
+                return True
+            i = j
+        else:
+            i += 1
+    return False
+
+
+def _fn_enforces_require_or_revert(
+    fn: SolFunctionFact,
+    all_fns_by_name: Mapping[str, list[SolFunctionFact]],
+    contracts_by_name: Mapping[str, list[SolContractFact]],
+    depth: int = 0,
+    visited: set[int] | None = None,
+) -> bool:
+    if not fn.has_body:
+        return False
+    if _REQUIRE_RE.search(fn.body_masked):
+        return True
+    if depth >= 1:
+        return False
+    seen = visited if visited is not None else set()
+    seen.add(id(fn))
+    for target, callee in _top_level_unconditional_call_sites(fn.body_masked):
+        cands: Iterable[SolFunctionFact]
+        if target is None:
+            cands = all_fns_by_name.get(callee, ())
+        elif target in contracts_by_name:
+            cands = (
+                cf
+                for c in contracts_by_name[target]
+                for cf in c.functions
+                if cf.name == callee
+            )
+        else:
+            cands = ()
+        for cand in cands:
+            if id(cand) not in seen and _fn_enforces_require_or_revert(
+                cand, all_fns_by_name, contracts_by_name, depth + 1, seen
+            ):
+                return True
+    return False
+
+
+def _has_conditional_caller_auth_barrier(
+    fn: SolFunctionFact,
+    all_fns_by_name: Mapping[str, list[SolFunctionFact]],
+    contracts_by_name: Mapping[str, list[SolContractFact]],
+) -> bool:
+    """Detect `if (msg.sender != owner) { ... }` branches that enforce revert or verification."""
+    body = fn.body_masked
+    n = len(body)
+    for m in re.finditer(r"\bif\s*\(", body):
+        open_p = m.end() - 1
+        close_p = _find_matching(body, open_p, "(", ")")
+        if close_p <= open_p:
+            continue
+        cond = body[open_p + 1 : close_p].strip()
+        if not _is_negated_caller_auth_cond(cond):
+            continue
+        after = _skip_ws(body, close_p + 1)
+        if after >= n:
+            continue
+        if body[after] == "{":
+            close_b = _find_matching(body, after, "{", "}")
+            if close_b <= after:
+                continue
+            inner = body[after + 1 : close_b]
+        else:
+            semi = body.find(";", after)
+            if semi < 0:
+                continue
+            inner = body[after : semi + 1]
+        if _has_unconditional_require_or_revert(inner):
+            return True
+        if any(_is_caller_auth_cond(sub_c) for sub_c in _extract_inline_guard_conditions(inner)):
+            return True
+        for target, callee in _top_level_unconditional_call_sites(inner, skip_control_headers=True):
+            cands: Iterable[SolFunctionFact]
+            if target is None:
+                cands = all_fns_by_name.get(callee, ())
+            elif target in contracts_by_name:
+                cands = (
+                    cf
+                    for c in contracts_by_name[target]
+                    for cf in c.functions
+                    if cf.name == callee
+                )
+            else:
+                cands = ()
+            if any(_fn_enforces_require_or_revert(cand, all_fns_by_name, contracts_by_name) for cand in cands):
+                return True
+    return False
+
+
+def _build_contract_guard_ctx(
+    contract: SolContractFact,
+    contracts_by_name: Mapping[str, list[SolContractFact]],
+    ancestor_fns: Mapping[str, list[SolFunctionFact]],
+) -> tuple[
+    dict[str, list[SolFunctionFact]],
+    dict[str, tuple[tuple[SolParamFact, ...], str]],
+    frozenset[str],
+    dict[str, frozenset[str]],
+]:
+    modifier_defs = _collect_ancestor_modifiers(contract, contracts_by_name)
+    all_fns_by_name: dict[str, list[SolFunctionFact]] = {}
+    for cfn in contract.functions:
+        all_fns_by_name.setdefault(cfn.name, []).append(cfn)
+    for name, fns in ancestor_fns.items():
+        all_fns_by_name.setdefault(name, []).extend(fns)
+    zero_arg_view_helpers = frozenset(
+        cfn.name
+        for fns in all_fns_by_name.values()
+        for cfn in fns
+        if cfn.has_body and cfn.mutability in ("view", "pure") and len(cfn.params) == 0
+    )
+    custom_mod_inline_idents: dict[str, frozenset[str]] = {}
+    for mod_name in modifier_defs:
+        classified = _classify_modifier_guard(mod_name, modifier_defs)
+        if classified is not None and classified[0].startswith("mod:") and classified[2]:
+            custom_mod_inline_idents[classified[0]] = classified[2]
+    return all_fns_by_name, modifier_defs, zero_arg_view_helpers, custom_mod_inline_idents
+
+
 def _extract_direct_guards(
     fn: SolFunctionFact,
     modifier_defs: Mapping[str, tuple[tuple[SolParamFact, ...], str]],
     zero_arg_view_helpers: frozenset[str],
     custom_mod_inline_idents: Mapping[str, frozenset[str]],
+    *,
+    all_fns_by_name: Mapping[str, list[SolFunctionFact]] = {},
+    contracts_by_name: Mapping[str, list[SolContractFact]] = {},
+    out_param_helper_deps: dict[str, set[str]] | None = None,
 ) -> dict[str, str]:
     guards: dict[str, str] = {}
     for mod in fn.modifiers:
@@ -1990,6 +2268,7 @@ def _extract_direct_guards(
             guards.setdefault(gkey, glabel)
 
     conds = _extract_inline_guard_conditions(fn.body_masked)
+    fn_param_names = {p.name for p in fn.params if p.name}
     all_cond_idents: set[str] = set()
     for cond in conds:
         c_idents = set(_IDENT_RE.findall(cond))
@@ -2001,10 +2280,17 @@ def _extract_direct_guards(
         if "timestamp" in c_idents and (c_idents & _DEADLINE_IDENTS):
             guards.setdefault("deadline", "deadline check")
         # 0-arg contract-local view/pure invariant predicate called inside guard condition
-        for cm in re.finditer(r"(?<![A-Za-z0-9_$.])([A-Za-z_$][A-Za-z0-9_$]*)\s*\(\s*\)", cond):
-            hname = cm.group(1)
-            if hname in zero_arg_view_helpers and hname not in _GENERIC_VIEW_HELPERS:
-                guards.setdefault(f"helper:{hname}", f"{hname}() check")
+        for clause in re.split(r"&&|\|\|", cond):
+            clause_idents = set(_IDENT_RE.findall(clause))
+            for cm in re.finditer(r"(?<![A-Za-z0-9_$.])([A-Za-z_$][A-Za-z0-9_$]*)\s*\(\s*\)", clause):
+                hname = cm.group(1)
+                if hname in zero_arg_view_helpers and hname not in _GENERIC_VIEW_HELPERS:
+                    gkey = f"helper:{hname}"
+                    guards.setdefault(gkey, f"{hname}() check")
+                    if out_param_helper_deps is not None and fn_param_names:
+                        matched_params = clause_idents & fn_param_names
+                        if matched_params and re.search(r"(?:<=|>=|<|>|==|!=)", clause):
+                            out_param_helper_deps.setdefault(gkey, set()).update(matched_params)
 
     # Also recognize `x = helper(); ... if (x ...) revert` local-variable aliasing of 0-arg view helpers
     if all_cond_idents and zero_arg_view_helpers:
@@ -2048,6 +2334,13 @@ def _extract_direct_guards(
         and (_TIMELOCK_MOD_RE.search(fn.name) or _TIMELOCK_DATA_RE.search(fn.body_masked))
     ):
         guards.setdefault("caller_auth", "timelock auth")
+
+    # Alternate caller-auth barrier inside `if (msg.sender != owner) { ... }` (e.g., LSP20 _verifyCall / delegate auth)
+    if (
+        "caller_auth" not in guards
+        and _has_conditional_caller_auth_barrier(fn, all_fns_by_name, contracts_by_name)
+    ):
+        guards.setdefault("caller_auth", "alternate caller auth")
 
     # Satisfy custom state-gate modifiers when the same underlying state flag is checked inline
     for gkey, req_idents in custom_mod_inline_idents.items():
@@ -2696,28 +2989,9 @@ def _detect_sibling_guard_asymmetry(
     mutable_vars = {
         name: sv for name, sv in all_vars.items() if not sv.is_constant and not sv.is_immutable
     }
-    modifier_defs = _collect_ancestor_modifiers(contract, contracts_by_name)
-
-    # Index all contract + ancestor functions by name for helper/delegation resolution
-    all_fns_by_name: dict[str, list[SolFunctionFact]] = {}
-    for fn in contract.functions:
-        all_fns_by_name.setdefault(fn.name, []).append(fn)
-    for name, fns in ancestor_fns.items():
-        all_fns_by_name.setdefault(name, []).extend(fns)
-
-    zero_arg_view_helpers = frozenset(
-        fn.name
-        for fns in all_fns_by_name.values()
-        for fn in fns
-        if fn.has_body and fn.mutability in ("view", "pure") and len(fn.params) == 0
+    all_fns_by_name, modifier_defs, zero_arg_view_helpers, custom_mod_inline_idents = _build_contract_guard_ctx(
+        contract, contracts_by_name, ancestor_fns
     )
-
-    # Pre-collect inline-equivalent state identifiers for custom contract-defined modifiers
-    custom_mod_inline_idents: dict[str, frozenset[str]] = {}
-    for mod_name in modifier_defs:
-        classified = _classify_modifier_guard(mod_name, modifier_defs)
-        if classified is not None and classified[0].startswith("mod:") and classified[2]:
-            custom_mod_inline_idents[classified[0]] = classified[2]
 
     # Identify intra-contract/library internal/private helpers that mutate state or storage params
     mutating_internal_helpers: set[str] = set()
@@ -2780,6 +3054,7 @@ def _detect_sibling_guard_asymmetry(
     direct_uncond_sync_cache: dict[int, dict[str, str]] = {}
     direct_any_sync_cache: dict[int, set[str]] = {}
     direct_storage_vars_cache: dict[int, dict[str, str]] = {}
+    direct_param_helper_deps_cache: dict[int, dict[str, set[str]]] = {}
 
     def _storage_mutated_surfaces(fn: SolFunctionFact, svars: Mapping[str, str]) -> set[str]:
         out: set[str] = set()
@@ -2814,9 +3089,17 @@ def _detect_sibling_guard_asymmetry(
             return
         svars = _extract_storage_vars(fn)
         direct_storage_vars_cache[fid] = svars
+        phelper_deps: dict[str, set[str]] = {}
         direct_guards_cache[fid] = _extract_direct_guards(
-            fn, modifier_defs, zero_arg_view_helpers, custom_mod_inline_idents
+            fn,
+            modifier_defs,
+            zero_arg_view_helpers,
+            custom_mod_inline_idents,
+            all_fns_by_name=all_fns_by_name,
+            contracts_by_name=contracts_by_name,
+            out_param_helper_deps=phelper_deps,
         )
+        direct_param_helper_deps_cache[fid] = phelper_deps
         prim, reent = _extract_direct_surfaces(fn, mutable_vars, all_vars)
         if is_library:
             prim |= _storage_mutated_surfaces(fn, svars)
@@ -2852,18 +3135,21 @@ def _detect_sibling_guard_asymmetry(
     eff_ext_call: dict[int, bool] = {}
     eff_user_scoped: dict[int, bool] = {}
 
-    for fn in eligible:
+    def _resolve_fn_facts(fn: SolFunctionFact) -> None:
+        fid = id(fn)
+        if fid in eff_guards:
+            return
         _ensure_direct(fn)
-        guards = dict(direct_guards_cache[id(fn)])
-        for sk, sl in direct_uncond_sync_cache[id(fn)].items():
+        guards = dict(direct_guards_cache[fid])
+        for sk, sl in direct_uncond_sync_cache[fid].items():
             guards.setdefault(sk, sl)
-        any_sync = set(direct_any_sync_cache[id(fn)])
-        prim, reent = set(direct_surfaces_cache[id(fn)][0]), set(direct_surfaces_cache[id(fn)][1])
-        has_ext = direct_ext_cache[id(fn)]
-        user_scoped = direct_user_scoped_cache[id(fn)]
+        any_sync = set(direct_any_sync_cache[fid])
+        prim, reent = set(direct_surfaces_cache[fid][0]), set(direct_surfaces_cache[fid][1])
+        has_ext = direct_ext_cache[fid]
+        user_scoped = direct_user_scoped_cache[fid]
 
         # 1) Guard & unconditional sync inheritance via unconditional intra-contract / inherited calls (depth <= 2)
-        g_visited: set[int] = {id(fn)}
+        g_visited: set[int] = {fid}
         g_frontier: list[tuple[SolFunctionFact, int]] = [(fn, 0)]
         while g_frontier:
             cur, depth = g_frontier.pop(0)
@@ -2883,7 +3169,7 @@ def _detect_sibling_guard_asymmetry(
                     g_frontier.append((cand, depth + 1))
 
         # 2) Surface, conditional-sync satisfaction & external-call propagation via internal/private helpers (depth <= 2)
-        s_visited: set[int] = {id(fn)}
+        s_visited: set[int] = {fid}
         s_frontier: list[tuple[SolFunctionFact, int]] = [(fn, 0)]
         while s_frontier:
             cur, depth = s_frontier.pop(0)
@@ -2911,12 +3197,15 @@ def _detect_sibling_guard_asymmetry(
                         user_scoped = True
                     s_frontier.append((cand, depth + 1))
 
-        eff_guards[id(fn)] = guards
-        eff_any_sync[id(fn)] = any_sync
-        eff_surfaces[id(fn)] = prim
-        eff_reent_surfaces[id(fn)] = prim | reent
-        eff_ext_call[id(fn)] = has_ext
-        eff_user_scoped[id(fn)] = user_scoped
+        eff_guards[fid] = guards
+        eff_any_sync[fid] = any_sync
+        eff_surfaces[fid] = prim
+        eff_reent_surfaces[fid] = prim | reent
+        eff_ext_call[fid] = has_ext
+        eff_user_scoped[fid] = user_scoped
+
+    for fn in eligible:
+        _resolve_fn_facts(fn)
 
     if collect_cross_lib and cross_lib_collector is not None:
         for fn in eligible:
@@ -3053,12 +3342,103 @@ def _detect_sibling_guard_asymmetry(
                 return True
         return False
 
-    def _is_exempt(fn: SolFunctionFact, gkey: str, guarded_peers: Iterable[SolFunctionFact] = ()) -> bool:
+    def _delegated_helpers_enforce_guard(
+        fn: SolFunctionFact,
+        gkey: str,
+        surface: str | None,
+        depth: int = 0,
+        visited: set[int] | None = None,
+    ) -> bool:
+        if not (
+            gkey in {"reentrancy", "caller_auth", "not_paused"}
+            or gkey.startswith(("mod:", "helper:"))
+        ):
+            return False
+        _resolve_fn_facts(fn)
+        if depth > 0 and gkey in eff_guards[id(fn)]:
+            return True
+        if depth >= 2:
+            return False
+        d_prim, d_reent = direct_surfaces_cache[id(fn)]
+        if gkey == "reentrancy":
+            if direct_ext_cache[id(fn)]:
+                return False
+            if surface is not None and surface in (d_prim | d_reent):
+                return False
+        else:
+            if surface is not None and surface in d_prim:
+                return False
+        seen = visited if visited is not None else set()
+        seen.add(id(fn))
+        relevant: list[SolFunctionFact] = []
+        for call in fn.calls:
+            if call.target_expr is not None:
+                continue
+            for cand in all_fns_by_name.get(call.callee_name, ()):
+                if not cand.has_body or cand.visibility not in ("internal", "private"):
+                    continue
+                _resolve_fn_facts(cand)
+                cand_surfs = eff_reent_surfaces[id(cand)] if gkey == "reentrancy" else eff_surfaces[id(cand)]
+                touches_surface = (surface in cand_surfs) if surface is not None else bool(cand_surfs)
+                if touches_surface or (gkey == "reentrancy" and eff_ext_call[id(cand)]):
+                    relevant.append(cand)
+        if not relevant:
+            return False
+        return all(
+            id(cand) not in seen
+            and _delegated_helpers_enforce_guard(cand, gkey, surface, depth + 1, seen | {id(cand)})
+            for cand in relevant
+        )
+
+    def _param_tokens(name: str) -> set[str]:
+        parts = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name.lstrip("_")).lower().split("_")
+        return {tok for tok in parts if len(tok) >= 2}
+
+    def _param_type_family(type_str: str) -> str:
+        t = type_str.strip().lower()
+        if t.startswith(("uint", "int")):
+            return "int"
+        if t.startswith("address"):
+            return "address"
+        if t.startswith("bytes"):
+            return "bytes"
+        if t.startswith("bool"):
+            return "bool"
+        return t
+
+    _SYNONYM_GROUPS = (
+        frozenset({"amt", "amount", "assets", "shares", "value"}),
+        frozenset({"index", "idx"}),
+    )
+
+    def _params_compatible(fp: SolParamFact, cp: SolParamFact) -> bool:
+        if not fp.name or not cp.name:
+            return False
+        if _param_type_family(fp.type_str) != _param_type_family(cp.type_str):
+            return False
+        fn_norm = fp.name.lstrip("_").lower()
+        cn_norm = cp.name.lstrip("_").lower()
+        if fn_norm == cn_norm:
+            return True
+        ft = _param_tokens(fp.name)
+        ct = _param_tokens(cp.name)
+        if ft & ct:
+            return True
+        return any((ft & grp) and (ct & grp) for grp in _SYNONYM_GROUPS)
+
+    def _is_exempt(
+        fn: SolFunctionFact,
+        gkey: str,
+        guarded_peers: Iterable[SolFunctionFact] = (),
+        surface: str | None = None,
+    ) -> bool:
         low_name = fn.name.lstrip("_").lower()
         if low_name in _PUBLIC_CALLBACK_OR_INIT_NAMES or low_name.startswith(("init", "initialize", "reinitialize")):
             return True
         if gkey == "reentrancy":
             if not eff_ext_call[id(fn)]:
+                return True
+            if _delegated_helpers_enforce_guard(fn, gkey, surface):
                 return True
             if "caller_auth" in eff_guards[id(fn)] and guarded_peers:
                 if not any("caller_auth" in eff_guards[id(p)] for p in guarded_peers):
@@ -3069,6 +3449,8 @@ def _detect_sibling_guard_asymmetry(
                 return True
             if any(m.lower() in {"whenpaused", "onlypaused", "onlywhenpaused", "ifpaused", "whilepaused"} for m in fn.modifiers):
                 return True
+            if _delegated_helpers_enforce_guard(fn, gkey, surface):
+                return True
             if "caller_auth" in eff_guards[id(fn)] and guarded_peers:
                 if not any("caller_auth" in eff_guards[id(p)] for p in guarded_peers):
                     return True
@@ -3077,6 +3459,8 @@ def _detect_sibling_guard_asymmetry(
             if eff_user_scoped[id(fn)]:
                 return True
             if _is_time_gated_finalizer(fn):
+                return True
+            if _delegated_helpers_enforce_guard(fn, gkey, surface):
                 return True
             if low_name.startswith("permissionless"):
                 return True
@@ -3117,9 +3501,26 @@ def _detect_sibling_guard_asymmetry(
                 return True
             return False
         if gkey.startswith("mod:"):
-            return bool(_EMERGENCY_OR_PAUSE_FN_RE.search(fn.name))
+            return bool(_EMERGENCY_OR_PAUSE_FN_RE.search(fn.name)) or _delegated_helpers_enforce_guard(fn, gkey, surface)
         if gkey.startswith("helper:"):
-            return bool(_EMERGENCY_OR_PAUSE_FN_RE.search(fn.name))
+            if _EMERGENCY_OR_PAUSE_FN_RE.search(fn.name) or _CUSTOM_GATE_EXEMPT_RE.search(fn.name):
+                return True
+            if _delegated_helpers_enforce_guard(fn, gkey, surface):
+                return True
+            peers = [p for p in guarded_peers if gkey in direct_guards_cache.get(id(p), ())]
+            if peers and all(direct_param_helper_deps_cache.get(id(p), {}).get(gkey) for p in peers):
+                constrained = [
+                    param
+                    for p in peers
+                    for pname in direct_param_helper_deps_cache[id(p)][gkey]
+                    for param in p.params
+                    if param.name == pname
+                ]
+                if constrained and not any(
+                    _params_compatible(fp, cp) for fp in fn.params for cp in constrained
+                ):
+                    return True
+            return False
         return False
 
     # Collect missing-guard records keyed by `(fn_id, guard_key)` -> `(fn, guard_label, surfaces, peers)`
@@ -3163,7 +3564,7 @@ def _detect_sibling_guard_asymmetry(
                 continue
             guarded_ids = {id(f) for f in guarded}
             if gkey == "deadline":
-                applicable = [f for f in group if id(f) in guarded_ids or not _is_exempt(f, gkey, guarded)]
+                applicable = [f for f in group if id(f) in guarded_ids or not _is_exempt(f, gkey, guarded, surface=surface)]
                 denom = len(applicable)
                 if denom < 3 or len(guarded) * 3 < denom * 2:
                     continue
@@ -3171,7 +3572,7 @@ def _detect_sibling_guard_asymmetry(
             else:
                 if len(guarded) * 3 < n * 2:
                     continue
-                targets = [f for f in group if id(f) not in guarded_ids and not _is_exempt(f, gkey, guarded)]
+                targets = [f for f in group if id(f) not in guarded_ids and not _is_exempt(f, gkey, guarded, surface=surface)]
             peer_names = sorted({f.name for f in guarded})
             for fn in targets:
                 _record_hit(fn, gkey, guard_labels[gkey], surface, peer_names)
@@ -3212,7 +3613,7 @@ def _detect_sibling_guard_asymmetry(
                         shared = shared_reent if gkey == "reentrancy" else shared_prim
                         if not shared:
                             continue
-                        if _is_exempt(target_fn, gkey, (guarded_fn,)):
+                        if _is_exempt(target_fn, gkey, (guarded_fn,), surface=sorted(shared)[0]):
                             continue
                         _record_hit(target_fn, gkey, glabel, sorted(shared)[0], (guarded_fn.name,))
 
@@ -3245,7 +3646,7 @@ def _detect_sibling_guard_asymmetry(
                             or gkey.startswith("sync:")
                         ):
                             continue
-                        if _is_exempt(newer_fn, gkey, (base_fn,)):
+                        if _is_exempt(newer_fn, gkey, (base_fn,), surface=sorted(shared)[0] if shared else None):
                             continue
                         _record_hit(newer_fn, gkey, glabel, surf_label, (base_fn.name,))
 
@@ -3444,7 +3845,7 @@ def audit_solidity_workspace(
             for fn in contract.functions:
                 findings.extend(_detect_try_catch_sinks(path, contract, fn))
                 findings.extend(_detect_unused_params(path, contract, fn, ancestor_fns, raw_lines))
-            findings.extend(_detect_wrapper_and_override_drops(path, contract, ancestor_fns))
+            findings.extend(_detect_wrapper_and_override_drops(path, contract, ancestor_fns, contracts_by_name))
             findings.extend(_detect_vault_rounding_asymmetry(path, contract, ancestor_fns))
             findings.extend(
                 _detect_sibling_guard_asymmetry(
