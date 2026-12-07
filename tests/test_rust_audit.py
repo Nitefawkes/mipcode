@@ -5,11 +5,19 @@ import builtins
 import json
 import sys
 
+import pytest
+
 from mipdelta import cli
 from mipdelta.rust_audit import RustAstUnavailableError, audit_rust_workspace, audit_rust_workspace_with_diagnostics
 
 
+def _require_tree_sitter_rust() -> None:
+    pytest.importorskip("tree_sitter")
+    pytest.importorskip("tree_sitter_rust")
+
+
 def test_openhuman_7719_tool_delegation_omission_and_fixed_control():
+    _require_tree_sitter_rust()
     trait_src = """
 pub trait Tool {
     fn name(&self) -> &str;
@@ -63,6 +71,7 @@ impl<T: Tool> Tool for CanonicalSharedToolAdapter<T> {
 
 
 def test_non_delegating_impl_does_not_alert():
+    _require_tree_sitter_rust()
     src = """
 pub trait Handler {
     fn handle(&self) -> i32;
@@ -114,6 +123,7 @@ def test_missing_tree_sitter_rust_fails_gracefully_with_exit_2(monkeypatch, tmp_
 
 
 def test_skips_self_derived_defaults_while_flagging_policy_defaults():
+    _require_tree_sitter_rust()
     src = """
 pub trait ClientTrait {
     fn status(&self) -> bool;
@@ -174,12 +184,14 @@ impl<C: ClientTrait> ClientTrait for WrappedClient<C> {
 
 
 def test_impl_builder_and_used_input():
+    _require_tree_sitter_rust()
     src = "impl Desk { async fn layout(&self, cfg: PageSettings){ Print::new().margin(3).build(); } }"
     assert [f.detector for f in audit_rust_workspace({"paper.rs": src})] == ["rust_unused_builder_option"]
     assert not audit_rust_workspace({"paper.rs": src.replace("margin(3)", "margin(cfg.margin)")})
 
 
 def test_enum_sibling_needs_same_collection_and_forwarded_value():
+    _require_tree_sitter_rust()
     src = """impl Printer {
     fn a(&self,o:Cfg){for (k,v) in o.tags.iter(){ b=match k{
     Tag::Hue=>b.hue(v),Tag::Mix=>b.mix(v),_=>b};}}
@@ -192,6 +204,7 @@ def test_enum_sibling_needs_same_collection_and_forwarded_value():
 
 
 def test_branching_default_requires_trait_and_delegated_accessor():
+    _require_tree_sitter_rust()
     trait = """trait Canvas {fn scale(&self)->u8;fn name(&self)->String;
     fn width(&self,_page:Page)->u8 {if self.scale()>1 {80} else {40}}}"""
     impl = """impl Canvas for Wrapped {fn scale(&self)->u8{self.inner.scale()}
@@ -205,6 +218,7 @@ def test_branching_default_requires_trait_and_delegated_accessor():
 
 
 def test_rust_syntax_error_reports_byte_offset_line():
+    _require_tree_sitter_rust()
     src = "fn ok() {}\nfn broken( {\n"
     findings, errors = audit_rust_workspace_with_diagnostics({"bad.rs": src})
     assert findings == []

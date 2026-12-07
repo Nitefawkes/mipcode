@@ -64,8 +64,8 @@ def test_github_action_yaml_is_coherent():
     text = action_path.read_text(encoding="utf-8")
     assert 'using: "composite"' in text
     assert "mip-delta" in text
-    assert "--format github" in text
-    for mode in ("check-git", "check-merge", "audit-repo", "audit-solidity"):
+    assert ("--format json" in text and "::warning file=" in text) or "--format github" in text
+    for mode in ("check-git", "check-merge", "audit-repo", "audit-solidity", "audit-anchor", "audit-rust"):
         assert mode in text
 
 
