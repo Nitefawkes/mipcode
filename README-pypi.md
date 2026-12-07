@@ -4,9 +4,11 @@
 
 MipCode's `mip-delta` command checks Python changes for call sites, wrappers,
 and overrides that may need to change with them. It can also review a Python
-repository snapshot, run structural and fork-vs-upstream checks on Solidity
-source, and check Solana/Anchor `#[derive(Accounts)]` constraint symmetry.
-This is a research preview. Findings are prompts for review.
+repository snapshot, run structural, ERC-4626 rounding, and fork-vs-upstream
+checks on Solidity source, check Solana/Anchor `#[derive(Accounts)]` constraint
+symmetry, and optionally run Rust trait/option delegation checks (`[ast]`),
+OpenAPI-to-FastAPI comparisons (`[api]`), or named signer/role proofs
+(`--auth-obligations`, `[auth-evidence]`). Findings are prompts for review.
 
 ## Install
 
@@ -15,6 +17,7 @@ dependencies. Install Git for Python repository auditing and Git comparisons.
 
 ```sh
 python -m pip install coherion-mipcode
+# Optional extras: "coherion-mipcode[ast]", "coherion-mipcode[api]", "coherion-mipcode[auth-evidence]"
 mip-delta --version
 ```
 
@@ -44,10 +47,16 @@ Compare a Solidity fork against its upstream contracts (research preview):
 mip-delta --fork-diff --upstream upstream_contracts/ --root fork_contracts/
 ```
 
-For a Solana/Anchor Rust program workspace (research preview):
+For a Solana/Anchor Rust program workspace:
 
 ```sh
 mip-delta --root programs/ --audit-anchor
+```
+
+For general Rust trait/builder delegation checks (with `[ast]` installed):
+
+```sh
+mip-delta --root crates/ --audit-rust
 ```
 
 These commands analyze source locally. Runtime observation with
