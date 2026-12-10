@@ -1,7 +1,7 @@
 {
   "experiment": "daily_python_sweep_v069_20261209",
   "mipdelta_sha": "eafffd9fd922",
-  "notes": "Mission Control Python batch batch_96ed699c at mipcode commit eafffd9fd922 (6 repository scan attempts: 4 completed cleanly and 2 ended incomplete with partial coverage; 4 further attempts had no preview available and were skipped).",
+  "notes": "Mission Control Python batch batch_96ed699c at mipcode commit eafffd9fd922 (6 repository scan attempts: 4 completed cleanly and 2 ended incomplete (1 could not decode some files, 1 could not parse some files, 1 skipped symbolic links; a repository can list more than one reason); 4 further attempts had no preview available and were skipped). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
   "totals": {
     "repositories": 6,
     "repositories_silent": 5,

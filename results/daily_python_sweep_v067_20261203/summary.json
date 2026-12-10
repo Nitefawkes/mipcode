@@ -1,7 +1,7 @@
 {
   "experiment": "daily_python_sweep_v067_20261203",
   "mipdelta_sha": "7917c4159080",
-  "notes": "Mission Control Python batch batch_f9b34b2a at mipcode commit 7917c4159080 (3 repository scan attempts: 3 completed cleanly).",
+  "notes": "Mission Control Python batch batch_f9b34b2a at mipcode commit 7917c4159080 (3 repository scan attempts: 3 completed cleanly). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
   "totals": {
     "repositories": 3,
     "repositories_silent": 2,
