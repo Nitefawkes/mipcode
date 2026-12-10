@@ -1,0 +1,80 @@
+{
+  "experiment": "daily_python_sweep_v069_20261209",
+  "mipdelta_sha": "eafffd9fd922",
+  "notes": "Mission Control Python batch batch_96ed699c at mipcode commit eafffd9fd922 (6 repository scan attempts: 4 completed cleanly and 2 ended incomplete with partial coverage; 4 further attempts had no preview available and were skipped).",
+  "totals": {
+    "repositories": 6,
+    "repositories_silent": 5,
+    "repositories_flagged": 1,
+    "files_scanned": 1660,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "hydra-db/selfgraph",
+      "url": "https://github.com/hydra-db/selfgraph",
+      "head_sha": "6f00b6a3bb7fd2654bdc0ca55d30941f119b5c94",
+      "status": "incomplete",
+      "files_scanned": 253,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "google/orbax",
+      "url": "https://github.com/google/orbax",
+      "head_sha": "bbc965568a097ca2c467c8b85e30a205ebdc5457",
+      "status": "completed",
+      "files_scanned": 615,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "cisco-ai-defense/mcp-scanner",
+      "url": "https://github.com/cisco-ai-defense/mcp-scanner",
+      "head_sha": "a0ef4521052b55501ab31c85babe9872d417de44",
+      "status": "completed",
+      "files_scanned": 391,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "compiler-explorer/infra",
+      "url": "https://github.com/compiler-explorer/infra",
+      "head_sha": "85e58113cc90ccb9d41d204dfda92c276526b7e3",
+      "status": "incomplete",
+      "files_scanned": 228,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "McCloudS/subgen",
+      "url": "https://github.com/McCloudS/subgen",
+      "head_sha": "708837c5d82bb6937cb00e0cb0ba2ba69fd03954",
+      "status": "completed",
+      "files_scanned": 29,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "ArduPilot/pymavlink",
+      "url": "https://github.com/ArduPilot/pymavlink",
+      "head_sha": "2f3acabb87734d87d1e34e00a5c7b7851e1bca9e",
+      "status": "completed",
+      "files_scanned": 144,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "distance_two",
+          "path": "mavextra.py",
+          "start_line": 564,
+          "end_line": 564,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper distance_two calls _distance_two without forwarding optional parameter horizontal"
+          ]
+        }
+      ]
+    }
+  ]
+}

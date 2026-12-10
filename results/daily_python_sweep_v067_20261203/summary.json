@@ -1,0 +1,53 @@
+{
+  "experiment": "daily_python_sweep_v067_20261203",
+  "mipdelta_sha": "7917c4159080",
+  "notes": "Mission Control Python batch batch_f9b34b2a at mipcode commit 7917c4159080 (3 repository scan attempts: 3 completed cleanly).",
+  "totals": {
+    "repositories": 3,
+    "repositories_silent": 2,
+    "repositories_flagged": 1,
+    "files_scanned": 117,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "cybergalactic/PythonVehicleSimulator",
+      "url": "https://github.com/cybergalactic/PythonVehicleSimulator",
+      "head_sha": "85a47da8d861f715e217d1803539b8eb7fcfe5b6",
+      "status": "completed",
+      "files_scanned": 25,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jrz97619761/test-model-thing",
+      "url": "https://github.com/jrz97619761/test-model-thing",
+      "head_sha": "7e3d93afa0de7b8de59c4b4189180ddf479db074",
+      "status": "completed",
+      "files_scanned": 31,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "yihaosun1124/OfflineRL-Kit",
+      "url": "https://github.com/yihaosun1124/OfflineRL-Kit",
+      "head_sha": "ddde3c226509efe566aa1fdde730cc8eb5a3b5ee",
+      "status": "completed",
+      "files_scanned": 61,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "SequenceDataset.__init__",
+          "path": "offlinerlkit/utils/load_dataset.py",
+          "start_line": 88,
+          "end_line": 137,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter max_ep_len is only stored on self.max_ep_len, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    }
+  ]
+}

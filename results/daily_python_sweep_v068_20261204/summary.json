@@ -1,0 +1,71 @@
+{
+  "experiment": "daily_python_sweep_v068_20261204",
+  "mipdelta_sha": "c11904033132",
+  "notes": "Mission Control Python batch batch_09eeee15 at mipcode commit c11904033132 (5 repository scan attempts: 3 completed cleanly and 2 ended incomplete with partial coverage).",
+  "totals": {
+    "repositories": 5,
+    "repositories_silent": 4,
+    "repositories_flagged": 1,
+    "files_scanned": 368,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "lark-parser/lark",
+      "url": "https://github.com/lark-parser/lark",
+      "head_sha": "5776dc5121311998408abeac53397cab7730dff9",
+      "status": "incomplete",
+      "files_scanned": 91,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "getsentry/responses",
+      "url": "https://github.com/getsentry/responses",
+      "head_sha": "7b247c346828f26dccda1e2156db517854172052",
+      "status": "completed",
+      "files_scanned": 11,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dbrattli/Expression",
+      "url": "https://github.com/dbrattli/Expression",
+      "head_sha": "da44889bfd0587658de8955317a4ebf6ccb43330",
+      "status": "incomplete",
+      "files_scanned": 106,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "py-mine/mcstatus",
+      "url": "https://github.com/py-mine/mcstatus",
+      "head_sha": "166729bd20a55b17557c0b0c079d679ac53895ab",
+      "status": "completed",
+      "files_scanned": 81,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jasonacox/tinytuya",
+      "url": "https://github.com/jasonacox/tinytuya",
+      "head_sha": "d2cad27f485ca89481cb2c51a3dbf07d1fcb6eff",
+      "status": "completed",
+      "files_scanned": 79,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "wizard",
+          "path": "tinytuya/wizard.py",
+          "start_line": 293,
+          "end_line": 293,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper wizard calls poll_and_display without forwarding optional parameter discover"
+          ]
+        }
+      ]
+    }
+  ]
+}

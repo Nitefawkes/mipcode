@@ -1,0 +1,57 @@
+{
+  "experiment": "daily_python_sweep_v067_20261202",
+  "mipdelta_sha": "7917c4159080",
+  "notes": "Mission Control Python batch batch_80d9c391 at mipcode commit 7917c4159080 (1 repository scan attempts: 1 ended incomplete with partial coverage).",
+  "totals": {
+    "repositories": 1,
+    "repositories_silent": 0,
+    "repositories_flagged": 1,
+    "files_scanned": 33,
+    "stage1_findings": 3
+  },
+  "repositories": [
+    {
+      "repo": "ultralytics/yolov3",
+      "url": "https://github.com/ultralytics/yolov3",
+      "head_sha": "d6a6c6ad02b45b3e98ad10b496a50986a5e7d9bf",
+      "status": "incomplete",
+      "files_scanned": 33,
+      "stage1_findings_count": 3,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "test",
+          "path": "benchmarks.py",
+          "start_line": 150,
+          "end_line": 150,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper test calls select_device without forwarding optional parameter batch_size"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "test",
+          "path": "benchmarks.py",
+          "start_line": 156,
+          "end_line": 156,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper test calls run without forwarding optional parameter batch_size"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "test",
+          "path": "benchmarks.py",
+          "start_line": 156,
+          "end_line": 156,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper test calls run without forwarding optional parameter data"
+          ]
+        }
+      ]
+    }
+  ]
+}

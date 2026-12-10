@@ -1,0 +1,79 @@
+{
+  "experiment": "solidity_scan_v067_20261203",
+  "mipdelta_sha": "7917c4159080",
+  "notes": "Mission Control Solidity single-repository scan scan_bf6e91ae at mipcode commit 7917c4159080 (1 repository scan attempts: 1 hit the 256-file budget limit).",
+  "totals": {
+    "repositories": 1,
+    "repositories_silent": 0,
+    "repositories_flagged": 1,
+    "files_scanned": 256,
+    "stage1_findings": 5
+  },
+  "repositories": [
+    {
+      "repo": "across-protocol/contracts",
+      "url": "https://github.com/across-protocol/contracts",
+      "head_sha": "6e002ad112333a4a57a93da9235c674c27da93c9",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 5,
+      "findings": [
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "MulticallHandler.handleV3AcrossMessage",
+          "path": "contracts/handlers/MulticallHandler.sol",
+          "start_line": 71,
+          "end_line": 86,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing onlySelf enforced by sibling(s) attemptCalls, drainLeftoverTokens, makeCallWithBalance on ETH transfer"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "SpokePool.requestSlowFill",
+          "path": "contracts/spoke-pools/SpokePool.sol",
+          "start_line": 1157,
+          "end_line": 1188,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing getCurrentTime() check enforced by sibling(s) adapterExecuteAcrossV5, executeAcrossV5, executeSlowRelayLeaf (+2) on fillStatuses"
+          ]
+        },
+        {
+          "detector": "state_sink_review",
+          "symbol": "ArbitraryEVMFlowExecutor.BPS_TOTAL_PRECISION",
+          "path": "contracts/periphery/mintburn/ArbitraryEVMFlowExecutor.sol",
+          "start_line": 46,
+          "end_line": 46,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "private constant BPS_TOTAL_PRECISION is declared in ArbitraryEVMFlowExecutor and never read in any method or modifier"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CreateSponsoredDeposit.runFull",
+          "path": "script/mintburn/cctp/createSponsoredDeposit.s.sol",
+          "start_line": 142,
+          "end_line": 178,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter deadlineOffset of CreateSponsoredDeposit.runFull is never read in body or modifiers"
+          ]
+        },
+        {
+          "detector": "sibling_guard_asymmetry",
+          "symbol": "MintableERC20.burn",
+          "path": "contracts/test/MockERC20.sol",
+          "start_line": 25,
+          "end_line": 27,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "missing allowance/operator auth enforced by sibling(s) burnFrom on _burn"
+          ]
+        }
+      ]
+    }
+  ]
+}
