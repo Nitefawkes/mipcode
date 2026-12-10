@@ -1,0 +1,1976 @@
+{
+  "experiment": "unseen_python_sweep",
+  "mipdelta_sha": "ecdf4b0d471b",
+  "notes": "Mission Control Python single-repository scans of unseen repositories created 2026-11-23 through 2026-11-27 at mipcode commit ecdf4b0d471b (187 repositories, one scan each: 187 completed cleanly). Only completed scans are included; repositories already in cold_audit are excluded; when a repository was scanned more than once the latest completed scan is kept. resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 187,
+    "repositories_silent": 172,
+    "repositories_flagged": 15,
+    "files_scanned": 13347,
+    "stage1_findings": 24
+  },
+  "repositories": [
+    {
+      "repo": "ag2ai/ag2",
+      "url": "https://github.com/ag2ai/ag2",
+      "head_sha": "db7194e8e26705381d9d23c402ba2bc5cadc67fa",
+      "status": "completed",
+      "files_scanned": 78,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "agentclientprotocol/python-sdk",
+      "url": "https://github.com/agentclientprotocol/python-sdk",
+      "head_sha": "382d6f924bc4ded1e0018bb3c3c1c65d32db372e",
+      "status": "completed",
+      "files_scanned": 122,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "AgileRL/AgileRL",
+      "url": "https://github.com/AgileRL/AgileRL",
+      "head_sha": "f772e27274be033efbbfadc6c6a2949b38c9c2fe",
+      "status": "completed",
+      "files_scanned": 142,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "agronholm/exceptiongroup",
+      "url": "https://github.com/agronholm/exceptiongroup",
+      "head_sha": "f47b5153ec6b08580bf1cb6473053ec9b98da438",
+      "status": "completed",
+      "files_scanned": 18,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "aio-libs/aiobotocore",
+      "url": "https://github.com/aio-libs/aiobotocore",
+      "head_sha": "3be9813894b348edae2b102270146eaa5c90de8c",
+      "status": "completed",
+      "files_scanned": 117,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "aio-libs/aiomysql",
+      "url": "https://github.com/aio-libs/aiomysql",
+      "head_sha": "ad9174cee93bae32c0335982cc6ae5c0a2ad134d",
+      "status": "completed",
+      "files_scanned": 54,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "aio-libs/aiosignal",
+      "url": "https://github.com/aio-libs/aiosignal",
+      "head_sha": "b55da3f4c404f7caa09ed9fa42419fc7ca9f32c3",
+      "status": "completed",
+      "files_scanned": 6,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "aio-libs/async-lru",
+      "url": "https://github.com/aio-libs/async-lru",
+      "head_sha": "c43b72733ec64e538584e5f7ec4c8faa4051934a",
+      "status": "completed",
+      "files_scanned": 20,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "aio-libs/frozenlist",
+      "url": "https://github.com/aio-libs/frozenlist",
+      "head_sha": "affdf2064e9a3e74651149abf93c6287bc363484",
+      "status": "completed",
+      "files_scanned": 14,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "aio-libs/multidict",
+      "url": "https://github.com/aio-libs/multidict",
+      "head_sha": "cc51105d805ff8e43ff306861bbec84b9cd06651",
+      "status": "completed",
+      "files_scanned": 61,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "aio-libs/yarl",
+      "url": "https://github.com/aio-libs/yarl",
+      "head_sha": "94d60012748284d85b502e0af05f96bedfdd0618",
+      "status": "completed",
+      "files_scanned": 66,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "alpacahq/alpaca-py",
+      "url": "https://github.com/alpacahq/alpaca-py",
+      "head_sha": "bcb514051ed51e7a4be0c1ff28a11a3441d1b063",
+      "status": "completed",
+      "files_scanned": 175,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "AnotiaWang/awesome-decision-models",
+      "url": "https://github.com/AnotiaWang/awesome-decision-models",
+      "head_sha": "4bd1d9a9e76f4f536f3e91aa0d1993a7d7e6bd1b",
+      "status": "completed",
+      "files_scanned": 1,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Ar9av/PaperOrchestra",
+      "url": "https://github.com/Ar9av/PaperOrchestra",
+      "head_sha": "fcf8a384f5495e82b650ce9af7152b7c9a95e0ea",
+      "status": "completed",
+      "files_scanned": 65,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "authlib/authlib",
+      "url": "https://github.com/authlib/authlib",
+      "head_sha": "c451e6d1238678231ee21e31964cc8ce34474a37",
+      "status": "completed",
+      "files_scanned": 243,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Azure-Samples/ai-rag-chat-evaluator",
+      "url": "https://github.com/Azure-Samples/ai-rag-chat-evaluator",
+      "head_sha": "800593355a342b90ade7b9cd074a5fce413b7946",
+      "status": "completed",
+      "files_scanned": 21,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "DiffApp.__init__",
+          "path": "src/evaltools/review/diff_app.py",
+          "start_line": 14,
+          "end_line": 20,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter changed is only stored on self.changed, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "batrachianai/toad",
+      "url": "https://github.com/batrachianai/toad",
+      "head_sha": "dd4f90e8b3700c3de80ad4b0eaa488ad0105e2c1",
+      "status": "completed",
+      "files_scanned": 111,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "BerriAI/litellm",
+      "url": "https://github.com/BerriAI/litellm",
+      "head_sha": "e7603a736a6dceff29d8e068e58445bf5e6b400c",
+      "status": "completed",
+      "files_scanned": 64,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Bogdanp/dramatiq",
+      "url": "https://github.com/Bogdanp/dramatiq",
+      "head_sha": "f9fa7da726262619e7d9d4569c5275d555ef5912",
+      "status": "completed",
+      "files_scanned": 121,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "BrianPugh/cyclopts",
+      "url": "https://github.com/BrianPugh/cyclopts",
+      "head_sha": "55c12ad41b92ba07799357602c2ae575268cf747",
+      "status": "completed",
+      "files_scanned": 238,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "burnash/gspread",
+      "url": "https://github.com/burnash/gspread",
+      "head_sha": "7ca71eaa4658320b89f82f49620dac6891986cdd",
+      "status": "completed",
+      "files_scanned": 19,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "carlmontanari/scrapli",
+      "url": "https://github.com/carlmontanari/scrapli",
+      "head_sha": "81cc4a0bbf5a2223276ba6cd1df5b105f5c8ea88",
+      "status": "completed",
+      "files_scanned": 73,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "DriverOptions.apply",
+          "path": "scrapli/ffi_options.py",
+          "start_line": 302,
+          "end_line": 341,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter logger_level is only stored on self.logger_level, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "celery/kombu",
+      "url": "https://github.com/celery/kombu",
+      "head_sha": "82619ff1bf141193c72fd412bc3494dbac3d58b2",
+      "status": "completed",
+      "files_scanned": 194,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Channel._get",
+          "path": "kombu/transport/pgmq.py",
+          "start_line": 555,
+          "end_line": 555,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Channel._get calls Channel._receive_messages without forwarding optional parameter timeout"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "charles-001/dolphie",
+      "url": "https://github.com/charles-001/dolphie",
+      "head_sha": "7522dd539390a71653a22ca0b197ed9bc8512e18",
+      "status": "completed",
+      "files_scanned": 86,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "chigwell/telegram-mcp",
+      "url": "https://github.com/chigwell/telegram-mcp",
+      "head_sha": "8941396455bb06a40bdb6aedd511ac570e0df99e",
+      "status": "completed",
+      "files_scanned": 158,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "CopilotKit/OpenTag",
+      "url": "https://github.com/CopilotKit/OpenTag",
+      "head_sha": "07f25a72c5f40bcad95d5f6077a119d667ee7586",
+      "status": "completed",
+      "files_scanned": 90,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "crewAIInc/crewAI",
+      "url": "https://github.com/crewAIInc/crewAI",
+      "head_sha": "d1aa368749f932311a6c1916e63a756877cab55a",
+      "status": "completed",
+      "files_scanned": 21,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "darrenburns/elia",
+      "url": "https://github.com/darrenburns/elia",
+      "head_sha": "3236532d20370317819d7023b832e9064c0e6eb0",
+      "status": "completed",
+      "files_scanned": 33,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "darrenburns/posting",
+      "url": "https://github.com/darrenburns/posting",
+      "head_sha": "32c45669032342cf9b95d5758af47a0d93de0ad7",
+      "status": "completed",
+      "files_scanned": 112,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "darrenburns/textual-autocomplete",
+      "url": "https://github.com/darrenburns/textual-autocomplete",
+      "head_sha": "a25ac59a65f7294d46d6942a10869006e17206ac",
+      "status": "completed",
+      "files_scanned": 18,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dateutil/dateutil",
+      "url": "https://github.com/dateutil/dateutil",
+      "head_sha": "261e2913961865300032cf30df1d59f4f0ff6f1a",
+      "status": "completed",
+      "files_scanned": 45,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dbader/schedule",
+      "url": "https://github.com/dbader/schedule",
+      "head_sha": "82a43db1b938d8fdf60103bd41f329e06c8d3651",
+      "status": "completed",
+      "files_scanned": 4,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dbcli/litecli",
+      "url": "https://github.com/dbcli/litecli",
+      "head_sha": "aa53bb0c1530cd1dfb30534babb0bf47df33c60a",
+      "status": "completed",
+      "files_scanned": 25,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dbcli/mycli",
+      "url": "https://github.com/dbcli/mycli",
+      "head_sha": "aad4da5c63c25cad7c9efe0893bc1b80b588ea49",
+      "status": "completed",
+      "files_scanned": 102,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dbcli/pgcli",
+      "url": "https://github.com/dbcli/pgcli",
+      "head_sha": "dc9ce9447e0fc005a347b75b7eb5d541e282b1c1",
+      "status": "completed",
+      "files_scanned": 63,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "DigitalShieldOfficial/USDT-Payment-Gateway",
+      "url": "https://github.com/DigitalShieldOfficial/USDT-Payment-Gateway",
+      "head_sha": "56822100dae3f4b6cf337a6e3a5ee81585268660",
+      "status": "completed",
+      "files_scanned": 6,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "django-haystack/pysolr",
+      "url": "https://github.com/django-haystack/pysolr",
+      "head_sha": "22535f35c3fa123684ce9b914d04eba030499106",
+      "status": "completed",
+      "files_scanned": 8,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "djdembeck/Audnexus.bundle",
+      "url": "https://github.com/djdembeck/Audnexus.bundle",
+      "head_sha": "4d204bf387e1a6ae844ebd2cc73b61db7540c11e",
+      "status": "completed",
+      "files_scanned": 6,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dmunozv04/iSponsorBlockTV",
+      "url": "https://github.com/dmunozv04/iSponsorBlockTV",
+      "head_sha": "ecc2ed01e52722c70efa5468dbd1a84f3ca4c638",
+      "status": "completed",
+      "files_scanned": 15,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dottxt-ai/outlines",
+      "url": "https://github.com/dottxt-ai/outlines",
+      "head_sha": "c52af8472c6fe8a607a733ec11b709476af77a96",
+      "status": "completed",
+      "files_scanned": 122,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "e2b-dev/code-interpreter",
+      "url": "https://github.com/e2b-dev/code-interpreter",
+      "head_sha": "88ee36e7550d29078e472808f9730ad9fec1a8f2",
+      "status": "completed",
+      "files_scanned": 72,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "ecederstrand/exchangelib",
+      "url": "https://github.com/ecederstrand/exchangelib",
+      "head_sha": "6a25a73aaf7fd9e88bc4c7afccb990300987005d",
+      "status": "completed",
+      "files_scanned": 126,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "emscripten-core/emsdk",
+      "url": "https://github.com/emscripten-core/emsdk",
+      "head_sha": "a7c808831a666cc903fedb906c171a718cd97341",
+      "status": "completed",
+      "files_scanned": 11,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "encode/httpcore",
+      "url": "https://github.com/encode/httpcore",
+      "head_sha": "10a658221deb38a4c5b16db55ab554b0bf731707",
+      "status": "completed",
+      "files_scanned": 55,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "erikrose/blessings",
+      "url": "https://github.com/erikrose/blessings",
+      "head_sha": "50655345d28627b6fe00210afa253ed0551c8dee",
+      "status": "completed",
+      "files_scanned": 5,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "fabric/fabric",
+      "url": "https://github.com/fabric/fabric",
+      "head_sha": "ded51893f02c33d2bc7c157624c44a039a952037",
+      "status": "completed",
+      "files_scanned": 49,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "falconry/falcon",
+      "url": "https://github.com/falconry/falcon",
+      "head_sha": "3e124c7b3489f856a8e5c9db0b3674b28ccf9b83",
+      "status": "completed",
+      "files_scanned": 102,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "fastapi-users/fastapi-users",
+      "url": "https://github.com/fastapi-users/fastapi-users",
+      "head_sha": "e9c57ff7ff2fd385bb0f6f795b524e9736b64290",
+      "status": "completed",
+      "files_scanned": 88,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "fastapi/fastapi-cli",
+      "url": "https://github.com/fastapi/fastapi-cli",
+      "head_sha": "a93728649bbab4f26a5216f420066695d3b2ee00",
+      "status": "completed",
+      "files_scanned": 66,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "fastapi/sqlmodel",
+      "url": "https://github.com/fastapi/sqlmodel",
+      "head_sha": "f56eb44235e9102c0a192c96fa14c1f960f52bb2",
+      "status": "completed",
+      "files_scanned": 16,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "feyninc/chonkie",
+      "url": "https://github.com/feyninc/chonkie",
+      "head_sha": "664454b689d68614bcfc0b1d57fc2a28b5862825",
+      "status": "completed",
+      "files_scanned": 125,
+      "stage1_findings_count": 2,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "WeaviateHandshake.__init__",
+          "path": "src/chonkie/handshakes/weaviate.py",
+          "start_line": 51,
+          "end_line": 181,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter batch_dynamic is only stored on self.batch_dynamic, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "WeaviateHandshake.__init__",
+          "path": "src/chonkie/handshakes/weaviate.py",
+          "start_line": 51,
+          "end_line": 181,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter batch_timeout_retries is only stored on self.batch_timeout_retries, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "firebase/firebase-admin-python",
+      "url": "https://github.com/firebase/firebase-admin-python",
+      "head_sha": "915d2fd1615aec5009779435050bf133bb8eae09",
+      "status": "completed",
+      "files_scanned": 85,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "frankie567/httpx-oauth",
+      "url": "https://github.com/frankie567/httpx-oauth",
+      "head_sha": "8570ab5bff5cf10c802abbcc9cb4f80de2510b16",
+      "status": "completed",
+      "files_scanned": 38,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "fsspec/filesystem_spec",
+      "url": "https://github.com/fsspec/filesystem_spec",
+      "head_sha": "3b32e8ff46d12594bc51af26d399aa35c518a907",
+      "status": "completed",
+      "files_scanned": 124,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "fsspec/s3fs",
+      "url": "https://github.com/fsspec/s3fs",
+      "head_sha": "dd194a3e4c46f424d51ef222af64b4e6d32b0184",
+      "status": "completed",
+      "files_scanned": 19,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "ggozad/oterm",
+      "url": "https://github.com/ggozad/oterm",
+      "head_sha": "77335b656c425517cd2bd3eb154c1e215038ee32",
+      "status": "completed",
+      "files_scanned": 96,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "gogoymh/auto-ontology-mcp",
+      "url": "https://github.com/gogoymh/auto-ontology-mcp",
+      "head_sha": "118e6a52d290c54eaeb2690817c88947ca114d0d",
+      "status": "completed",
+      "files_scanned": 46,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "google-gemini/gemini-skills",
+      "url": "https://github.com/google-gemini/gemini-skills",
+      "head_sha": "c4d0c62c1240e08a90546186bf320600ab6a039a",
+      "status": "completed",
+      "files_scanned": 4,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "google/adk-python",
+      "url": "https://github.com/google/adk-python",
+      "head_sha": "d2a60a21d4786791665dab728d26334b409ceea6",
+      "status": "completed",
+      "files_scanned": 174,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "grafana/alloy-scenarios",
+      "url": "https://github.com/grafana/alloy-scenarios",
+      "head_sha": "a98cbb8c03b2b6909bbeffeac9e19b3a0be1a3f1",
+      "status": "completed",
+      "files_scanned": 48,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "grantjenks/python-diskcache",
+      "url": "https://github.com/grantjenks/python-diskcache",
+      "head_sha": "ebfa37cd99d7ef716ec452ad8af4b4276a8e2233",
+      "status": "completed",
+      "files_scanned": 36,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "groq/groq-python",
+      "url": "https://github.com/groq/groq-python",
+      "head_sha": "55066d94acca028c3cb74e050f2711b80ade6298",
+      "status": "completed",
+      "files_scanned": 130,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "holoviz/panel",
+      "url": "https://github.com/holoviz/panel",
+      "head_sha": "a4e31b0c6a5a81ff0591348ac8ce8207ef632b7a",
+      "status": "completed",
+      "files_scanned": 20,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "huggingface/smolagents",
+      "url": "https://github.com/huggingface/smolagents",
+      "head_sha": "5107d3aec21d26ed808aabd95d93a63d4244226f",
+      "status": "completed",
+      "files_scanned": 72,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "RemotePythonExecutor.__init__",
+          "path": "src/smolagents/remote_executors.py",
+          "start_line": 70,
+          "end_line": 80,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter additional_imports is only stored on self.additional_imports, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "hydra-ecosystem/omegaconf",
+      "url": "https://github.com/hydra-ecosystem/omegaconf",
+      "head_sha": "05d916280576db29edacc7ba06956cd01d704a15",
+      "status": "completed",
+      "files_scanned": 115,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "hynek/environ-config",
+      "url": "https://github.com/hynek/environ-config",
+      "head_sha": "cfbd4a94cd911eef4f95e965a3f3203415c90c43",
+      "status": "completed",
+      "files_scanned": 19,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "hynek/stamina",
+      "url": "https://github.com/hynek/stamina",
+      "head_sha": "f0ee9c28b18cf07c2bb8c6c3a41b274cbf8638c9",
+      "status": "completed",
+      "files_scanned": 22,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "hynek/structlog",
+      "url": "https://github.com/hynek/structlog",
+      "head_sha": "08a42b4cf0772bd0844fbcc81fdb3a72ea8d1e6e",
+      "status": "completed",
+      "files_scanned": 48,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "hyperliquid-dex/hyperliquid-python-sdk",
+      "url": "https://github.com/hyperliquid-dex/hyperliquid-python-sdk",
+      "head_sha": "4e436273ab1bec32ca9cd78918f203daaf4fc0a5",
+      "status": "completed",
+      "files_scanned": 58,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jannikmi/timezonefinder",
+      "url": "https://github.com/jannikmi/timezonefinder",
+      "head_sha": "4ed1febdcf2d2852a31d3d4653adc91969cfefe9",
+      "status": "completed",
+      "files_scanned": 28,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jaraco/jaraco.collections",
+      "url": "https://github.com/jaraco/jaraco.collections",
+      "head_sha": "186fddf5572c5cf78a1b375eb60aee4f6ff2e9b0",
+      "status": "completed",
+      "files_scanned": 3,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jaraco/jaraco.context",
+      "url": "https://github.com/jaraco/jaraco.context",
+      "head_sha": "7d5dde550ad040a29cfa8f63bb8f0a5234c82691",
+      "status": "completed",
+      "files_scanned": 4,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jaraco/jaraco.functools",
+      "url": "https://github.com/jaraco/jaraco.functools",
+      "head_sha": "c675099fbf384a979ca8adb2949690c9c429d3de",
+      "status": "completed",
+      "files_scanned": 5,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jaraco/path",
+      "url": "https://github.com/jaraco/path",
+      "head_sha": "828c6919b9f0f48e61072be1cf104ec06d83e8e5",
+      "status": "completed",
+      "files_scanned": 7,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jquast/blessed",
+      "url": "https://github.com/jquast/blessed",
+      "head_sha": "12cdc8801c0eb4a1f84eba7315161616b2ee61b5",
+      "status": "completed",
+      "files_scanned": 103,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "kainctl/isd",
+      "url": "https://github.com/kainctl/isd",
+      "head_sha": "da51e79f0efd9ccb23307862820aa880064d810b",
+      "status": "completed",
+      "files_scanned": 10,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "karpetrosyan/hishel",
+      "url": "https://github.com/karpetrosyan/hishel",
+      "head_sha": "a2afd91ad34c25f2ace1e1b804e9d7bcbd1e2724",
+      "status": "completed",
+      "files_scanned": 54,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "kinnala/scikit-fem",
+      "url": "https://github.com/kinnala/scikit-fem",
+      "head_sha": "949a896f1ebdccb26f1c16b4e486c7d3617e56b5",
+      "status": "completed",
+      "files_scanned": 150,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Kludex/starlette",
+      "url": "https://github.com/Kludex/starlette",
+      "head_sha": "63d868e1b89063fa1059dafe239e41f924c33805",
+      "status": "completed",
+      "files_scanned": 84,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Kludex/uvicorn",
+      "url": "https://github.com/Kludex/uvicorn",
+      "head_sha": "1b16995ffef17e7914a261f3ed69f8b9e7c57269",
+      "status": "completed",
+      "files_scanned": 45,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "langchain-ai/langchain",
+      "url": "https://github.com/langchain-ai/langchain",
+      "head_sha": "e7d4b7e93c816218e2356c88d5775fe64880927f",
+      "status": "completed",
+      "files_scanned": 43,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "langchain-ai/langgraph",
+      "url": "https://github.com/langchain-ai/langgraph",
+      "head_sha": "c6335a4255dc1d8abc25a7677f9c072c7ab27b9c",
+      "status": "completed",
+      "files_scanned": 79,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "litestar-org/litestar-htmx",
+      "url": "https://github.com/litestar-org/litestar-htmx",
+      "head_sha": "e5c4e2fcdbb53b7bad1c469f1167a5684616d360",
+      "status": "completed",
+      "files_scanned": 21,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mahmoud/boltons",
+      "url": "https://github.com/mahmoud/boltons",
+      "head_sha": "d31d821d56c8f7756af9c30a864077f2e5855321",
+      "status": "completed",
+      "files_scanned": 66,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "Callpoint.__init__",
+          "path": "boltons/tbutils.py",
+          "start_line": 90,
+          "end_line": 97,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter module_name is only stored on self.module_name, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "mahmoud/glom",
+      "url": "https://github.com/mahmoud/glom",
+      "head_sha": "fd70d3051a6a1bcb5152ec2d8e2cdc8e852f95e6",
+      "status": "completed",
+      "files_scanned": 32,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "marshmallow-code/webargs",
+      "url": "https://github.com/marshmallow-code/webargs",
+      "head_sha": "8f336d5907b750cefa79f939f39ef9dfc1b75306",
+      "status": "completed",
+      "files_scanned": 48,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "maxcountryman/flask-login",
+      "url": "https://github.com/maxcountryman/flask-login",
+      "head_sha": "c8bba84b9ba6768e878317fc46c54bd13fa1ac07",
+      "status": "completed",
+      "files_scanned": 10,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "meilisearch/meilisearch-python",
+      "url": "https://github.com/meilisearch/meilisearch-python",
+      "head_sha": "809633e08077f5c0aaceaa98e20f76036813bca2",
+      "status": "completed",
+      "files_scanned": 85,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "michaelhly/solana-py",
+      "url": "https://github.com/michaelhly/solana-py",
+      "head_sha": "9233843111bec14c33726e3cb0fa4a985f50fe39",
+      "status": "completed",
+      "files_scanned": 53,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "microsoft/autogen",
+      "url": "https://github.com/microsoft/autogen",
+      "head_sha": "8390985108cb1e3881f5f7297765758d8ad2540c",
+      "status": "completed",
+      "files_scanned": 80,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Mirascope/mirascope",
+      "url": "https://github.com/Mirascope/mirascope",
+      "head_sha": "703b963191c17b0585bf49ec24f262f2fccd806d",
+      "status": "completed",
+      "files_scanned": 191,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "modelcontextprotocol/python-sdk",
+      "url": "https://github.com/modelcontextprotocol/python-sdk",
+      "head_sha": "77001c96f9507be0f4d009b83210a384a5e08bda",
+      "status": "completed",
+      "files_scanned": 136,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "more-itertools/more-itertools",
+      "url": "https://github.com/more-itertools/more-itertools",
+      "head_sha": "e3f79f4fde5f7c107f70a20730b17240a05ba99b",
+      "status": "completed",
+      "files_scanned": 10,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mosquito/aio-pika",
+      "url": "https://github.com/mosquito/aio-pika",
+      "head_sha": "ff973dc76bb4e8fa62d37dcbaa4b8239babaaf51",
+      "status": "completed",
+      "files_scanned": 88,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mosquito/aiormq",
+      "url": "https://github.com/mosquito/aiormq",
+      "head_sha": "087f28e07b4442310279b355a1713896392ff3cc",
+      "status": "completed",
+      "files_scanned": 29,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mwaskom/seaborn",
+      "url": "https://github.com/mwaskom/seaborn",
+      "head_sha": "c1cb287835852406691aed60ea0c62710f2c6b18",
+      "status": "completed",
+      "files_scanned": 48,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Nitefawkes/mipcode-action",
+      "url": "https://github.com/Nitefawkes/mipcode-action",
+      "head_sha": "4c8f94b804d28f5b4d224970b924fbcb5012e06c",
+      "status": "completed",
+      "files_scanned": 2,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "nonecap/nonecap-py",
+      "url": "https://github.com/nonecap/nonecap-py",
+      "head_sha": "b250dd1e0363e1e755e635c1972575f46c4d25f8",
+      "status": "completed",
+      "files_scanned": 12,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "NVIDIA/auto-ontology",
+      "url": "https://github.com/NVIDIA/auto-ontology",
+      "head_sha": "27118e4458a7e159e242e1a70c71a56c8891fc6e",
+      "status": "completed",
+      "files_scanned": 86,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "omnilib/aiosqlite",
+      "url": "https://github.com/omnilib/aiosqlite",
+      "head_sha": "9b127cecc7de843bf4f343b6da63b641866533fb",
+      "status": "completed",
+      "files_scanned": 11,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "openai/openai-agents-python",
+      "url": "https://github.com/openai/openai-agents-python",
+      "head_sha": "7f6f5ea075646ad13651fad96ac30b6e37da230b",
+      "status": "completed",
+      "files_scanned": 93,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pallets-eco/flask-caching",
+      "url": "https://github.com/pallets-eco/flask-caching",
+      "head_sha": "62a7a0462a491e51a4083bb87a368414e8727d20",
+      "status": "completed",
+      "files_scanned": 33,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pallets-eco/flask-classful",
+      "url": "https://github.com/pallets-eco/flask-classful",
+      "head_sha": "fb72d2d8a41bd39dfc46641d26a2a970028cbb23",
+      "status": "completed",
+      "files_scanned": 27,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pallets-eco/flask-sqlalchemy",
+      "url": "https://github.com/pallets-eco/flask-sqlalchemy",
+      "head_sha": "80ac6ef26bd12a6b5472a494d541a7d2442a38a4",
+      "status": "completed",
+      "files_scanned": 40,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pallets-eco/flask-wtf",
+      "url": "https://github.com/pallets-eco/flask-wtf",
+      "head_sha": "6116fcf4e2c3981a275dd41bcacd5450012babf3",
+      "status": "completed",
+      "files_scanned": 21,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pallets-eco/secure-cookie",
+      "url": "https://github.com/pallets-eco/secure-cookie",
+      "head_sha": "e06d58d068f2f6c4247886fca1a5afdfe140519e",
+      "status": "completed",
+      "files_scanned": 9,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pallets-eco/wtforms",
+      "url": "https://github.com/pallets-eco/wtforms",
+      "head_sha": "0b128269fbc7d6fabbb7e6fcc9f672d683229bfc",
+      "status": "completed",
+      "files_scanned": 84,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pallets-eco/wtforms-sqlalchemy",
+      "url": "https://github.com/pallets-eco/wtforms-sqlalchemy",
+      "head_sha": "de4a20bc725fead457bb9834cfdcb68aa67b31d3",
+      "status": "completed",
+      "files_scanned": 8,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pallets/itsdangerous",
+      "url": "https://github.com/pallets/itsdangerous",
+      "head_sha": "672971d66a2ef9f85151e53283113f33d642dabd",
+      "status": "completed",
+      "files_scanned": 15,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pallets/markupsafe",
+      "url": "https://github.com/pallets/markupsafe",
+      "head_sha": "4e111271b1494995708a9e878a10829b5e10c7ba",
+      "status": "completed",
+      "files_scanned": 13,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "peterbrittain/asciimatics",
+      "url": "https://github.com/peterbrittain/asciimatics",
+      "head_sha": "bf0cea87b50439e40a5c7b708d64da4195314a60",
+      "status": "completed",
+      "files_scanned": 108,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pika/pika",
+      "url": "https://github.com/pika/pika",
+      "head_sha": "b26d4a5541a002dd6c1a9643b8db452977843dd7",
+      "status": "completed",
+      "files_scanned": 133,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "plotly/dash",
+      "url": "https://github.com/plotly/dash",
+      "head_sha": "823ce3a73a8831c779ff6176c278e1cbf0f61f07",
+      "status": "completed",
+      "files_scanned": 131,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "posit-dev/py-shiny",
+      "url": "https://github.com/posit-dev/py-shiny",
+      "head_sha": "752c04c9871022e951939256fadfdbe07c9b898e",
+      "status": "completed",
+      "files_scanned": 51,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "PrefectHQ/marvin",
+      "url": "https://github.com/PrefectHQ/marvin",
+      "head_sha": "00d1e470493821b22253a7f2c9e4a64c2ed31706",
+      "status": "completed",
+      "files_scanned": 208,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "prompt-toolkit/python-prompt-toolkit",
+      "url": "https://github.com/prompt-toolkit/python-prompt-toolkit",
+      "head_sha": "6c7fbc1080dd331a031a2be1f96d4ebc0421f7ea",
+      "status": "completed",
+      "files_scanned": 145,
+      "stage1_findings_count": 3,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "PromptSession.__init__",
+          "path": "src/prompt_toolkit/shortcuts/prompt.py",
+          "start_line": 379,
+          "end_line": 484,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter search_ignore_case is only stored on self.search_ignore_case, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "PromptSession.__init__",
+          "path": "src/prompt_toolkit/shortcuts/prompt.py",
+          "start_line": 379,
+          "end_line": 484,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter enable_system_prompt is only stored on self.enable_system_prompt, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "PromptSession.__init__",
+          "path": "src/prompt_toolkit/shortcuts/prompt.py",
+          "start_line": 379,
+          "end_line": 484,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter enable_open_in_editor is only stored on self.enable_open_in_editor, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "psycopg/psycopg",
+      "url": "https://github.com/psycopg/psycopg",
+      "head_sha": "4c473047d2f66b10d018330ce119356a88aaa747",
+      "status": "completed",
+      "files_scanned": 84,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "py-econometrics/pyfixest",
+      "url": "https://github.com/py-econometrics/pyfixest",
+      "head_sha": "34b6eb191de792fb8045d336d06762fe69f5c31f",
+      "status": "completed",
+      "files_scanned": 103,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pydantic/pydantic-ai",
+      "url": "https://github.com/pydantic/pydantic-ai",
+      "head_sha": "cb088997b5ec9cced956769c5b436455ca2b0d27",
+      "status": "completed",
+      "files_scanned": 19,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pydantic/pydantic-settings",
+      "url": "https://github.com/pydantic/pydantic-settings",
+      "head_sha": "83e35069922c7b17d7de4739f8c156247a833626",
+      "status": "completed",
+      "files_scanned": 37,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "PyGithub/PyGithub",
+      "url": "https://github.com/PyGithub/PyGithub",
+      "head_sha": "0cff3637960049a082f46f7310c8a2194480f3c0",
+      "status": "completed",
+      "files_scanned": 181,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pyinvoke/invoke",
+      "url": "https://github.com/pyinvoke/invoke",
+      "head_sha": "6a71e680c535ba6520e935c497099fbca011d03c",
+      "status": "completed",
+      "files_scanned": 107,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "PyMySQL/PyMySQL",
+      "url": "https://github.com/PyMySQL/PyMySQL",
+      "head_sha": "7b9584ff127fac3138668b01a321ebace725663c",
+      "status": "completed",
+      "files_scanned": 44,
+      "stage1_findings_count": 2,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "escape_str",
+          "path": "pymysql/converters.py",
+          "start_line": 92,
+          "end_line": 92,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper escape_str calls escape_string without forwarding optional parameter mapping"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "escape_struct_time",
+          "path": "pymysql/converters.py",
+          "start_line": 144,
+          "end_line": 144,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper escape_struct_time calls escape_datetime without forwarding optional parameter mapping"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "pypa/build",
+      "url": "https://github.com/pypa/build",
+      "head_sha": "63f160b7db40770dcb32273854461a5189c319e7",
+      "status": "completed",
+      "files_scanned": 13,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pypa/packaging",
+      "url": "https://github.com/pypa/packaging",
+      "head_sha": "56402fd893884645375adffedd54a765779f4040",
+      "status": "completed",
+      "files_scanned": 81,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pypa/pip-tools",
+      "url": "https://github.com/pypa/pip-tools",
+      "head_sha": "52e0a3232d51c7186ed00b5c6e7a43aef4f08ba0",
+      "status": "completed",
+      "files_scanned": 67,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pytest-dev/iniconfig",
+      "url": "https://github.com/pytest-dev/iniconfig",
+      "head_sha": "e0f1ee1ccd69634acf5d127ed2ea6e628f18da31",
+      "status": "completed",
+      "files_scanned": 7,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pytest-dev/pluggy",
+      "url": "https://github.com/pytest-dev/pluggy",
+      "head_sha": "93de545c3a31880feaf0f6bb8870b30d602cf681",
+      "status": "completed",
+      "files_scanned": 36,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-arq/arq",
+      "url": "https://github.com/python-arq/arq",
+      "head_sha": "5ee4b48cf6faf4dc181f1ccb76dfb1bc1fedf9bf",
+      "status": "completed",
+      "files_scanned": 31,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-attrs/cattrs",
+      "url": "https://github.com/python-attrs/cattrs",
+      "head_sha": "e9239b7082206f18e3cec873b11451aff35beb9c",
+      "status": "completed",
+      "files_scanned": 125,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-gitlab/python-gitlab",
+      "url": "https://github.com/python-gitlab/python-gitlab",
+      "head_sha": "a4053bf1aac7bc6bd9d20f947e37c1be2e7cea60",
+      "status": "completed",
+      "files_scanned": 101,
+      "stage1_findings_count": 2,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "ProjectFile.save",
+          "path": "gitlab/v4/objects/files.py",
+          "start_line": 44,
+          "end_line": 69,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter branch is only stored on self.branch, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "ProjectFile.save",
+          "path": "gitlab/v4/objects/files.py",
+          "start_line": 44,
+          "end_line": 69,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter commit_message is only stored on self.commit_message, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "python-humanize/humanize",
+      "url": "https://github.com/python-humanize/humanize",
+      "head_sha": "a95004512dde4e8f0269946bb4af754382347441",
+      "status": "completed",
+      "files_scanned": 13,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-jsonschema/jsonschema",
+      "url": "https://github.com/python-jsonschema/jsonschema",
+      "head_sha": "64b62de5df4ec52d7679c770427329e86a22c395",
+      "status": "completed",
+      "files_scanned": 39,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-kasa/python-kasa",
+      "url": "https://github.com/python-kasa/python-kasa",
+      "head_sha": "422194e5ebe4a8c78e96e10ae422382c55285b58",
+      "status": "completed",
+      "files_scanned": 163,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "LightEffect.set_effect",
+          "path": "kasa/smart/modules/lighteffect.py",
+          "start_line": 108,
+          "end_line": 108,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper LightEffect.set_effect calls LightEffect.set_brightness without forwarding optional parameter transition"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "python-pendulum/pendulum",
+      "url": "https://github.com/python-pendulum/pendulum",
+      "head_sha": "e06dacedc4cdea90fa1286b3965d180ab94cf251",
+      "status": "completed",
+      "files_scanned": 228,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-poetry/cleo",
+      "url": "https://github.com/python-poetry/cleo",
+      "head_sha": "30df50748e7cf52195cf2f22262b432e6320fe21",
+      "status": "completed",
+      "files_scanned": 136,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-trio/outcome",
+      "url": "https://github.com/python-trio/outcome",
+      "head_sha": "03ed6218b08001877745bb1a9e180c8c5cf7c903",
+      "status": "completed",
+      "files_scanned": 9,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-trio/sniffio",
+      "url": "https://github.com/python-trio/sniffio",
+      "head_sha": "6996e05d9b9debe32f42f709c8041e744f850478",
+      "status": "completed",
+      "files_scanned": 6,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pytoolz/toolz",
+      "url": "https://github.com/pytoolz/toolz",
+      "head_sha": "451af60dec590a6010e2babdbf391ea8f815122f",
+      "status": "completed",
+      "files_scanned": 51,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pytransitions/transitions",
+      "url": "https://github.com/pytransitions/transitions",
+      "head_sha": "bd42b38f3627e6bca7274fb4d9af2e105f75da7c",
+      "status": "completed",
+      "files_scanned": 55,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "qiniu/python-sdk",
+      "url": "https://github.com/qiniu/python-sdk",
+      "head_sha": "71da3b6f4a84a8fa107189210f1adfcdcff8a316",
+      "status": "completed",
+      "files_scanned": 183,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "qlustered/deepdiff",
+      "url": "https://github.com/qlustered/deepdiff",
+      "head_sha": "cc3ff3e838f8be13565818fb72a500de08592ad3",
+      "status": "completed",
+      "files_scanned": 61,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "ramnes/notion-sdk-py",
+      "url": "https://github.com/ramnes/notion-sdk-py",
+      "head_sha": "f6978c56936022000d48c828841122e16dd19d65",
+      "status": "completed",
+      "files_scanned": 38,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "redis/fastapi-redis-sdk",
+      "url": "https://github.com/redis/fastapi-redis-sdk",
+      "head_sha": "b2b23c545fc20f6e28d8c70b6a0f11de50159897",
+      "status": "completed",
+      "files_scanned": 89,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "replicate/replicate-python",
+      "url": "https://github.com/replicate/replicate-python",
+      "head_sha": "d2956ff9c3e26ef434bc839cc5c87a50c49dfe20",
+      "status": "completed",
+      "files_scanned": 39,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "requests-cache/requests-cache",
+      "url": "https://github.com/requests-cache/requests-cache",
+      "head_sha": "b6dedd798c231aecd5f13e1010a9373cea81528a",
+      "status": "completed",
+      "files_scanned": 75,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "requests/requests-oauthlib",
+      "url": "https://github.com/requests/requests-oauthlib",
+      "head_sha": "f33dac32bd065b835b34e7f0a48025700aae1e31",
+      "status": "completed",
+      "files_scanned": 27,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "resend/resend-python",
+      "url": "https://github.com/resend/resend-python",
+      "head_sha": "838b5998e9c086d3e35f5016bb8509c6e4a09edf",
+      "status": "completed",
+      "files_scanned": 223,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "rhesis-ai/rhesis",
+      "url": "https://github.com/rhesis-ai/rhesis",
+      "head_sha": "365311ca3cd86e3e379064b0b011fd662dad23b2",
+      "status": "completed",
+      "files_scanned": 211,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "rq/rq",
+      "url": "https://github.com/rq/rq",
+      "head_sha": "fe134f2bd46148b0375ab6dfc8f93c31d90237a3",
+      "status": "completed",
+      "files_scanned": 90,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "rsalmei/alive-progress",
+      "url": "https://github.com/rsalmei/alive-progress",
+      "head_sha": "69d9bf0aba6276e2434a3a595cceca55040d64d7",
+      "status": "completed",
+      "files_scanned": 46,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "run-llama/llama_index",
+      "url": "https://github.com/run-llama/llama_index",
+      "head_sha": "99d7433f6f71888951379ccca9294e272442c832",
+      "status": "completed",
+      "files_scanned": 26,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "SamurAIGPT/Seedance-2.5-API",
+      "url": "https://github.com/SamurAIGPT/Seedance-2.5-API",
+      "head_sha": "d2784f69e177e1f164efa62105bad4e40330e640",
+      "status": "completed",
+      "files_scanned": 4,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "shauntarves/wyze-sdk",
+      "url": "https://github.com/shauntarves/wyze-sdk",
+      "head_sha": "4edca5bf76f35b1c04e3340bdc03bfc09b8114e2",
+      "status": "completed",
+      "files_scanned": 48,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "Scale.__init__",
+          "path": "wyze_sdk/models/devices/scales.py",
+          "start_line": 285,
+          "end_line": 302,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter goal_weight is only stored on self.goal_weight, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "simonw/llm",
+      "url": "https://github.com/simonw/llm",
+      "head_sha": "46f0461d9b1ea9e898cac8a1d7333ab9bc6c8f7f",
+      "status": "completed",
+      "files_scanned": 61,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "slackapi/python-slack-sdk",
+      "url": "https://github.com/slackapi/python-slack-sdk",
+      "head_sha": "80f2f220d27b9cf75e6915e23c7b90919de0383c",
+      "status": "completed",
+      "files_scanned": 16,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "smithyhq/sqladmin",
+      "url": "https://github.com/smithyhq/sqladmin",
+      "head_sha": "235a0a7066cbd435279985288a3ee47c332c0c98",
+      "status": "completed",
+      "files_scanned": 74,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "speridlabs/idol-sdk",
+      "url": "https://github.com/speridlabs/idol-sdk",
+      "head_sha": "52e558a77b8a4d5a59c68dcf1472a3b4f9ecd11a",
+      "status": "completed",
+      "files_scanned": 19,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "sqlalchemy/alembic",
+      "url": "https://github.com/sqlalchemy/alembic",
+      "head_sha": "a10b6da895bcde34afbe4c31a14c39b8daac01ca",
+      "status": "completed",
+      "files_scanned": 121,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "sqlalchemy/dogpile.cache",
+      "url": "https://github.com/sqlalchemy/dogpile.cache",
+      "head_sha": "185db4fb6cd844cddac17cc3dcbbd51a876891da",
+      "status": "completed",
+      "files_scanned": 51,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "sqlalchemy/mako",
+      "url": "https://github.com/sqlalchemy/mako",
+      "head_sha": "14889bc0feacd12102ee61f0769677be2fddbc1b",
+      "status": "completed",
+      "files_scanned": 70,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "stanfordnlp/dspy",
+      "url": "https://github.com/stanfordnlp/dspy",
+      "head_sha": "226d534da38ab8a39e4d6383e01e121dab50da51",
+      "status": "completed",
+      "files_scanned": 32,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "strawberry-graphql/strawberry",
+      "url": "https://github.com/strawberry-graphql/strawberry",
+      "head_sha": "ac33e5fd8a34e404fa8834305f57cafa10371ac9",
+      "status": "completed",
+      "files_scanned": 256,
+      "stage1_findings_count": 3,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "mutation",
+          "path": "strawberry/types/mutation.py",
+          "start_line": 172,
+          "end_line": 172,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper mutation calls field without forwarding optional parameter init"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "subscription",
+          "path": "strawberry/types/mutation.py",
+          "start_line": 329,
+          "end_line": 329,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper subscription calls field without forwarding optional parameter init"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "Syntax.__init__",
+          "path": "strawberry/exceptions/syntax.py",
+          "start_line": 14,
+          "end_line": 33,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter line_offset is only stored on self.line_offset, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "taskiq-python/taskiq",
+      "url": "https://github.com/taskiq-python/taskiq",
+      "head_sha": "885a19d63d0bac3992c597b5b78aed94cbd511af",
+      "status": "completed",
+      "files_scanned": 178,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tconbeer/harlequin",
+      "url": "https://github.com/tconbeer/harlequin",
+      "head_sha": "80e05cba3d0d7aae50072e5e1301da64e36715a1",
+      "status": "completed",
+      "files_scanned": 186,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Textualize/frogmouth",
+      "url": "https://github.com/Textualize/frogmouth",
+      "head_sha": "15c3e85a6e84b2e4a6845723acf12beb54c81eb2",
+      "status": "completed",
+      "files_scanned": 32,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Textualize/rich-cli",
+      "url": "https://github.com/Textualize/rich-cli",
+      "head_sha": "4e290258bde00ac711cbebce739d1297cbe49536",
+      "status": "completed",
+      "files_scanned": 6,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Textualize/textual-dev",
+      "url": "https://github.com/Textualize/textual-dev",
+      "head_sha": "e563f96f32d582b7cf22622a401f537c40349adc",
+      "status": "completed",
+      "files_scanned": 23,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Textualize/textual-serve",
+      "url": "https://github.com/Textualize/textual-serve",
+      "head_sha": "fa5cf5f5b4273c97ed286a55747106701ddc9917",
+      "status": "completed",
+      "files_scanned": 12,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Textualize/toolong",
+      "url": "https://github.com/Textualize/toolong",
+      "head_sha": "5aa22ee878026f46d4d265905c4e1df4d37842ae",
+      "status": "completed",
+      "files_scanned": 19,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Textualize/trogon",
+      "url": "https://github.com/Textualize/trogon",
+      "head_sha": "eaa9e68c403cae6aff0a80957d8876b284fd76b0",
+      "status": "completed",
+      "files_scanned": 21,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "CommandForm.focus",
+          "path": "trogon/widgets/form.py",
+          "start_line": 214,
+          "end_line": 214,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper CommandForm.focus calls ParameterControls.focus without forwarding optional parameter scroll_visible"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "tkem/cachetools",
+      "url": "https://github.com/tkem/cachetools",
+      "head_sha": "c5de5137153b301933922e47bc70b598970e0627",
+      "status": "completed",
+      "files_scanned": 24,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tobymao/saq",
+      "url": "https://github.com/tobymao/saq",
+      "head_sha": "2289f5a77c8ebdc37ab325ba6225fa364d5c1f55",
+      "status": "completed",
+      "files_scanned": 44,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "togethercomputer/together-python",
+      "url": "https://github.com/togethercomputer/together-python",
+      "head_sha": "807b79024fdcc4c3d37f49cc65b8d885322ae6b4",
+      "status": "completed",
+      "files_scanned": 95,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tox-dev/filelock",
+      "url": "https://github.com/tox-dev/filelock",
+      "head_sha": "7bd2d722f10cdc5713736ca286b97bf84cdaac0a",
+      "status": "completed",
+      "files_scanned": 219,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tox-dev/platformdirs",
+      "url": "https://github.com/tox-dev/platformdirs",
+      "head_sha": "0eb91ada2febafcddab5ecd99ece8b7b5a4baf1f",
+      "status": "completed",
+      "files_scanned": 26,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tweepy/tweepy",
+      "url": "https://github.com/tweepy/tweepy",
+      "head_sha": "c1978d643ecce491929084e4290b35f57e4921ad",
+      "status": "completed",
+      "files_scanned": 56,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "typesafe-ai/typesafe-sdk-python",
+      "url": "https://github.com/typesafe-ai/typesafe-sdk-python",
+      "head_sha": "023fdc925d740a6ab4a7a31488b75c90e6bd289e",
+      "status": "completed",
+      "files_scanned": 63,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "typesense/typesense-python",
+      "url": "https://github.com/typesense/typesense-python",
+      "head_sha": "9ee6b3793ad6e1fbe40a1a509702bf97050cd1c2",
+      "status": "completed",
+      "files_scanned": 212,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "uriyyo/fastapi-pagination",
+      "url": "https://github.com/uriyyo/fastapi-pagination",
+      "head_sha": "b0c9a06fa31aeb25cc1b9288547d0b49b03c25f7",
+      "status": "completed",
+      "files_scanned": 97,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "urwid/urwid",
+      "url": "https://github.com/urwid/urwid",
+      "head_sha": "a9d8cf878e0222ab2c9ff835c57391e00eee33e1",
+      "status": "completed",
+      "files_scanned": 120,
+      "stage1_findings_count": 3,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "MainLoop.__init__",
+          "path": "urwid/event_loop/main_loop.py",
+          "start_line": 283,
+          "end_line": 354,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter poll_interval is only stored on self.poll_interval, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "Edit.__init__",
+          "path": "urwid/widget/edit.py",
+          "start_line": 119,
+          "end_line": 247,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter undo_limit is only stored on self.undo_limit, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "ScrollBar.__init__",
+          "path": "urwid/widget/scrollable.py",
+          "start_line": 746,
+          "end_line": 835,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter scroll_by_focus is only stored on self.scroll_by_focus, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "VibeTensor/attestix",
+      "url": "https://github.com/VibeTensor/attestix",
+      "head_sha": "8b3e2bf4c89e3d6cb991f4f5292e9ff4e4681b30",
+      "status": "completed",
+      "files_scanned": 247,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "vibrantlabsai/ragas",
+      "url": "https://github.com/vibrantlabsai/ragas",
+      "head_sha": "8c63f10d500c44efbf24fdb9e2920de2104c321c",
+      "status": "completed",
+      "files_scanned": 238,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "WEIFENG2333/phistory",
+      "url": "https://github.com/WEIFENG2333/phistory",
+      "head_sha": "fe60cdb60e6ab7b36fe1fbab92ff96ae41842cbe",
+      "status": "completed",
+      "files_scanned": 55,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "withoutbg/withoutbg-python",
+      "url": "https://github.com/withoutbg/withoutbg-python",
+      "head_sha": "390dc4663d96522d25c2d47660b698b48d8ee107",
+      "status": "completed",
+      "files_scanned": 31,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "xArm-Developer/xArm-Python-SDK",
+      "url": "https://github.com/xArm-Developer/xArm-Python-SDK",
+      "head_sha": "2cb2f7abea11235bf95d2c4bb093e2acfb03e838",
+      "status": "completed",
+      "files_scanned": 130,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "BlocklyToolOld._handle_procedures_defreturn",
+          "path": "xarm/tools/blockly_tool.py",
+          "start_line": 1348,
+          "end_line": 1348,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper BlocklyToolOld._handle_procedures_defreturn calls BlocklyToolOld._handle_procedures_defnoreturn without forwarding optional parameter arg_map"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "zulip/zulip-terminal",
+      "url": "https://github.com/zulip/zulip-terminal",
+      "head_sha": "1d8f8354495d4ce6e29d93c222a1a5dcbf72e432",
+      "status": "completed",
+      "files_scanned": 69,
+      "stage1_findings_count": 0,
+      "findings": []
+    }
+  ]
+}
