@@ -70,6 +70,7 @@ from .stubs import parse_stub_tree
 
 _SKIP_DIRS = {"__pycache__", "venv", ".venv", "build", "dist", "node_modules"}
 _CONFIG_EXTENSIONS = frozenset({".gin", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".json"})
+_TEMPLATE_EXTENSIONS = frozenset({".html", ".htm", ".jinja", ".jinja2", ".j2", ".djhtml", ".mako"})
 _CONFIG_LOCKFILES = frozenset(
     {"package-lock.json", "poetry.lock", "pipfile.lock", "composer.lock", "cargo.lock"}
 )
@@ -140,24 +141,33 @@ def _load_python_tree(root: Path) -> dict[str, str]:
     return _read_sources(root, (path for path in paths if _is_python_source(path)))
 
 
-def _is_safe_config_path(relative: str) -> bool:
+def _is_safe_noncode_path(
+    relative: str,
+    extensions: frozenset[str],
+    *,
+    skip_names: frozenset[str] = frozenset(),
+) -> bool:
     parts = relative.split("/")
-    if any(part.startswith(".") or part in _SKIP_DIRS for part in parts):
+    if any(part.startswith(".") or part in _SKIP_DIRS for part in parts) or is_vendored_path(relative):
         return False
     if any(part in {"tests", "test", "fixtures"} for part in parts[:-1]):
         return False
     low_name = parts[-1].lower()
-    if low_name in _CONFIG_LOCKFILES:
+    if low_name in skip_names:
         return False
     if any(tok in low_name for tok in _SECRET_NAME_TOKENS):
         return False
-    return Path(low_name).suffix in _CONFIG_EXTENSIONS
+    return Path(low_name).suffix in extensions
 
 
-def _load_config_files(
-    root: Path, *, max_files: int = 256, max_bytes: int = 65_536
+def _load_noncode_files(
+    root: Path,
+    extensions: frozenset[str],
+    *,
+    skip_names: frozenset[str] = frozenset(),
+    max_files: int = 256,
+    max_bytes: int = 65_536,
 ) -> dict[str, str]:
-    """Load bounded non-secret config files (.gin, .yaml, .toml, etc.) for proof corroboration."""
     if not root.is_dir():
         return {}
     loaded: dict[str, str] = {}
@@ -167,7 +177,7 @@ def _load_config_files(
         if not p.is_file():
             continue
         rel = p.relative_to(root).as_posix()
-        if not _is_safe_config_path(rel):
+        if not _is_safe_noncode_path(rel, extensions, skip_names=skip_names):
             continue
         try:
             raw = p.read_bytes()
@@ -179,11 +189,36 @@ def _load_config_files(
     return loaded
 
 
+def _is_safe_config_path(relative: str) -> bool:
+    return _is_safe_noncode_path(relative, _CONFIG_EXTENSIONS, skip_names=_CONFIG_LOCKFILES)
+
+
+def _load_config_files(
+    root: Path, *, max_files: int = 256, max_bytes: int = 65_536
+) -> dict[str, str]:
+    """Load bounded non-secret config files (.gin, .yaml, .toml, etc.) for proof corroboration."""
+    return _load_noncode_files(
+        root, _CONFIG_EXTENSIONS, skip_names=_CONFIG_LOCKFILES, max_files=max_files, max_bytes=max_bytes
+    )
+
+
+def _is_safe_template_path(relative: str) -> bool:
+    return _is_safe_noncode_path(relative, _TEMPLATE_EXTENSIONS)
+
+
+def _load_template_files(
+    root: Path, *, max_files: int = 256, max_bytes: int = 131_072
+) -> dict[str, str]:
+    """Load bounded non-secret HTML/Jinja2 template files for dynamic attribute-read checks."""
+    return _load_noncode_files(root, _TEMPLATE_EXTENSIONS, max_files=max_files, max_bytes=max_bytes)
+
+
 def _snapshot_coverage(
     files_scanned: int,
     skipped_count: int,
     *,
     config_files_scanned: int | None = None,
+    template_files_scanned: int | None = None,
 ) -> dict[str, Any]:
     partial = skipped_count > 0
     total = files_scanned + skipped_count
@@ -200,6 +235,8 @@ def _snapshot_coverage(
     }
     if config_files_scanned is not None:
         out["config_files_scanned"] = config_files_scanned
+    if template_files_scanned is not None:
+        out["template_files_scanned"] = template_files_scanned
     return out
 
 
@@ -778,6 +815,7 @@ def _run_audit_repo(
     t0 = time.perf_counter()
     files = _load_snapshot_sources(root)
     config_files = _load_config_files(root)
+    template_files = _load_template_files(root)
     runtime_edges = _load_runtime_edges(runtime_dir)
     cache = _CheckingCache(())
     stubs = _check_stubs(files, cache)
@@ -795,6 +833,7 @@ def _run_audit_repo(
         include_local_read=review,
         incomplete_coverage=bool(cache.skipped),
         config_files=config_files,
+        template_files=template_files,
     )
     ranked = tuple(rank_findings(findings))
     advisory_budget = 250 if max_bytes is None else max_bytes
@@ -826,7 +865,10 @@ def _run_audit_repo(
         "files_scanned": len(parsed_files),
         "skipped_unparsed_paths": skipped,
         "coverage": _snapshot_coverage(
-            len(parsed_files), len(skipped), config_files_scanned=len(config_files)
+            len(parsed_files),
+            len(skipped),
+            config_files_scanned=len(config_files),
+            template_files_scanned=len(template_files),
         ),
         "runtime_edges_loaded": len(runtime_edges),
         "candidate_calls_inspected": candidate_calls_inspected,

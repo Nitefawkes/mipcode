@@ -72,13 +72,13 @@ _ARRAY_INDEX_WRITE_RE = re.compile(r"\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\[\s*([A-Za-
 _SINK_CALL_RE = re.compile(r"\b(keccak256|sha256|abi\.encode(?:Packed|WithSelector|WithSignature|Call)?)\s*\(")
 _REQUIRE_RE = re.compile(r"\b(?:require|revert)\b")
 _PLACEHOLDER_STATE_RE = re.compile(
-    r"(?:^|_)(?:gap|igap|ugap|deprecated|deprecate|reserved|obsolete|legacy)(?:_|$|[0-9A-Z])",
+    r"(?:^|_)(?:gap|igap|ugap|spacer|deprecated|deprecate|reserved|obsolete|legacy)(?:_|$|[0-9A-Z])",
     re.IGNORECASE,
 )
-_BITMASK_CONST_RE = re.compile(r"_(?:FLAG|FLAGS|MASK|OFFSET|SHIFT|BIT|SELECTOR|TYPEHASH|PREFIX)$")
+_BITMASK_CONST_RE = re.compile(r"_(?:FLAG|FLAGS|MASK|OFFSET|SHIFT|BIT|SELECTOR|TYPEHASH|PREFIX|LENGTH|SIZE)$")
 _QUALIFIED_CONST_ALIAS_RE = re.compile(r"^\s*([A-Za-z_$][A-Za-z0-9_$]*)\.([A-Za-z_$][A-Za-z0-9_$]*)\s*$")
 _DEAD_STATE_COMMENT_SUPPRESS_RE = re.compile(
-    r"\bdeprecated\b|slither-disable-next-line[^\n]*(?:constable-states|unused-state|dead-code)",
+    r"\bdeprecated\b|@custom:(?:spacer|legacy|oz-renamed-from)\b|slither-disable-next-line[^\n]*(?:constable-states|unused-state|dead-code)",
     re.IGNORECASE,
 )
 _NATSPEC_UNUSED_RE = re.compile(r"@param\s+([A-Za-z_$][A-Za-z0-9_$]*)\b.*\b(?:not\s+used|unused|ignored|deprecated)\b", re.IGNORECASE)
@@ -894,7 +894,19 @@ def _collect_inheritance_descendants(
     return descendants
 
 
-_SOL_EXCLUDED_DIRS = frozenset({"invariant", "invariants", "fuzz", "harness", "harnesses"})
+_SOL_EXCLUDED_DIRS = frozenset(
+    {
+        "invariant",
+        "invariants",
+        "fuzz",
+        "harness",
+        "harnesses",
+        "test-harness",
+        "test_harness",
+        "solidity-flatten",
+        "flattened",
+    }
+)
 
 
 def _is_solidity_script_path(path: str) -> bool:
@@ -920,6 +932,7 @@ def _is_solidity_audit_excluded_path(path: str) -> bool:
         leaf.endswith("mock.sol")
         or leaf.endswith("_mock.sol")
         or leaf.startswith("mock_")
+        or leaf.endswith(("_flat.sol", "-flat.sol", ".flat.sol", "_flattened.sol", "-flattened.sol", ".flattened.sol"))
         or (orig_leaf.startswith("Mock") and leaf.endswith(".sol") and len(orig_leaf) > 4 and not orig_leaf[4].islower())
     )
 
@@ -1332,6 +1345,9 @@ _IGNORED_GUARD_MODIFIERS = frozenset(
         "reinitializer",
         "onlyInitializing",
         "onlyNotInitializing",
+        "onlyInitialized",
+        "onlyUninitialized",
+        "onlyNotInitialized",
         "whenPaused",
         "ifPaused",
         "onlyPaused",
@@ -1765,7 +1781,8 @@ def _has_global_pause_ident(cond: str) -> bool:
 _USER_SCOPED_RE = re.compile(
     r"(?:\b(?:balances|_balances|stakes|_stakes|deposits|_deposits|shares|_shares|positions|_positions|"
     r"userInfo|users|accounts|debts|borrows|collateral|rewards|staked|locked|pending|allowances|_allowances|"
-    r"nonces|_nonces|credits|principal)\s*\[[^\]]*\b(?:msg\.sender\b|_msgSender\s*\(\s*\))|"
+    r"isAuthorized|isOperator|operators|_operators|operatorApprovals|_operatorApprovals|delegates|_delegates|"
+    r"approvals|_approvals|nonces|_nonces|credits|principal)\s*\[[^\]]*\b(?:msg\.sender\b|_msgSender\s*\(\s*\))|"
     r"\b(?:sender|owner|account|user|caller|from)\s*:\s*(?:msg\.sender\b|_msgSender\s*\(\s*\))|"
     r"\.(?:safeTransferFrom|transferFrom)\s*\(\s*(?:msg\.sender\b|_msgSender\s*\(\s*\))|"
     r"\b(?:_burn|_transfer)\s*\(\s*(?:msg\.sender\b|_msgSender\s*\(\s*\))|"
@@ -2002,6 +2019,115 @@ def _is_state_var_mutated(body_masked: str, var_name: str) -> bool:
     return False
 
 
+def _extract_mutated_struct_fields(body_masked: str, var_name: str) -> tuple[set[str], bool]:
+    """Return `(mutated_first_struct_fields, has_whole_var_write)` for `var_name` in `body_masked`."""
+    fields: set[str] = set()
+    has_whole = False
+    pat = _sol_ident_re(var_name, allow_member=False)
+    n = len(body_masked)
+    for m in pat.finditer(body_masked):
+        prefix = body_masked[: m.start()].rstrip()
+        has_prefix_op = bool(re.search(r"(?:\bdelete|\+\+|--)$", prefix))
+        idx = _skip_ws(body_masked, m.end())
+        first_field: str | None = None
+        is_mut = False
+        while idx < n:
+            if body_masked[idx] == "[":
+                close_b = _find_matching(body_masked, idx, "[", "]")
+                if close_b < 0:
+                    break
+                idx = _skip_ws(body_masked, close_b + 1)
+            elif body_masked[idx] == ".":
+                mem_m = re.match(r"\.\s*([A-Za-z_$][A-Za-z0-9_$]*)", body_masked[idx:])
+                if not mem_m:
+                    break
+                mem = mem_m.group(1)
+                if first_field is None:
+                    first_field = mem
+                after_mem = _skip_ws(body_masked, idx + mem_m.end())
+                if (
+                    mem in {"push", "pop", "add", "remove", "set", "clear", "increment", "decrement"}
+                    and after_mem < n
+                    and body_masked[after_mem] == "("
+                ):
+                    is_mut = True
+                    idx = after_mem
+                    break
+                idx = after_mem
+            else:
+                break
+        if not is_mut and idx < n:
+            rest = body_masked[idx : idx + 3]
+            if (
+                has_prefix_op
+                or rest.startswith(("++", "--"))
+                or (rest.startswith("=") and not rest.startswith(("==", "=>")))
+                or bool(re.match(r"^(?:[+\-*/%|&^]|<<|>>)=", rest))
+            ):
+                is_mut = True
+        elif not is_mut and has_prefix_op:
+            is_mut = True
+        if is_mut:
+            if first_field is not None:
+                fields.add(first_field)
+            else:
+                has_whole = True
+    return fields, has_whole
+
+
+_EXISTENCE_COND_RE = re.compile(
+    r"(?:(?:==|!=)\s*(?:0\b|address\s*\(\s*0\s*\)|bytes32\s*\(\s*0\s*\))|"
+    r"(?:0\b|address\s*\(\s*0\s*\)|bytes32\s*\(\s*0\s*\))\s*(?:==|!=)|"
+    r"^\s*!\s*[A-Za-z_$])"
+)
+
+
+def _strip_inline_existence_guards(body_masked: str) -> str:
+    """Blank simple existence-only `require(...)` / `if (...) revert` conditions without arithmetic."""
+    chars = list(body_masked)
+    n = len(body_masked)
+
+    def _is_simple_existence(cond: str) -> bool:
+        if any(op in cond for op in ("+", "-", "*", "/")):
+            return False
+        return bool(_EXISTENCE_COND_RE.search(cond))
+
+    def _blank_span(start: int, end: int) -> None:
+        for pos in range(start, end):
+            if chars[pos] != "\n":
+                chars[pos] = " "
+
+    for m in re.finditer(r"\brequire\s*\(", body_masked):
+        open_p = m.end() - 1
+        close_p = _find_matching(body_masked, open_p, "(", ")")
+        if close_p > open_p:
+            parts = _split_top_level(body_masked[open_p + 1 : close_p], ",")
+            if parts and _is_simple_existence(parts[0].strip()):
+                _blank_span(open_p + 1, close_p)
+
+    for m in re.finditer(r"\bif\s*\(", body_masked):
+        open_p = m.end() - 1
+        close_p = _find_matching(body_masked, open_p, "(", ")")
+        if close_p <= open_p:
+            continue
+        cond = body_masked[open_p + 1 : close_p].strip()
+        if not _is_simple_existence(cond):
+            continue
+        after = _skip_ws(body_masked, close_p + 1)
+        if after >= n:
+            continue
+        if re.match(r"revert\b", body_masked[after:]):
+            _blank_span(open_p + 1, close_p)
+        elif body_masked[after] == "{":
+            close_b = _find_matching(body_masked, after, "{", "}")
+            if close_b > after:
+                inner = body_masked[after + 1 : close_b]
+                if len(inner) <= 220 and re.search(r"\brevert\b", inner) and not re.search(r"\bif\s*\(", inner):
+                    _blank_span(open_p + 1, close_p)
+
+    return "".join(chars)
+
+
 def _is_external_call_in_fn(
     fn: SolFunctionFact,
     state_vars: Mapping[str, SolStateVarFact],
@@ -2065,7 +2191,10 @@ def _classify_modifier_guard(
                 cond_idents = set(_IDENT_RE.findall(cond))
                 if "timestamp" in cond_idents and (cond_idents & _DEADLINE_IDENTS):
                     return ("deadline", mod_name, frozenset())
-            if re.match(r"^only[A-Z_]", mod_name) and re.search(r"\b(?:msg\.sender|_msgSender|hasRole|owner|admin)\b", mbody):
+            if re.match(r"^only[A-Z_]", mod_name) and re.search(
+                r"\b(?:msg\.sender|_msgSender|hasRole|owner|admin|authority|authorized|operator|governance|guardian|curator|keeper|controller|minter|pauser|role)\b",
+                mbody,
+            ):
                 return ("caller_auth", mod_name, frozenset())
             # Custom parameterless contract-defined invariant modifier (e.g., `unlockAvailable`)
             if not mparams and not re.search(r"(?:paused|init|proxy|delegate)", low):
@@ -2077,7 +2206,11 @@ def _classify_modifier_guard(
                 )
                 return (f"mod:{mod_name}", mod_name, cond_idents)
 
-    if re.match(r"^only[A-Z_]", mod_name):
+    if (
+        mdef is None
+        and re.match(r"^only[A-Z_]", mod_name)
+        and not re.search(r"(?:paused|init|proxy|delegate)", low)
+    ):
         return ("caller_auth", mod_name, frozenset())
     return None
 
@@ -3426,6 +3559,28 @@ def _detect_sibling_guard_asymmetry(
             return True
         return any((ft & grp) and (ct & grp) for grp in _SYNONYM_GROUPS)
 
+    def _reachable_internal_fns(root_fn: SolFunctionFact, max_depth: int = 2) -> list[SolFunctionFact]:
+        out: list[SolFunctionFact] = [root_fn]
+        seen_ids: set[int] = {id(root_fn)}
+        queue: list[tuple[SolFunctionFact, int]] = [(root_fn, 0)]
+        while queue:
+            cur, depth = queue.pop(0)
+            if depth >= max_depth:
+                continue
+            for call in cur.calls:
+                if call.target_expr is not None:
+                    continue
+                for cand in all_fns_by_name.get(call.callee_name, ()):
+                    if not cand.has_body or cand.visibility not in ("internal", "private"):
+                        continue
+                    cid = id(cand)
+                    if cid in seen_ids:
+                        continue
+                    seen_ids.add(cid)
+                    out.append(cand)
+                    queue.append((cand, depth + 1))
+        return out
+
     def _is_exempt(
         fn: SolFunctionFact,
         gkey: str,
@@ -3480,6 +3635,17 @@ def _detect_sibling_guard_asymmetry(
                     for p in peers
                 ) and not re.search(r"(?:breakglass|emergency|recover|rescue|sweep|drain|shutdown)", fn.name, re.IGNORECASE):
                     return True
+                if (
+                    surface
+                    and surface.startswith("state:")
+                    and all(eff_guards[id(p)].get("caller_auth") == "signature auth" for p in peers)
+                ):
+                    svar = surface.removeprefix("state:")
+                    if re.search(
+                        rf"\b{re.escape(svar)}\s*\[\s*(?:msg\.sender\b|_msgSender\s*\(\s*\))\s*\]",
+                        fn.body_masked,
+                    ):
+                        return True
             return False
         if gkey == "deadline":
             has_deadline_param = any(
@@ -3490,15 +3656,126 @@ def _detect_sibling_guard_asymmetry(
             # Satisfied if target calls the sync step even conditionally or via 2-hop helper
             if gkey in eff_any_sync[id(fn)]:
                 return True
-            # If sync step is a simple intra-contract state-var helper whose mutated state vars are already
-            # directly written inline by target (e.g., `_updateLastTotalAssets` vs inline `lastTotalAssets = ...`), exempt.
+            # If sync step is a simple intra-contract state-var helper whose mutated state vars (and struct fields)
+            # are already directly written inline by target (e.g., `_updateLastTotalAssets` vs inline `lastTotalAssets = ...`), exempt.
             if gkey.startswith("sync:self."):
                 hname = gkey.removeprefix("sync:self.")
                 h_vars = helper_mutated_state_vars.get(hname)
                 if h_vars and h_vars <= eff_surfaces[id(fn)]:
-                    return True
+                    sync_roots_inline = [
+                        h
+                        for h in all_fns_by_name.get(hname, ())
+                        if h.has_body and h.visibility in ("internal", "private")
+                    ]
+                    fn_reach_inline = _reachable_internal_fns(fn, max_depth=2)
+                    all_covered = bool(sync_roots_inline)
+                    for sv_surf in h_vars:
+                        vname = sv_surf.removeprefix("state:")
+                        h_flds: set[str] = set()
+                        h_whole = False
+                        for sr in sync_roots_inline:
+                            rf_flds, rf_whole = _extract_mutated_struct_fields(sr.body_masked, vname)
+                            h_flds.update(rf_flds)
+                            h_whole = h_whole or rf_whole
+                        f_flds: set[str] = set()
+                        f_whole = False
+                        for rf in fn_reach_inline:
+                            rf_flds, rf_whole = _extract_mutated_struct_fields(rf.body_masked, vname)
+                            f_flds.update(rf_flds)
+                            f_whole = f_whole or rf_whole
+                        if h_whole and not f_whole:
+                            all_covered = False
+                            break
+                        if h_flds and not f_whole and not (h_flds <= f_flds):
+                            all_covered = False
+                            break
+                    if all_covered:
+                        return True
             if _INIT_OR_CONFIG_EXEMPT_RE.match(fn.name.lstrip("_")):
                 return True
+            if surface and surface.startswith("state:"):
+                svar = surface.removeprefix("state:")
+                # Record-creation entrypoints asserting uninitialized state (`== 0` / `!state`) have no prior accrual history.
+                if re.match(r"^(?:create|register|deploy|init)[A-Z_]", fn.name.lstrip("_")):
+                    for cond in _extract_inline_guard_conditions(fn.body_masked):
+                        if re.search(
+                            rf"\b{re.escape(svar)}\b[^;&|]*==\s*(?:0\b|address\s*\(\s*0\s*\)|bytes32\s*\(\s*0\s*\))",
+                            cond,
+                        ) or re.search(rf"!\s*{re.escape(svar)}\b", cond):
+                            return True
+                # Disjoint struct-field dependency analysis for `sync:self.<helper>`:
+                # Exempt when fn only writes disjoint struct fields on `svar` and neither mutates nor
+                # reads any state/struct field updated by the sync helper.
+                if gkey.startswith("sync:self."):
+                    hname = gkey.removeprefix("sync:self.")
+                    sync_roots = [
+                        h
+                        for h in all_fns_by_name.get(hname, ())
+                        if h.has_body and h.visibility in ("internal", "private")
+                    ]
+                    if sync_roots:
+                        sync_reach: list[SolFunctionFact] = []
+                        seen_sync: set[int] = set()
+                        for sr in sync_roots:
+                            for rf in _reachable_internal_fns(sr, max_depth=2):
+                                if id(rf) not in seen_sync:
+                                    seen_sync.add(id(rf))
+                                    sync_reach.append(rf)
+                        h_fields_by_v: dict[str, set[str]] = {}
+                        h_whole_by_v: dict[str, bool] = {}
+                        for vname in mutable_vars:
+                            fset: set[str] = set()
+                            whole = False
+                            for rf in sync_reach:
+                                rf_fields, rf_whole = _extract_mutated_struct_fields(rf.body_masked, vname)
+                                fset.update(rf_fields)
+                                whole = whole or rf_whole
+                            if fset or whole:
+                                h_fields_by_v[vname] = fset
+                                h_whole_by_v[vname] = whole
+                        if svar in h_fields_by_v and not h_whole_by_v.get(svar, False) and h_fields_by_v[svar]:
+                            fn_reach = _reachable_internal_fns(fn, max_depth=2)
+                            fn_svar_fields: set[str] = set()
+                            fn_svar_whole = False
+                            mutates_other_sync_var = False
+                            for rf in fn_reach:
+                                rf_fields, rf_whole = _extract_mutated_struct_fields(rf.body_masked, svar)
+                                fn_svar_fields.update(rf_fields)
+                                fn_svar_whole = fn_svar_whole or rf_whole
+                                for other_v in h_fields_by_v:
+                                    if other_v != svar and _is_state_var_mutated(rf.body_masked, other_v):
+                                        mutates_other_sync_var = True
+                                        break
+                                if mutates_other_sync_var:
+                                    break
+                            if (
+                                not fn_svar_whole
+                                and fn_svar_fields
+                                and not mutates_other_sync_var
+                                and fn_svar_fields.isdisjoint(h_fields_by_v[svar])
+                            ):
+                                reads_synced_state = False
+                                for rf in fn_reach:
+                                    stripped = _strip_inline_existence_guards(rf.body_masked)
+                                    for vname, sync_flds in h_fields_by_v.items():
+                                        if h_whole_by_v.get(vname):
+                                            if _sol_ident_re(vname, allow_member=False).search(stripped):
+                                                reads_synced_state = True
+                                                break
+                                        else:
+                                            for fld in sync_flds:
+                                                if re.search(
+                                                    rf"\b{re.escape(vname)}\b[^;{{}}]*\.\s*{re.escape(fld)}\b",
+                                                    stripped,
+                                                ):
+                                                    reads_synced_state = True
+                                                    break
+                                        if reads_synced_state:
+                                            break
+                                    if reads_synced_state:
+                                        break
+                                if not reads_synced_state:
+                                    return True
             return False
         if gkey.startswith("mod:"):
             return bool(_EMERGENCY_OR_PAUSE_FN_RE.search(fn.name)) or _delegated_helpers_enforce_guard(fn, gkey, surface)

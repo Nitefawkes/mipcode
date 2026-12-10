@@ -75,7 +75,21 @@ _PROVENANCE_TAG = {
 
 
 _VENDORED_DIRS = frozenset(
-    {"vendor", "_vendor", "vendored", "third_party", "3rd_party", "third-party", "3rdparty", "extern", "external", "_click"}
+    {
+        "vendor",
+        "_vendor",
+        "vendored",
+        "third_party",
+        "3rd_party",
+        "third-party",
+        "3rdparty",
+        "extern",
+        "external",
+        "_click",
+        "dependencies",
+        "py_modules",
+        "site-packages",
+    }
 )
 
 
@@ -113,6 +127,11 @@ def _is_test_path(path: str) -> bool:
             and leaf.endswith(".sol")
             and len(orig_leaf) > 4
             and not orig_leaf[4].islower()
+        )
+        or orig_leaf in {"Test.sol", "Tests.sol"}
+        or (
+            orig_leaf.endswith(("Test.sol", "Tests.sol"))
+            and len(orig_leaf) > (8 if orig_leaf.endswith("Test.sol") else 9)
         )
         or leaf == "conftest.py"
     )
@@ -1979,27 +1998,75 @@ def _is_polymorphic_interface_parity_param(
 _CONFIG_KEY_RE = re.compile(
     r"""^\s*(?:["'])?(?:[A-Za-z0-9_.-]+\.)?([A-Za-z_][A-Za-z0-9_]*)(?:["'])?\s*(?:=|:)\s*(\S+)"""
 )
+_TEMPLATE_EXPR_RE = re.compile(r"(?:\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\$\{[\s\S]*?\}|<%[\s\S]*?%>)")
+_TEMPLATE_ATTR_RE = re.compile(r"\.\s*([A-Za-z_][A-Za-z0-9_]*)\b")
+_TEMPLATE_GETATTR_RE = re.compile(r"""\bgetattr\s*\([^,]+,\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]""")
+
+
+def _extract_template_attr_loads(template_files: Mapping[str, str] | None) -> set[str]:
+    """Extract attribute loads inside template expression blocks (`{{ ... }}`, `{% ... %}`, `${...}`)."""
+    if not template_files:
+        return set()
+    loads: set[str] = set()
+    for text in template_files.values():
+        for block_m in _TEMPLATE_EXPR_RE.finditer(text):
+            block = block_m.group(0)
+            for am in _TEMPLATE_ATTR_RE.finditer(block):
+                loads.add(am.group(1))
+            for gm in _TEMPLATE_GETATTR_RE.finditer(block):
+                loads.add(gm.group(1))
+    return loads
 
 
 def _collect_param_proofs(
     index: MutableResolutionIndex,
     config_files: Mapping[str, str] | None = None,
 ) -> tuple[dict[tuple[str, str], list[tuple[str | None, str, int]]], dict[str, list[str]]]:
-    """Index keyword call sites and non-source config assignments for evidence corroboration."""
+    """Index keyword/positional call sites and non-source config assignments for evidence corroboration."""
     caller_proofs: dict[tuple[str, str], list[tuple[str | None, str, int]]] = {}
+
+    def _add_caller_proof(callee_key: str, param_name: str, item: tuple[str | None, str, int]) -> None:
+        bucket = caller_proofs.setdefault((callee_key, param_name), [])
+        if item not in bucket and len(bucket) < 4:
+            bucket.append(item)
+
     for path, ff in sorted(index.files.items()):
         if _is_audit_excluded_path(path):
             continue
         for call in ff.calls:
-            if not call.callee_name or not call.keyword_names:
+            if not call.callee_name:
                 continue
+            item = (call.owner_function, call.path, call.line)
             for kw in call.keyword_names:
-                key = (call.callee_name, kw)
-                bucket = caller_proofs.setdefault(key, [])
-                if len(bucket) < 4:
-                    item = (call.owner_function, call.path, call.line)
-                    if item not in bucket:
-                        bucket.append(item)
+                _add_caller_proof(call.callee_name, kw, item)
+            if call.positional_count > 0 and not call.has_varargs:
+                resolved = resolve_call_with_provenance(call, ff, index)
+                if len(resolved) == 1:
+                    target_fn, _ = resolved[0]
+                    pos_count = call.positional_count
+                    if (
+                        call.receiver_name
+                        and call.receiver_name[:1].isupper()
+                        and target_fn.parameters
+                        and target_fn.parameters[0].name in {"self", "cls"}
+                        and "staticmethod" not in target_fn.decorator_names
+                    ):
+                        pos_count = max(0, pos_count - 1)
+                    target_pos_params = [
+                        tp
+                        for tp in target_fn.parameters
+                        if tp.name not in {"self", "cls"} and tp.kind in {"posonly", "positional"}
+                    ]
+                    lookup_name = (
+                        target_fn.class_qualname.split(".")[-1]
+                        if target_fn.name == "__init__" and target_fn.class_qualname
+                        else target_fn.name
+                    )
+                    for idx, tp in enumerate(target_pos_params):
+                        if idx < pos_count and tp.default is not None:
+                            _add_caller_proof(lookup_name, tp.name, item)
+                            if call.callee_name != lookup_name:
+                                _add_caller_proof(call.callee_name, tp.name, item)
 
     config_proofs: dict[str, list[str]] = {}
     if config_files:
@@ -2047,11 +2114,107 @@ def _format_param_proofs(
     return ("high" if extras else "candidate", tuple(extras))
 
 
+def _is_closed_intraclass_unexercised_wrapper_param(
+    fn: FunctionFact,
+    ff: FileFacts,
+    param: str,
+    owner_params: Mapping[str, ParameterFact],
+    target_params: Mapping[str, ParameterFact],
+    index: MutableResolutionIndex,
+    *,
+    incomplete_coverage: bool,
+    config_proofs: Mapping[str, Sequence[str]] | None,
+) -> bool:
+    """Suppress closed intra-class wrapper drops when all callers exist in-class and omit `param`."""
+    if incomplete_coverage or fn.class_qualname is None or fn.name == "__init__" or fn.is_property:
+        return False
+    if owner_params[param].default != target_params[param].default:
+        return False
+    if config_proofs and param in config_proofs:
+        return False
+    owner_cls = ff.classes.get(fn.class_qualname)
+    if owner_cls is None or fn.name in owner_cls.assigned_names or fn.name in ff.module_name_stores:
+        return False
+    cls_short = fn.class_qualname.split(".")[-1]
+    if any("*" in other_ff.imports for other_ff in index.files.values()):
+        return False
+    has_external_class_consumer = False
+    for other_path, other_ff in index.files.items():
+        if other_path == ff.path:
+            continue
+        if fn.name in other_ff.attr_loads or any(c.callee_name == fn.name for c in other_ff.calls):
+            return False
+        if not has_external_class_consumer and not _is_audit_excluded_path(other_path):
+            if (
+                cls_short in other_ff.imports
+                or any(
+                    imp[0].endswith(f".{cls_short}") or imp[1] == cls_short
+                    for imp in other_ff.imports.values()
+                )
+                or any(c.receiver_name == cls_short or c.callee_name == cls_short for c in other_ff.calls)
+            ):
+                has_external_class_consumer = True
+    if not has_external_class_consumer:
+        return False
+
+    fn_pos_params = [
+        p.name
+        for p in fn.parameters
+        if p.name not in {"self", "cls"} and p.kind in {"posonly", "positional"}
+    ]
+    param_pos_idx = fn_pos_params.index(param) if param in fn_pos_params else None
+
+    # Reject if `fn.name` is referenced as a first-class value outside call targets in `ff`.
+    call_func_ids: set[int] = set()
+    for other_fn in ff.functions.values():
+        if other_fn._ast_node is None:
+            continue
+        for node in ast.walk(other_fn._ast_node):
+            if isinstance(node, ast.Call):
+                call_func_ids.add(id(node.func))
+    for other_fn in ff.functions.values():
+        if other_fn._ast_node is None:
+            continue
+        for node in ast.walk(other_fn._ast_node):
+            if id(node) in call_func_ids:
+                continue
+            if isinstance(node, ast.Attribute) and node.attr == fn.name:
+                return False
+            if isinstance(node, ast.Name) and node.id == fn.name:
+                return False
+
+    intraclass_calls = 0
+    for c in ff.calls:
+        if c.callee_name != fn.name:
+            continue
+        if c.owner_function is None or not (
+            c.owner_function == fn.class_qualname or c.owner_function.startswith(f"{fn.class_qualname}.")
+        ):
+            return False
+        if c.owner_function == fn.qualname:
+            continue
+        if c.has_kwargs or c.has_varargs or param in c.keyword_names:
+            return False
+        pos_count = c.positional_count
+        if (
+            c.receiver_name == cls_short
+            and fn.parameters
+            and fn.parameters[0].name in {"self", "cls"}
+            and "staticmethod" not in fn.decorator_names
+        ):
+            pos_count = max(0, pos_count - 1)
+        if param_pos_idx is not None and pos_count > param_pos_idx:
+            return False
+        intraclass_calls += 1
+    return intraclass_calls > 0
+
+
 def _cold_wrapper_findings(
     index: MutableResolutionIndex,
     forwarded_to_target: Mapping[tuple[str, str], set[str]],
     *,
     include_local_read: bool = False,
+    incomplete_coverage: bool = False,
     caller_proofs: Mapping[tuple[str, str], Sequence[tuple[str | None, str, int]]] | None = None,
     config_proofs: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[list[Finding], int]:
@@ -2116,6 +2279,17 @@ def _cold_wrapper_findings(
                     if _sibling_forwards_param(fn, target.name, p, target_pos):
                         continue
                     if _is_polymorphic_interface_parity_param(fn, target, p, ff, index):
+                        continue
+                    if _is_closed_intraclass_unexercised_wrapper_param(
+                        fn,
+                        ff,
+                        p,
+                        owner_params,
+                        target_params,
+                        index,
+                        incomplete_coverage=incomplete_coverage,
+                        config_proofs=config_proofs,
+                    ):
                         continue
                     stem = _prefix_stem(p)
                     unread_hit = (
@@ -2345,6 +2519,7 @@ def audit_index(
     include_local_read: bool = False,
     incomplete_coverage: bool = False,
     config_files: Mapping[str, str] | None = None,
+    template_files: Mapping[str, str] | None = None,
 ) -> tuple[list[Finding], int]:
     """Scan a workspace snapshot without a diff for standing wrapper, dead-store, and override contracts."""
     caller_proofs, config_proofs = _collect_param_proofs(index, config_files)
@@ -2353,12 +2528,16 @@ def audit_index(
         index,
         forwarded_to_target,
         include_local_read=include_local_read,
+        incomplete_coverage=incomplete_coverage,
         caller_proofs=caller_proofs,
         config_proofs=config_proofs,
     )
     all_attr_loads: set[str] = set()
     for ff in index.files.values():
         all_attr_loads.update(ff.attr_loads)
+        all_attr_loads.update(ff.external_attr_stores)
+    if template_files:
+        all_attr_loads.update(_extract_template_attr_loads(template_files))
     dead_store_findings = _cold_dead_store_findings(
         index,
         all_attr_loads,
@@ -2381,6 +2560,7 @@ def audit_workspace(
     include_local_read: bool = False,
     incomplete_coverage: bool = False,
     config_files: Mapping[str, str] | None = None,
+    template_files: Mapping[str, str] | None = None,
 ) -> list[Finding]:
     """Audit a complete Python source mapping at rest for standing contract defects."""
     parse = cache.load if cache is not None else parse_file
@@ -2397,5 +2577,6 @@ def audit_workspace(
         include_local_read=include_local_read,
         incomplete_coverage=incomplete_coverage,
         config_files=config_files,
+        template_files=template_files,
     )
     return findings

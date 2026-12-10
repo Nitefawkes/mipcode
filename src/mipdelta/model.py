@@ -115,6 +115,7 @@ class FunctionFact:
     attr_loads: frozenset[str] = frozenset()
     ignored_params: frozenset[str] = frozenset()
     params_with_sink: frozenset[str] = frozenset()
+    external_attr_stores: frozenset[str] = frozenset()
 
     @property
     def decorator_names(self) -> tuple[str, ...]:
@@ -218,6 +219,7 @@ class FileFacts:
     # reference to it, mapped to the default text of its value.
     constant_defaults: dict[str, str] = field(default_factory=dict)
     attr_loads: frozenset[str] = frozenset()
+    external_attr_stores: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

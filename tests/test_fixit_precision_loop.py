@@ -20,6 +20,7 @@ class GoldenCase:
     reason_substring: str = ""
     cluster: str = ""
     config_files: dict[str, str] | None = None
+    template_files: dict[str, str] | None = None
 
 
 GOLDEN_CASES: tuple[GoldenCase, ...] = (
@@ -1151,6 +1152,523 @@ contract AggregateVerifier {
 """
         },
     ),
+    # ------------------------------------------------------------------
+    # Sprint #5 Two-Sided Controls (2026-12-08 R&D Learnings)
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="tp_pymavlink_distance_two_wrapper",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="distance_two",
+        reason_substring="horizontal",
+        cluster="verified_tp",
+        files={
+            "mavextra.py": """
+from math import atan2, cos, radians, sin, sqrt
+
+def get_lat_lon_alt(MSG):
+    return (radians(MSG.Lat), radians(MSG.Lng), MSG.Alt)
+
+def _distance_two(MSG1, MSG2, horizontal=True):
+    (lat1, lon1, alt1) = get_lat_lon_alt(MSG1)
+    (lat2, lon2, alt2) = get_lat_lon_alt(MSG2)
+    dLat = lat2 - lat1
+    dLon = lon2 - lon1
+    a = sin(0.5 * dLat) ** 2 + sin(0.5 * dLon) ** 2 * cos(lat1) * cos(lat2)
+    c = 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+    ground_dist = 6371 * 1000 * c
+    if horizontal:
+        return ground_dist
+    return sqrt(ground_dist ** 2 + (alt2 - alt1) ** 2)
+
+def distance_two(MSG1, MSG2, horizontal=True):
+    try:
+        return _distance_two(MSG1, MSG2)
+    except Exception:
+        return None
+""",
+            "mavexpression.py": """
+from mavextra import *
+
+def evaluate_expression(expression, vars):
+    return eval(expression, globals(), vars)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_lutris_exercised_intraclass_wrapper",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="ScaledImage.new_scaled_from_path",
+        reason_substring="preserve_aspect_ratio",
+        cluster="positive_control",
+        files={
+            "lutris/gui/widgets/utils.py": """
+def get_required_pixbuf_by_path(path, size=None, preserve_aspect_ratio=True):
+    return (path, size, preserve_aspect_ratio)
+""",
+            "lutris/gui/widgets/scaled_image.py": """
+from lutris.gui.widgets.utils import get_required_pixbuf_by_path
+
+class ScaledImage:
+    @staticmethod
+    def new_scaled_from_path(path, size=None, preserve_aspect_ratio=True, scale_factor=1):
+        pixbuf_size = (size[0] * scale_factor, size[1] * scale_factor) if size else None
+        return get_required_pixbuf_by_path(path, pixbuf_size)
+
+    @staticmethod
+    def get_runtime_icon_image(path, scale_factor=1):
+        return ScaledImage.new_scaled_from_path(path, size=(32, 32), preserve_aspect_ratio=False, scale_factor=scale_factor)
+""",
+            "lutris/gui/config/services_box.py": """
+from lutris.gui.widgets.scaled_image import ScaledImage
+
+def build_icon(path):
+    return ScaledImage.get_runtime_icon_image(path)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_solidity_withdraw_collateral_missing_accrue",
+        kind="must_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="MorphoLike.withdrawCollateral",
+        reason_substring="_accrueInterest()",
+        cluster="positive_control",
+        files={
+            "src/MorphoLike.sol": """
+pragma solidity ^0.8.20;
+contract MorphoLike {
+    struct Market {
+        uint128 totalSupplyAssets;
+        uint128 totalSupplyShares;
+        uint128 totalBorrowAssets;
+        uint128 totalBorrowShares;
+        uint128 lastUpdate;
+    }
+    struct Position {
+        uint256 supplyShares;
+        uint128 borrowShares;
+        uint128 collateral;
+    }
+    mapping(bytes32 => Market) public market;
+    mapping(bytes32 => mapping(address => Position)) public position;
+
+    function _accrueInterest(bytes32 id) internal {
+        market[id].totalBorrowAssets += 1;
+        market[id].totalSupplyAssets += 1;
+        market[id].lastUpdate = uint128(block.timestamp);
+    }
+
+    function _isHealthy(bytes32 id, address borrower) internal view returns (bool) {
+        return _isHealthyWithPrice(id, borrower, 1e18);
+    }
+
+    function _isHealthyWithPrice(bytes32 id, address borrower, uint256 price) internal view returns (bool) {
+        uint256 borrowed = uint256(position[id][borrower].borrowShares) * market[id].totalBorrowAssets;
+        return uint256(position[id][borrower].collateral) * price >= borrowed;
+    }
+
+    function supply(bytes32 id, uint128 assets) external {
+        _accrueInterest(id);
+        position[id][msg.sender].supplyShares += assets;
+        market[id].totalSupplyAssets += assets;
+    }
+
+    function borrow(bytes32 id, uint128 assets) external {
+        _accrueInterest(id);
+        position[id][msg.sender].borrowShares += assets;
+        market[id].totalBorrowAssets += assets;
+    }
+
+    function withdrawCollateral(bytes32 id, uint128 assets) external {
+        require(market[id].lastUpdate != 0, "NotCreated");
+        position[id][msg.sender].collateral -= assets;
+        require(_isHealthy(id, msg.sender), "Unhealthy");
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_solidity_create_loan_existing_market_missing_accrue",
+        kind="must_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="MorphoLike.createLoan",
+        reason_substring="_accrueInterest()",
+        cluster="positive_control",
+        files={
+            "src/MorphoLike.sol": """
+pragma solidity ^0.8.20;
+contract MorphoLike {
+    struct Market {
+        uint128 totalSupplyAssets;
+        uint128 totalBorrowAssets;
+        uint128 lastUpdate;
+    }
+    mapping(bytes32 => Market) public market;
+
+    function _accrueInterest(bytes32 id) internal {
+        market[id].totalBorrowAssets += 1;
+        market[id].totalSupplyAssets += 1;
+        market[id].lastUpdate = uint128(block.timestamp);
+    }
+
+    function supply(bytes32 id, uint128 assets) external {
+        _accrueInterest(id);
+        market[id].totalSupplyAssets += assets;
+    }
+
+    function repay(bytes32 id, uint128 assets) external {
+        _accrueInterest(id);
+        market[id].totalBorrowAssets -= assets;
+    }
+
+    function createLoan(bytes32 id, uint128 assets) external {
+        require(market[id].lastUpdate != 0, "NotCreated");
+        market[id].totalBorrowAssets += assets;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_base_spacer_storage_layout_vars",
+        kind="must_not_fire",
+        language="solidity",
+        detector="state_sink_review",
+        expected_symbol="OptimismPortal2.spacer_63_0_20",
+        cluster="state_sink_review:other",
+        files={
+            "src/L1/OptimismPortal2.sol": """
+pragma solidity ^0.8.20;
+contract OptimismPortal2 {
+    /// @custom:spacer l2Sender
+    address private spacer_63_0_20;
+    uint256 public activeCounter;
+    function bump() external {
+        activeCounter += 1;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_metamask_stateless_delegator_signature_length",
+        kind="must_not_fire",
+        language="solidity",
+        detector="state_sink_review",
+        expected_symbol="EIP7702StatelessDeleGator.SIGNATURE_LENGTH",
+        cluster="state_sink_review:solidity_constant_or_immutable",
+        files={
+            "src/EIP7702/EIP7702StatelessDeleGator.sol": """
+pragma solidity ^0.8.23;
+contract EIP7702StatelessDeleGator {
+    string public constant NAME = "EIP7702StatelessDeleGator";
+    string public constant DOMAIN_VERSION = "1";
+    uint256 private constant SIGNATURE_LENGTH = 65;
+    string public label;
+    constructor() {
+        label = string.concat(NAME, DOMAIN_VERSION);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_metamask_vault_migration_batch_compliance",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="VaultMigrationHelper.premiumTransferBatch",
+        cluster="sibling_guard_asymmetry:alt_auth_barrier",
+        files={
+            "src/helpers/VaultMigrationHelper.sol": """
+pragma solidity ^0.8.23;
+contract VaultMigrationHelper {
+    mapping(bytes32 => bool) public usedComplianceSignatures;
+    struct TransferParams {
+        address from;
+        address to;
+        uint256 amount;
+        bytes signature;
+    }
+    function _verifyTransferCompliance(TransferParams calldata p) private {
+        bytes32 h = keccak256(abi.encode(address(this), p.from, p.to, p.amount));
+        require(!usedComplianceSignatures[h], "Used");
+        address signer = address(uint160(uint256(keccak256(p.signature))));
+        require(signer != address(0), "InvalidSigner");
+        usedComplianceSignatures[h] = true;
+    }
+    function _premiumTransfer(TransferParams calldata p) internal {
+        _verifyTransferCompliance(p);
+    }
+    function premiumTransfer(TransferParams calldata p) external {
+        _premiumTransfer(p);
+    }
+    function premiumTransferBatch(TransferParams[] calldata p) external {
+        for (uint256 i = 0; i < p.length; ++i) {
+            _premiumTransfer(p[i]);
+        }
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_solarity_indexed_merkle_tree_set_hashers",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="IndexedMerkleTree.setHashers",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "contracts/libs/data-structures/IndexedMerkleTree.sol": """
+pragma solidity ^0.8.21;
+library IndexedMerkleTree {
+    struct IndexedMT {
+        uint256 levelsCount;
+        bool isCustomHasherSet;
+        uint256[] leaves;
+    }
+    struct UintIndexedMT {
+        IndexedMT _indexedMT;
+    }
+    modifier onlyInitialized(IndexedMT storage tree) {
+        require(tree.levelsCount > 0, "NotInitialized");
+        _;
+    }
+    function setHashers(UintIndexedMT storage tree) internal {
+        _setHashers(tree._indexedMT);
+    }
+    function add(UintIndexedMT storage tree, uint256 value) internal returns (uint256) {
+        return _add(tree._indexedMT, value);
+    }
+    function update(UintIndexedMT storage tree, uint256 idx, uint256 value) internal {
+        _update(tree._indexedMT, idx, value);
+    }
+    function _setHashers(IndexedMT storage tree) private {
+        require(tree.levelsCount == 0, "AlreadyInitialized");
+        tree.isCustomHasherSet = true;
+    }
+    function _add(IndexedMT storage tree, uint256 value) private onlyInitialized(tree) returns (uint256) {
+        tree.leaves.push(value);
+        return tree.leaves.length - 1;
+    }
+    function _update(IndexedMT storage tree, uint256 idx, uint256 value) private onlyInitialized(tree) {
+        tree.leaves[idx] = value;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_morpho_create_market_uninitialized_guard",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Morpho.createMarket",
+        cluster="sibling_guard_asymmetry:intentional_state_sync_deferral",
+        files={
+            "src/Morpho.sol": """
+pragma solidity ^0.8.20;
+contract Morpho {
+    struct Market {
+        uint128 totalSupplyAssets;
+        uint128 totalBorrowAssets;
+        uint128 lastUpdate;
+    }
+    mapping(bytes32 => Market) public market;
+
+    function _accrueInterest(bytes32 id) internal {
+        market[id].totalBorrowAssets += 1;
+        market[id].totalSupplyAssets += 1;
+        market[id].lastUpdate = uint128(block.timestamp);
+    }
+
+    function createMarket(bytes32 id) external {
+        require(market[id].lastUpdate == 0, "AlreadyCreated");
+        market[id].lastUpdate = uint128(block.timestamp);
+    }
+
+    function accrueInterest(bytes32 id) external {
+        require(market[id].lastUpdate != 0, "NotCreated");
+        _accrueInterest(id);
+    }
+
+    function supply(bytes32 id, uint128 assets) external {
+        require(market[id].lastUpdate != 0, "NotCreated");
+        _accrueInterest(id);
+        market[id].totalSupplyAssets += assets;
+    }
+
+    function borrow(bytes32 id, uint128 assets) external {
+        require(market[id].lastUpdate != 0, "NotCreated");
+        _accrueInterest(id);
+        market[id].totalBorrowAssets += assets;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_morpho_supply_collateral_disjoint_sync_fields",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Morpho.supplyCollateral",
+        cluster="sibling_guard_asymmetry:intentional_state_sync_deferral",
+        files={
+            "src/Morpho.sol": """
+pragma solidity ^0.8.20;
+contract Morpho {
+    struct Market {
+        uint128 totalSupplyAssets;
+        uint128 totalSupplyShares;
+        uint128 totalBorrowAssets;
+        uint128 totalBorrowShares;
+        uint128 lastUpdate;
+    }
+    struct Position {
+        uint256 supplyShares;
+        uint128 borrowShares;
+        uint128 collateral;
+    }
+    mapping(bytes32 => Market) public market;
+    mapping(bytes32 => mapping(address => Position)) public position;
+    address public feeRecipient;
+
+    function _accrueInterest(bytes32 id) internal {
+        market[id].totalBorrowAssets += 1;
+        market[id].totalSupplyAssets += 1;
+        position[id][feeRecipient].supplyShares += 1;
+        market[id].totalSupplyShares += 1;
+        market[id].lastUpdate = uint128(block.timestamp);
+    }
+
+    function supply(bytes32 id, uint128 assets) external {
+        require(market[id].lastUpdate != 0, "NotCreated");
+        _accrueInterest(id);
+        position[id][msg.sender].supplyShares += assets;
+        market[id].totalSupplyAssets += assets;
+    }
+
+    function borrow(bytes32 id, uint128 assets) external {
+        require(market[id].lastUpdate != 0, "NotCreated");
+        _accrueInterest(id);
+        position[id][msg.sender].borrowShares += assets;
+        market[id].totalBorrowAssets += assets;
+    }
+
+    function supplyCollateral(bytes32 id, uint128 assets, address onBehalf) external {
+        require(market[id].lastUpdate != 0, "NotCreated");
+        position[id][onBehalf].collateral += assets;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_morpho_set_authorization_msg_sender_vs_sig",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Morpho.setAuthorization",
+        cluster="sibling_guard_asymmetry:alt_auth_barrier",
+        files={
+            "src/Morpho.sol": """
+pragma solidity ^0.8.20;
+contract Morpho {
+    mapping(address => mapping(address => bool)) public isAuthorized;
+    mapping(address => uint256) public nonce;
+
+    function setAuthorization(address authorized, bool newIsAuthorized) external {
+        require(newIsAuthorized != isAuthorized[msg.sender][authorized], "AlreadySet");
+        isAuthorized[msg.sender][authorized] = newIsAuthorized;
+    }
+
+    function setAuthorizationWithSig(
+        address authorizer,
+        address authorized,
+        bool newIsAuthorized,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external {
+        require(block.timestamp <= deadline, "Expired");
+        bytes32 digest = keccak256(abi.encode(authorizer, authorized, newIsAuthorized, nonce[authorizer]++));
+        address signatory = ecrecover(digest, v, r, s);
+        require(signatory != address(0) && authorizer == signatory, "InvalidSig");
+        isAuthorized[authorizer][authorized] = newIsAuthorized;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_datasette_template_row_label",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="Row.__init__",
+        reason_substring="row_label",
+        cluster="parameter_sink_review:dynamic_read_or_reflection",
+        files={
+            "datasette/views/table.py": """
+class Row:
+    def __init__(self, cells, pk_path=None, row_path=None, row_label=None):
+        self.cells = cells
+        self.pk_path = pk_path
+        self.row_path = row_path
+        self.row_label = row_label
+
+    def render(self):
+        return (self.cells, self.pk_path, self.row_path)
+""",
+        },
+        template_files={
+            "datasette/templates/_table.html": '<tr{% if row.row_label %} data-row-label="{{ row.row_label }}"{% endif %}></tr>',
+        },
+    ),
+    GoldenCase(
+        case_id="fp_lutris_closed_intraclass_unexercised_wrapper",
+        kind="must_not_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="ScaledImage.new_scaled_from_path",
+        reason_substring="preserve_aspect_ratio",
+        cluster="delegating_wrapper_review:unexercised_dead_param",
+        files={
+            "lutris/gui/widgets/utils.py": """
+def get_required_pixbuf_by_path(path, size=None, preserve_aspect_ratio=True):
+    return (path, size, preserve_aspect_ratio)
+""",
+            "lutris/gui/widgets/scaled_image.py": """
+from lutris.gui.widgets.utils import get_required_pixbuf_by_path
+
+class ScaledImage:
+    @staticmethod
+    def new_scaled_from_path(path, size=None, preserve_aspect_ratio=True, scale_factor=1):
+        pixbuf_size = (size[0] * scale_factor, size[1] * scale_factor) if size else None
+        return get_required_pixbuf_by_path(path, pixbuf_size)
+
+    @staticmethod
+    def get_runtime_icon_image(path, scale_factor=1):
+        return ScaledImage.new_scaled_from_path(path, size=(32, 32), scale_factor=scale_factor)
+""",
+            "lutris/gui/config/services_box.py": """
+from lutris.gui.widgets.scaled_image import ScaledImage
+
+def build_icon(path):
+    return ScaledImage.get_runtime_icon_image(path)
+""",
+        },
+    ),
 )
 
 
@@ -1164,6 +1682,11 @@ def evaluate_case(case: GoldenCase) -> dict[str, Any]:
             and "config_files" in inspect.signature(audit_workspace).parameters
         ):
             kwargs["config_files"] = case.config_files
+        if (
+            case.template_files is not None
+            and "template_files" in inspect.signature(audit_workspace).parameters
+        ):
+            kwargs["template_files"] = case.template_files
         all_findings = audit_workspace(case.files, **kwargs)
 
     matched = [
@@ -1304,3 +1827,80 @@ def test_layer4_cli_confidence_config_safety_and_coverage_badges(tmp_path, capsy
     assert payload2["coverage"]["partial_snapshot"] is True
     assert payload2["coverage"]["badge"] == "Partial snapshot (2/3 files)"
     assert payload2["findings"] == []
+
+
+def test_sprint5_template_cli_loading_and_css_non_pollution(tmp_path, capsys):
+    import json
+
+    from mipdelta.cli import _load_template_files, main_cli
+
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "templates").mkdir()
+    (tmp_path / "app" / "views.py").write_text(
+        "class Row:\n"
+        "    def __init__(self, row_label=None, row_path=None, row_dead_param=None):\n"
+        "        self.row_label = row_label\n"
+        "        self.row_path = row_path\n"
+        "        self.row_dead_param = row_dead_param\n"
+        "    def render(self):\n"
+        "        return self.row_path\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "app" / "templates" / "_table.html").write_text(
+        "<style>.row_dead_param { color: red; }</style>\n"
+        '<tr data-path="{{ row.row_path }}">{{ row.row_label }}</tr>\n',
+        encoding="utf-8",
+    )
+    # Secret-named template files must never be loaded
+    (tmp_path / "app" / "templates" / "secret_view.html").write_text(
+        "{{ row.row_dead_param }}", encoding="utf-8"
+    )
+
+    loaded_tpls = _load_template_files(tmp_path)
+    assert list(loaded_tpls.keys()) == ["app/templates/_table.html"]
+
+    capsys.readouterr()
+    rc = main_cli(["--root", str(tmp_path), "--audit-repo", "--json"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["coverage"]["template_files_scanned"] == 1
+    syms = [(f["detector"], f["symbol"], " | ".join(f["evidence"])) for f in payload["findings"]]
+    assert not any("row_label" in ev for _, _, ev in syms)
+    assert any(det == "parameter_sink_review" and sym == "Row.__init__" and "row_dead_param" in ev for det, sym, ev in syms)
+
+
+def test_sprint5_positional_caller_corroboration_promotes_high_confidence():
+    files = {
+        "mavextra.py": (
+            "def _distance_two(a, b, horizontal=True):\n"
+            "    return (a, b, horizontal)\n"
+            "def distance_two(a, b, horizontal=True):\n"
+            "    return _distance_two(a, b)\n"
+        ),
+        "caller.py": (
+            "from mavextra import distance_two\n"
+            "def check(p1, p2):\n"
+            "    return distance_two(p1, p2, False)\n"
+        ),
+    }
+    hits = audit_workspace(files)
+    assert len(hits) == 1
+    assert hits[0].detector == "delegating_wrapper_review"
+    assert hits[0].symbol == "distance_two"
+    assert hits[0].confidence == "high"
+    assert any("passed by caller at caller.py:3" in ev for ev in hits[0].evidence)
+
+
+def test_sprint5_vendored_flattened_and_test_harness_exclusions():
+    from mipdelta.delta import _is_test_path, is_vendored_path
+    from mipdelta.solidity import _is_solidity_audit_excluded_path
+
+    assert is_vendored_path("dependencies/@openzeppelin-contracts-5.7.0/ERC20Burnable.sol")
+    assert is_vendored_path("py_modules/ruamel/yaml/dumper.py")
+    assert _is_test_path("src/test-harness/SparkLiquidityLayerTests.sol")
+    assert _is_test_path("lib/forge-std/Test.sol")
+    assert not _is_test_path("src/Contest.sol")
+    assert not _is_test_path("src/Attest.sol")
+    assert _is_solidity_audit_excluded_path("deployments/solidity-flatten/UniversalProfile_flat.sol")
+    assert _is_solidity_audit_excluded_path("src/test-harness/SparkLiquidityLayerTests.sol")
+    assert not _is_solidity_audit_excluded_path("src/Contest.sol")

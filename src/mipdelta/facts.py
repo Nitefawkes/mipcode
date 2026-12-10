@@ -438,6 +438,19 @@ def _getattr_literal_name(node: ast.Call) -> str | None:
     return None
 
 
+def _setattr_external_literal_name(node: ast.Call) -> str | None:
+    if (
+        isinstance(node.func, ast.Name)
+        and node.func.id == "setattr"
+        and len(node.args) >= 2
+        and not (isinstance(node.args[0], ast.Name) and node.args[0].id in {"self", "cls"})
+        and isinstance(node.args[1], ast.Constant)
+        and isinstance(node.args[1].value, str)
+    ):
+        return node.args[1].value
+    return None
+
+
 def _collect_attr_loads(nodes: Iterable[ast.AST]) -> set[str]:
     names: set[str] = set()
     for root in nodes:
@@ -498,6 +511,7 @@ class _FunctionScanner(_CallContextScanner):
         self.local_name_stores: set[str] = set()
         self.non_self_store_reads: set[str] = set()
         self.attr_loads: set[str] = set()
+        self.external_attr_stores: set[str] = set()
         self._self_store_rhs_nodes: set[int] = set()
         self.bare_truthy_checks: list[tuple[str, int]] = []
         self.self_attr_annotations: list[tuple[str, str]] = []
@@ -526,10 +540,18 @@ class _FunctionScanner(_CallContextScanner):
                 self.non_self_store_reads.add(child.id)
             elif isinstance(child, ast.Attribute) and isinstance(child.ctx, ast.Load):
                 self.attr_loads.add(child.attr)
+            elif (
+                isinstance(child, ast.Attribute)
+                and isinstance(child.ctx, ast.Store)
+                and not (isinstance(child.value, ast.Name) and child.value.id in {"self", "cls"})
+            ):
+                self.external_attr_stores.add(child.attr)
             elif isinstance(child, ast.Call):
                 attr_name = _getattr_literal_name(child)
                 if attr_name:
                     self.attr_loads.add(attr_name)
+                if ext_store := _setattr_external_literal_name(child):
+                    self.external_attr_stores.add(ext_store)
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
@@ -595,6 +617,11 @@ class _FunctionScanner(_CallContextScanner):
     def visit_Attribute(self, node: ast.Attribute) -> None:
         if isinstance(node.ctx, ast.Load):
             self.attr_loads.add(node.attr)
+        elif (
+            isinstance(node.ctx, ast.Store)
+            and not (isinstance(node.value, ast.Name) and node.value.id in {"self", "cls"})
+        ):
+            self.external_attr_stores.add(node.attr)
         if isinstance(node.value, ast.Name) and node.value.id == "self":
             if isinstance(node.ctx, (ast.Store, ast.Del)):
                 self.writes.add(node.attr)
@@ -689,6 +716,8 @@ class _FunctionScanner(_CallContextScanner):
                 self.call_caught_exceptions[id(node)] = tuple(sorted(merged))
         if merged := _getattr_literal_name(node):
             self.attr_loads.add(merged)
+        if ext_store := _setattr_external_literal_name(node):
+            self.external_attr_stores.add(ext_store)
         self.calls.append(node)
         super().visit_Call(node)
 
@@ -1244,6 +1273,7 @@ class _ModuleScanner(_CallContextScanner):
         self.calls: list[CallFact] = []
         self.imports: dict[str, tuple[str, str | None]] = {}
         self.attr_loads: set[str] = set()
+        self.external_attr_stores: set[str] = set()
         self.class_stack: list[str] = []
         self.function_stack: list[str] = []
 
@@ -1262,11 +1292,18 @@ class _ModuleScanner(_CallContextScanner):
     def visit_Attribute(self, node: ast.Attribute) -> None:
         if isinstance(node.ctx, ast.Load):
             self.attr_loads.add(node.attr)
+        elif (
+            isinstance(node.ctx, ast.Store)
+            and not (isinstance(node.value, ast.Name) and node.value.id in {"self", "cls"})
+        ):
+            self.external_attr_stores.add(node.attr)
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         if gname := _getattr_literal_name(node):
             self.attr_loads.add(gname)
+        if ext_store := _setattr_external_literal_name(node):
+            self.external_attr_stores.add(ext_store)
         row = _call_fact(
             node,
             self.path,
@@ -1387,8 +1424,10 @@ class _ModuleScanner(_CallContextScanner):
                 attr_loads=prior_fn.attr_loads,
                 ignored_params=prior_fn.ignored_params,
                 params_with_sink=prior_fn.params_with_sink,
+                external_attr_stores=prior_fn.external_attr_stores,
             )
             self.attr_loads.update(prior_fn.attr_loads)
+            self.external_attr_stores.update(prior_fn.external_attr_stores)
             self.functions[qual] = fact
             if class_qual and class_qual in self.classes:
                 cls = self.classes[class_qual]
@@ -1455,6 +1494,8 @@ class _ModuleScanner(_CallContextScanner):
         header_nodes.extend(d for d in node.args.kw_defaults if d is not None)
         fn_attr_loads = frozenset(local.attr_loads | (_collect_attr_loads(header_nodes) if header_nodes else set()))
         self.attr_loads.update(fn_attr_loads)
+        fn_ext_attr_stores = frozenset(local.external_attr_stores)
+        self.external_attr_stores.update(fn_ext_attr_stores)
         fact = FunctionFact(
             self.path,
             self.module,
@@ -1488,6 +1529,7 @@ class _ModuleScanner(_CallContextScanner):
             attr_loads=fn_attr_loads,
             ignored_params=frozenset(ignored),
             params_with_sink=params_with_sink,
+            external_attr_stores=fn_ext_attr_stores,
         )
         self.functions[qual] = fact
         if class_qual and class_qual in self.classes:
@@ -1531,4 +1573,5 @@ def parse_file(path: str, text: str, *, prior_facts: FileFacts | None = None) ->
         module_name_stores=module_name_stores,
         constant_defaults=constant_defaults,
         attr_loads=frozenset(scanner.attr_loads),
+        external_attr_stores=frozenset(scanner.external_attr_stores),
     )
