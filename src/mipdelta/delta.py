@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import builtins
 import re
+from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
 from .cache import FactCache
@@ -1824,6 +1825,23 @@ def _class_has_dynamic_self_attr_read(cls: ClassFact, index: MutableResolutionIn
                         and node.args[0].id == "self"
                     ):
                         return True
+                elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "__getattribute__":
+                    recv = node.func.value
+                    if (
+                        (isinstance(recv, ast.Name) and recv.id == "self")
+                        or (isinstance(recv, ast.Call) and isinstance(recv.func, ast.Name) and recv.func.id == "super")
+                    ):
+                        if node.args and not (isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+                            return True
+                    elif (
+                        isinstance(recv, ast.Name)
+                        and recv.id == "object"
+                        and len(node.args) >= 2
+                        and isinstance(node.args[0], ast.Name)
+                        and node.args[0].id == "self"
+                        and not (isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str))
+                    ):
+                        return True
                 elif isinstance(node, ast.Attribute):
                     if (
                         node.attr == "__dict__"
@@ -2353,6 +2371,52 @@ def _cold_wrapper_findings(
     return findings, inspected
 
 
+def _collect_calls_by_callee(index: MutableResolutionIndex) -> dict[str, list[tuple[str, CallFact]]]:
+    calls_by_callee: dict[str, list[tuple[str, CallFact]]] = {}
+    for cpath, cff in sorted(index.files.items()):
+        if _is_audit_excluded_path(cpath) or _is_mock_or_test_double_class(None, cpath):
+            continue
+        for call in cff.calls:
+            if not call.callee_name:
+                continue
+            calls_by_callee.setdefault(call.callee_name, []).append((cpath, call))
+    return calls_by_callee
+
+
+def _is_unexercised_optional_init_param(
+    fn: FunctionFact,
+    ff: FileFacts,
+    cls: ClassFact | None,
+    name: str,
+    callee_param_names: set[str],
+    confidence: str,
+    calls_by_callee: Mapping[str, Sequence[tuple[str, CallFact]]],
+) -> bool:
+    """Suppress dead-store noise on optional `__init__` params omitted at all non-dynamic call sites."""
+    if fn.name != "__init__" or cls is None or confidence == "high" or name in callee_param_names:
+        return False
+    param = _parameter_map(fn).get(name)
+    if param is None or param.default is None:
+        return False
+    all_calls = [
+        (cpath, call)
+        for cpath, call in calls_by_callee.get(cls.name, ())
+        if not (cpath == ff.path and call.owner_function == fn.qualname)
+    ]
+    if not all_calls:
+        return False
+    if any(call.has_varargs or call.has_kwargs for _, call in all_calls):
+        return False
+    pos_params = [p.name for p in fn.parameters if p.name not in {"self", "cls"} and p.kind in {"posonly", "positional"}]
+    p_idx = pos_params.index(name) if name in pos_params else None
+    for _, call in all_calls:
+        if name in call.keyword_names:
+            return False
+        if p_idx is not None and p_idx < call.positional_count:
+            return False
+    return True
+
+
 def _cold_dead_store_findings(
     index: MutableResolutionIndex,
     all_attr_loads: set[str],
@@ -2366,6 +2430,7 @@ def _cold_dead_store_findings(
         return []
     findings: list[Finding] = []
     callee_params_by_class: dict[tuple[str, str], set[str]] = {}
+    calls_by_callee = _collect_calls_by_callee(index)
     for path, ff in sorted(index.files.items()):
         if _is_audit_excluded_path(path) or "__dict__" in ff.attr_loads:
             continue
@@ -2411,22 +2476,21 @@ def _cold_dead_store_findings(
                     other_field != name and _prefix_stem(other_field) == stem and other_field in all_attr_loads
                     for other_field in class_fields
                 )
-                if not sibling_stem_read:
+                if callee_param_names is None and (not sibling_stem_read or fn.name == "__init__"):
+                    cache_key = (path, fn.class_qualname)
+                    callee_param_names = callee_params_by_class.get(cache_key)
                     if callee_param_names is None:
-                        cache_key = (path, fn.class_qualname)
-                        callee_param_names = callee_params_by_class.get(cache_key)
-                        if callee_param_names is None:
-                            callee_param_names = set()
-                            methods_to_check = cls.methods.values() if cls else (fn,)
-                            for method in methods_to_check:
-                                for call in method.own_calls:
-                                    for target, _ in resolve_call_with_provenance(call, ff, index):
-                                        callee_param_names.update(
-                                            tp.name for tp in target.parameters if tp.name not in {"self", "cls"}
-                                        )
-                            callee_params_by_class[cache_key] = callee_param_names
-                    if name not in callee_param_names:
-                        continue
+                        callee_param_names = set()
+                        methods_to_check = cls.methods.values() if cls else (fn,)
+                        for method in methods_to_check:
+                            for call in method.own_calls:
+                                for target, _ in resolve_call_with_provenance(call, ff, index):
+                                    callee_param_names.update(
+                                        tp.name for tp in target.parameters if tp.name not in {"self", "cls"}
+                                    )
+                        callee_params_by_class[cache_key] = callee_param_names
+                if not sibling_stem_read and name not in (callee_param_names or set()):
+                    continue
                 lookup_callee = (
                     cls.name
                     if fn.name == "__init__" and cls is not None
@@ -2435,6 +2499,16 @@ def _cold_dead_store_findings(
                 confidence, extra_ev = _format_param_proofs(
                     fn, ff, name, lookup_callee, caller_proofs, config_proofs
                 )
+                if _is_unexercised_optional_init_param(
+                    fn,
+                    ff,
+                    cls,
+                    name,
+                    callee_param_names or set(),
+                    confidence,
+                    calls_by_callee,
+                ):
+                    continue
                 findings.append(
                     Finding(
                         "parameter_sink_review",
@@ -2450,6 +2524,399 @@ def _cold_dead_store_findings(
                         "static_ast",
                     )
                 )
+    return findings
+
+
+_ORM_SOFT_DELETE_SKIP_FN_RE = re.compile(
+    r"(?:deleted|restore|purge|trash|archive|cleanup|history|audit)",
+    re.IGNORECASE,
+)
+_SOFT_DELETE_ATTRS = frozenset({"deleted_at", "is_deleted", "deleted"})
+_BROAD_EXCEPT_NAMES = frozenset({"Exception", "BaseException"})
+
+
+def _dotted_expr_chain(node: ast.AST) -> tuple[str, ...]:
+    parts: list[str] = []
+    cur: ast.AST | None = node
+    while isinstance(cur, ast.Attribute):
+        parts.append(cur.attr)
+        cur = cur.value
+    if isinstance(cur, ast.Name):
+        parts.append(cur.id)
+        return tuple(reversed(parts))
+    return ()
+
+
+def _iter_non_nested_nodes(node: ast.AST) -> Iterable[ast.AST]:
+    yield node
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        yield from _iter_non_nested_nodes(child)
+
+
+def _extract_select_primary_model(call: ast.Call) -> str | None:
+    if isinstance(call.func, ast.Name):
+        cname = call.func.id
+    elif isinstance(call.func, ast.Attribute):
+        cname = call.func.attr
+    else:
+        return None
+    if cname != "select" or not call.args:
+        return None
+    arg0 = call.args[0]
+    if isinstance(arg0, ast.Call) and isinstance(arg0.func, ast.Name) and arg0.func.id == "col" and arg0.args:
+        arg0 = arg0.args[0]
+    if isinstance(arg0, ast.Name) and arg0.id[:1].isupper():
+        return arg0.id
+    if isinstance(arg0, ast.Attribute) and isinstance(arg0.value, ast.Name) and arg0.value.id[:1].isupper():
+        return arg0.value.id
+    return None
+
+
+def _expr_has_soft_delete_filter(pred: ast.AST) -> tuple[bool, bool]:
+    """Return `(has_active_non_deleted_filter, mentions_soft_delete_attr)` for an ORM predicate."""
+    mentions = False
+    for node in _iter_non_nested_nodes(pred):
+        if isinstance(node, ast.Attribute) and node.attr in _SOFT_DELETE_ATTRS:
+            mentions = True
+            break
+    if not mentions:
+        return False, False
+    for node in _iter_non_nested_nodes(pred):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "is_":
+            if (
+                len(node.args) == 1
+                and isinstance(node.args[0], ast.Constant)
+                and node.args[0].value is None
+                and any(isinstance(sub, ast.Attribute) and sub.attr in _SOFT_DELETE_ATTRS for sub in _iter_non_nested_nodes(node.func.value))
+            ):
+                return True, True
+        elif isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
+            op = node.ops[0]
+            rhs = node.comparators[0]
+            if (
+                isinstance(op, (ast.Eq, ast.Is))
+                and isinstance(rhs, ast.Constant)
+                and rhs.value in (None, False)
+                and any(isinstance(sub, ast.Attribute) and sub.attr in _SOFT_DELETE_ATTRS for sub in _iter_non_nested_nodes(node.left))
+            ):
+                return True, True
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Invert):
+            if any(isinstance(sub, ast.Attribute) and sub.attr in {"is_deleted", "deleted"} for sub in _iter_non_nested_nodes(node.operand)):
+                return True, True
+    return False, True
+
+
+@dataclass
+class _OrmSelectQuery:
+    fn: FunctionFact
+    model: str
+    line: int
+    predicates: list[ast.AST]
+
+
+def _collect_orm_queries_in_fn(fn: FunctionFact) -> list[_OrmSelectQuery]:
+    fn_node = fn._ast_node
+    if not isinstance(fn_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return []
+    queries: list[_OrmSelectQuery] = []
+    by_var: dict[str, _OrmSelectQuery] = {}
+    seen_calls: set[int] = set()
+
+    def _unwrap_chain(call: ast.Call) -> tuple[ast.Call, list[ast.Call]]:
+        chain: list[ast.Call] = [call]
+        cur = call
+        while isinstance(cur.func, ast.Attribute) and isinstance(cur.func.value, ast.Call):
+            cur = cur.func.value
+            chain.append(cur)
+        chain.reverse()
+        return cur, chain
+
+    def _scan_expr_for_chain(expr: ast.AST) -> _OrmSelectQuery | None:
+        if isinstance(expr, ast.Await):
+            expr = expr.value
+        if not isinstance(expr, ast.Call):
+            return None
+        if id(expr) in seen_calls:
+            return None
+        root, chain = _unwrap_chain(expr)
+        for c in chain:
+            seen_calls.add(id(c))
+        model = _extract_select_primary_model(root)
+        preds: list[ast.AST] = []
+        if model is not None:
+            for c in chain[1:]:
+                if isinstance(c.func, ast.Attribute) and c.func.attr in {"where", "filter"}:
+                    preds.extend(c.args)
+            q = _OrmSelectQuery(fn=fn, model=model, line=root.lineno, predicates=preds)
+            queries.append(q)
+            return q
+        if isinstance(root.func, ast.Attribute) and isinstance(root.func.value, ast.Name):
+            base_q = by_var.get(root.func.value.id)
+            if base_q is not None:
+                for c in chain:
+                    if isinstance(c.func, ast.Attribute) and c.func.attr in {"where", "filter"}:
+                        base_q.predicates.extend(c.args)
+                return base_q
+        return None
+
+    def _walk_stmt_order(stmts: Sequence[ast.stmt]) -> None:
+        for stmt in stmts:
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                q = _scan_expr_for_chain(stmt.value)
+                if q is not None:
+                    by_var[stmt.targets[0].id] = q
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                q = _scan_expr_for_chain(stmt.value)
+                if q is not None:
+                    by_var[stmt.target.id] = q
+            for sub in _iter_non_nested_nodes(stmt):
+                if isinstance(sub, ast.Call) and id(sub) not in seen_calls:
+                    _scan_expr_for_chain(sub)
+
+    _walk_stmt_order(fn_node.body)
+    return queries
+
+
+def _orm_soft_delete_findings_for_file(ff: FileFacts) -> list[Finding]:
+    all_queries: list[_OrmSelectQuery] = []
+    for fn in sorted(ff.functions.values(), key=lambda f: (f.line, f.qualname)):
+        if fn.is_stub or _is_mock_or_test_double_class(fn.class_qualname, ff.path):
+            continue
+        all_queries.extend(_collect_orm_queries_in_fn(fn))
+    if not all_queries:
+        return []
+
+    by_model: dict[str, list[tuple[_OrmSelectQuery, bool, bool, set[str]]]] = {}
+    for q in all_queries:
+        has_sd = False
+        mentions_sd = False
+        cols: set[str] = set()
+        for pred in q.predicates:
+            sd_ok, sd_ref = _expr_has_soft_delete_filter(pred)
+            has_sd = has_sd or sd_ok
+            mentions_sd = mentions_sd or sd_ref
+            for sub in _iter_non_nested_nodes(pred):
+                if (
+                    isinstance(sub, ast.Attribute)
+                    and isinstance(sub.value, ast.Name)
+                    and sub.value.id == q.model
+                    and sub.attr not in _SOFT_DELETE_ATTRS
+                ):
+                    cols.add(sub.attr)
+        by_model.setdefault(q.model, []).append((q, has_sd, mentions_sd, cols))
+
+    findings: list[Finding] = []
+    for model, rows in sorted(by_model.items()):
+        guarded = [row for row in rows if row[1]]
+        if len(guarded) < 2:
+            continue
+        guarded_cols = set().union(*(row[3] for row in guarded))
+        for q, has_sd, mentions_sd, cols in rows:
+            if has_sd or mentions_sd:
+                continue
+            if _ORM_SOFT_DELETE_SKIP_FN_RE.search(q.fn.name):
+                continue
+            if any("deleted" in p.name.lower() for p in q.fn.parameters):
+                continue
+            if len(cols) < 3 or not (cols & guarded_cols):
+                continue
+            col_list = ", ".join(sorted(cols)[:4])
+            findings.append(
+                Finding(
+                    "sibling_guard_asymmetry",
+                    q.fn.qualname,
+                    ff.path,
+                    q.line,
+                    q.line,
+                    "candidate",
+                    (
+                        f"select({model}) filters on {len(cols)} columns ({col_list}) but omits soft-delete filter enforced by {len(guarded)} sibling queries in module",
+                    ),
+                    "static_ast",
+                )
+            )
+    return findings
+
+
+def _except_handler_names(handler: ast.ExceptHandler) -> tuple[str, ...]:
+    if handler.type is None:
+        return ("BaseException",)
+    names: list[str] = []
+    nodes = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    for item in nodes:
+        chain = _dotted_expr_chain(item)
+        if chain:
+            names.append(chain[-1])
+    return tuple(names)
+
+
+_SAFE_ACCESSOR_METHODS = frozenset(
+    {"get", "items", "keys", "values", "copy", "strip", "lstrip", "rstrip", "split", "lower", "upper", "format"}
+)
+
+
+def _post_await_uncaught_recheck_findings(fn: FunctionFact, ff: FileFacts) -> list[Finding]:
+    fn_node = fn._ast_node
+    if not isinstance(fn_node, ast.AsyncFunctionDef):
+        return []
+    # Track dotted call -> (first_try_line, required_exceptions, await_seen_since_try)
+    caught_calls: dict[str, tuple[int, set[str], bool]] = {}
+    findings: list[Finding] = []
+    seen_lines: set[int] = set()
+
+    def _mark_await_seen() -> None:
+        for key, (tline, excs, _) in list(caught_calls.items()):
+            caught_calls[key] = (tline, excs, True)
+
+    def _visit_expr_calls(expr: ast.AST, active_caught: set[str], *, allow_record: bool = False) -> None:
+        for node in _iter_non_nested_nodes(expr):
+            if isinstance(node, ast.Await):
+                _mark_await_seen()
+            elif isinstance(node, ast.Call):
+                chain = _dotted_expr_chain(node.func)
+                if len(chain) >= 2 and chain[0] not in {"self", "cls"} and chain[-1] not in _SAFE_ACCESSOR_METHODS:
+                    dotted = ".".join(chain)
+                    specific_caught = active_caught - _BROAD_EXCEPT_NAMES
+                    if specific_caught and allow_record:
+                        prev = caught_calls.get(dotted)
+                        if prev is None:
+                            caught_calls[dotted] = (node.lineno, set(specific_caught), False)
+                        else:
+                            caught_calls[dotted] = (prev[0], prev[1] | specific_caught, False)
+                    elif dotted in caught_calls:
+                        tline, req_exc, seen_await = caught_calls[dotted]
+                        if seen_await and not (active_caught & (req_exc | _BROAD_EXCEPT_NAMES)):
+                            if node.lineno not in seen_lines:
+                                seen_lines.add(node.lineno)
+                                findings.append(
+                                    Finding(
+                                        "sibling_guard_asymmetry",
+                                        fn.qualname,
+                                        ff.path,
+                                        node.lineno,
+                                        node.lineno,
+                                        "candidate",
+                                        (
+                                            f"post-await call {dotted}(...) omits try/except ({', '.join(sorted(req_exc))}) guard enforced at line {tline}",
+                                        ),
+                                        "static_ast",
+                                    )
+                                )
+
+    def _walk_stmts(stmts: Sequence[ast.stmt], active_caught: set[str], *, allow_record: bool = False) -> None:
+        for stmt in stmts:
+            if isinstance(stmt, ast.Try):
+                try_exc = set(active_caught)
+                for h in stmt.handlers:
+                    try_exc.update(_except_handler_names(h))
+                try_has_await = any(
+                    isinstance(sub, ast.Await)
+                    for body_s in stmt.body
+                    for sub in _iter_non_nested_nodes(body_s)
+                )
+                small_sync_try = len(stmt.body) <= 2 and not try_has_await
+                _walk_stmts(stmt.body, try_exc, allow_record=(allow_record or small_sync_try))
+                # Exclude `except` handler bodies so error-recovery retries (e.g. cleanup-and-retry) never flag.
+                _walk_stmts(stmt.orelse, active_caught, allow_record=allow_record)
+                continue
+            if isinstance(stmt, ast.If):
+                _visit_expr_calls(stmt.test, active_caught, allow_record=allow_record)
+                _walk_stmts(stmt.body, active_caught, allow_record=allow_record)
+                _walk_stmts(stmt.orelse, active_caught, allow_record=allow_record)
+                continue
+            if isinstance(stmt, (ast.With, ast.AsyncWith)):
+                for item in stmt.items:
+                    _visit_expr_calls(item.context_expr, active_caught, allow_record=allow_record)
+                _walk_stmts(stmt.body, active_caught, allow_record=allow_record)
+                continue
+            if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
+                iter_expr = stmt.test if isinstance(stmt, ast.While) else stmt.iter
+                _visit_expr_calls(iter_expr, active_caught, allow_record=allow_record)
+                _walk_stmts(stmt.body, active_caught, allow_record=allow_record)
+                _walk_stmts(stmt.orelse, active_caught, allow_record=allow_record)
+                continue
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            _visit_expr_calls(stmt, active_caught, allow_record=allow_record)
+
+    _walk_stmts(fn_node.body, set())
+    return findings
+
+
+def _asgi_middleware_url_path_findings(fn: FunctionFact, ff: FileFacts) -> list[Finding]:
+    if fn.class_qualname is None or fn.name != "__call__":
+        return []
+    pos_names = [p.name for p in fn.parameters if p.name != "self"]
+    if tuple(pos_names[:3]) != ("scope", "receive", "send"):
+        return []
+    fn_node = fn._ast_node
+    if not isinstance(fn_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return []
+    for sub in _iter_non_nested_nodes(fn_node):
+        if (
+            isinstance(sub, ast.Subscript)
+            and isinstance(sub.value, ast.Name)
+            and sub.value.id == "scope"
+            and isinstance(sub.slice, ast.Constant)
+            and sub.slice.value == "path"
+        ):
+            return []
+        if (
+            isinstance(sub, ast.Call)
+            and isinstance(sub.func, ast.Attribute)
+            and sub.func.attr == "get"
+            and isinstance(sub.func.value, ast.Name)
+            and sub.func.value.id == "scope"
+            and sub.args
+            and isinstance(sub.args[0], ast.Constant)
+            and sub.args[0].value == "path"
+        ):
+            return []
+
+    findings: list[Finding] = []
+    seen_if_lines: set[int] = set()
+    for node in _iter_non_nested_nodes(fn_node):
+        if not isinstance(node, ast.If) or node.lineno in seen_if_lines:
+            continue
+        for sub in _iter_non_nested_nodes(node.test):
+            if (
+                isinstance(sub, ast.Attribute)
+                and sub.attr == "path"
+                and isinstance(sub.value, ast.Attribute)
+                and sub.value.attr == "url"
+            ):
+                seen_if_lines.add(node.lineno)
+                findings.append(
+                    Finding(
+                        "sibling_guard_asymmetry",
+                        fn.qualname,
+                        ff.path,
+                        sub.lineno,
+                        sub.lineno,
+                        "candidate",
+                        (
+                            "ASGI __call__ gates request flow using request.url.path instead of raw scope['path']",
+                        ),
+                        "static_ast",
+                    )
+                )
+                break
+    return findings
+
+
+def _cold_python_sibling_guard_findings(index: MutableResolutionIndex) -> list[Finding]:
+    findings: list[Finding] = []
+    for path, ff in sorted(index.files.items()):
+        if _is_audit_excluded_path(path) or _is_mock_or_test_double_class(None, path):
+            continue
+        findings.extend(_orm_soft_delete_findings_for_file(ff))
+        for fn in sorted(ff.functions.values(), key=lambda f: (f.line, f.qualname)):
+            if fn.is_stub or _is_mock_or_test_double_class(fn.class_qualname, path):
+                continue
+            findings.extend(_post_await_uncaught_recheck_findings(fn, ff))
+            findings.extend(_asgi_middleware_url_path_findings(fn, ff))
     return findings
 
 
@@ -2546,7 +3013,8 @@ def audit_index(
         config_proofs=config_proofs,
     )
     override_findings = _cold_override_findings(index, incomplete_coverage=incomplete_coverage)
-    combined = [*wrapper_findings, *dead_store_findings, *override_findings]
+    python_guard_findings = _cold_python_sibling_guard_findings(index)
+    combined = [*wrapper_findings, *dead_store_findings, *override_findings, *python_guard_findings]
     filtered = [f for f in combined if not is_vendored_path(f.path)]
     return deduplicate_findings(filtered), inspected
 

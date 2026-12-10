@@ -1669,6 +1669,456 @@ def build_icon(path):
 """,
         },
     ),
+    # ------------------------------------------------------------------
+    # Sprint #6 (2026-12-09): Must-Fire positive controls + Must-Not-Fire FP regressions
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="tp_pyserde_to_pickle_skip_none",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="to_pickle",
+        reason_substring="skip_none",
+        cluster="delegating_wrapper_review:verified_bug",
+        files={
+            "serde/se.py": """
+def to_dict(obj, c=None, reuse_instances=True, convert_sets=False, skip_none=False):
+    return {"obj": obj, "c": c, "reuse": reuse_instances, "sets": convert_sets, "skip_none": skip_none}
+""",
+            "serde/pickle.py": """
+from serde.se import to_dict
+
+def to_pickle(obj, cls=None, reuse_instances=True, convert_sets=False, skip_none=False):
+    return to_dict(obj, c=cls, reuse_instances=reuse_instances, convert_sets=convert_sets)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_solidity_both_only_admin_missing_nonreentrant",
+        kind="must_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Treasury.emergencyWithdraw",
+        reason_substring="nonReentrant",
+        cluster="solidity:sibling_guard_asymmetry",
+        files={
+            "src/Treasury.sol": """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract Treasury {
+    address public admin;
+    mapping(address => uint256) public balances;
+    uint256 private _status;
+
+    modifier onlyAdmin() {
+        require(msg.sender == admin, "not admin");
+        _;
+    }
+
+    modifier nonReentrant() {
+        require(_status == 0, "reentrant");
+        _status = 1;
+        _;
+        _status = 0;
+    }
+
+    function withdraw(address to, uint256 amount) external onlyAdmin nonReentrant {
+        balances[to] -= amount;
+        (bool ok, ) = to.call{value: amount}("");
+        require(ok);
+    }
+
+    function rebalance(address to, uint256 amount) external onlyAdmin nonReentrant {
+        balances[to] += amount;
+        (bool ok, ) = to.call{value: amount}("");
+        require(ok);
+    }
+
+    function emergencyWithdraw(address to, uint256 amount) external onlyAdmin {
+        balances[to] -= amount;
+        (bool ok, ) = to.call{value: amount}("");
+        require(ok);
+    }
+}
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_longlink_orm_soft_delete_omission",
+        kind="must_fire",
+        language="python",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="update_member_role",
+        reason_substring="soft-delete",
+        cluster="python:sibling_guard_asymmetry",
+        files={
+            "api/services/organizations.py": """
+async def update_member_role(session, organization_id, member_id, role):
+    membership = await session.scalar(
+        select(UserOrganization)
+        .join(User, col(User.id) == col(UserOrganization.user_id))
+        .where(
+            col(UserOrganization.organization_id) == organization_id,
+            col(UserOrganization.user_id) == member_id,
+            col(User.deleted_at).is_(None),
+        )
+    )
+    other_owner_id = await session.scalar(
+        select(col(UserOrganization.user_id)).where(
+            col(UserOrganization.organization_id) == organization_id,
+            col(UserOrganization.role) == "owner",
+            col(UserOrganization.user_id) != member_id,
+        )
+    )
+    return membership, other_owner_id
+
+async def remove_member(session, organization_id, member_id):
+    return await session.scalar(
+        select(col(UserOrganization.user_id))
+        .join(User, col(User.id) == col(UserOrganization.user_id))
+        .where(
+            col(UserOrganization.organization_id) == organization_id,
+            col(UserOrganization.role) == "owner",
+            col(UserOrganization.user_id) != member_id,
+            col(User.deleted_at).is_(None),
+        )
+    )
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_longlink_post_await_uncaught_recheck",
+        kind="must_fire",
+        language="python",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="complete_oauth_login",
+        reason_substring="oauth_state_claims",
+        cluster="python:sibling_guard_asymmetry",
+        files={
+            "api/routes/auth.py": """
+async def complete_oauth_login(oauth_state, provider, code):
+    try:
+        expected_state, verifier, _ = token.oauth_state_claims(oauth_state, provider)
+    except PyJWTError:
+        return None
+    identity = await oauth.identity(provider, code, verifier)
+    _, _, return_to = token.oauth_state_claims(oauth_state, provider)
+    return return_to
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_longlink_asgi_middleware_request_url_path",
+        kind="must_fire",
+        language="python",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="IdentityMiddleware.__call__",
+        reason_substring="request.url.path",
+        cluster="python:sibling_guard_asymmetry",
+        files={
+            "sdk/middleware/identity.py": """
+class IdentityMiddleware:
+    def __init__(self, app, mode):
+        self.app = app
+        self.mode = mode
+
+    async def __call__(self, scope, receive, send):
+        request = Request(scope, receive=receive)
+        if self.mode == "production" and request.url.path in {"/health", "/ready"}:
+            return None
+        await self.app(scope, receive, send)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_doppler_graduate_permissionless_lifecycle",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="DopplerHookInitializer.graduate",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "src/initializers/DopplerHookInitializer.sol": """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract DopplerHookInitializer {
+    enum PoolStatus { Uninitialized, Initialized, Locked, Graduated }
+    struct PoolState { PoolStatus status; address dopplerHook; uint256 liquidity; }
+    mapping(address => PoolState) public getState;
+    address public airlock;
+
+    modifier onlyAirlock() {
+        require(msg.sender == airlock, "only airlock");
+        _;
+    }
+
+    function setDopplerHook(address asset, address hook) external onlyAirlock {
+        getState[asset].dopplerHook = hook;
+    }
+
+    function initializeLiquidity(address asset, uint256 amt) external onlyAirlock {
+        getState[asset].liquidity = amt;
+        getState[asset].status = PoolStatus.Locked;
+    }
+
+    function exitLiquidity(address asset) external onlyAirlock {
+        getState[asset].liquidity = 0;
+    }
+
+    function graduate(address asset) external {
+        PoolState memory state = getState[asset];
+        require(state.status == PoolStatus.Locked, "wrong status");
+        getState[asset].status = PoolStatus.Graduated;
+    }
+}
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_doppler_locker_only_approved_migrator_vs_user_unlock",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="StreamableFeesLockerV2.lock",
+        cluster="sibling_guard_asymmetry:alt_auth_barrier",
+        files={
+            "src/lockers/StreamableFeesLockerV2.sol": """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract StreamableFeesLockerV2 {
+    struct Stream { address recipient; uint64 startDate; uint256 balance; }
+    mapping(bytes32 => Stream) public streams;
+    mapping(address => bool) public approvedMigrators;
+    uint256 private _locked;
+
+    modifier onlyApprovedMigrator() {
+        require(approvedMigrators[msg.sender], "not migrator");
+        _;
+    }
+
+    modifier nonReentrant() {
+        require(_locked == 0, "reentrant");
+        _locked = 1;
+        _;
+        _locked = 0;
+    }
+
+    function lock(bytes32 poolId, address recipient, uint256 amount, address target) external onlyApprovedMigrator {
+        require(streams[poolId].startDate == 0, "already locked");
+        streams[poolId] = Stream(recipient, uint64(block.timestamp), amount);
+        (bool ok, ) = target.call("");
+        require(ok);
+    }
+
+    function unlock(bytes32 poolId, address target) external nonReentrant {
+        Stream memory stream = streams[poolId];
+        require(msg.sender == stream.recipient, "not recipient");
+        streams[poolId].balance = 0;
+        (bool ok, ) = target.call("");
+        require(ok);
+    }
+}
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_yieldnest_withdraw_asset_only_role_vs_allowance_siblings",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="BaseVault.withdrawAsset",
+        cluster="sibling_guard_asymmetry:alt_auth_barrier",
+        files={
+            "src/BaseVault.sol": """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract BaseVault {
+    bytes32 public constant ASSET_WITHDRAWER_ROLE = keccak256("ASSET_WITHDRAWER_ROLE");
+    mapping(address => uint256) public shares;
+    uint256 private _reentrancy;
+
+    modifier onlyRole(bytes32 role) {
+        require(_hasRole(role, msg.sender), "missing role");
+        _;
+    }
+
+    modifier nonReentrant() {
+        require(_reentrancy == 0, "reentrant");
+        _reentrancy = 1;
+        _;
+        _reentrancy = 0;
+    }
+
+    function _hasRole(bytes32, address) internal pure returns (bool) {
+        return true;
+    }
+
+    function _spendAllowance(address, address, uint256) internal pure {}
+
+    function _withdrawInternal(address owner, address receiver, uint256 amount) internal {
+        shares[owner] -= amount;
+        (bool ok, ) = receiver.call{value: amount}("");
+        require(ok);
+    }
+
+    function withdraw(uint256 amount, address receiver, address owner) external nonReentrant {
+        if (msg.sender != owner) {
+            _spendAllowance(owner, msg.sender, amount);
+        }
+        _withdrawInternal(owner, receiver, amount);
+    }
+
+    function withdrawAsset(uint256 amount, address receiver, address owner) external onlyRole(ASSET_WITHDRAWER_ROLE) {
+        _withdrawInternal(owner, receiver, amount);
+    }
+}
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_yieldnest_mint_shares_hooks_only_no_asset_param",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="BaseVault.mintShares",
+        cluster="sibling_guard_asymmetry:intentional_policy_wrapper",
+        files={
+            "src/BaseVaultHooks.sol": """
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract BaseVault {
+    struct AssetInfo { bool active; }
+    struct AssetStorage { mapping(address => AssetInfo) assets; }
+    mapping(address => uint256) public balances;
+    address public hookAddr;
+    address public primaryAsset;
+
+    function hooks() public view returns (address) {
+        return hookAddr;
+    }
+
+    function _getAssetStorage() internal pure returns (AssetStorage storage s) {
+        assembly { s.slot := 1 }
+    }
+
+    function _mint(address to, uint256 amount) internal {
+        balances[to] += amount;
+    }
+
+    function _deposit(address asset_, address receiver, uint256 shares) internal {
+        if (!_getAssetStorage().assets[asset_].active) {
+            revert();
+        }
+        _mint(receiver, shares);
+    }
+
+    function deposit(uint256 shares, address receiver) external {
+        _deposit(primaryAsset, receiver, shares);
+    }
+
+    function mint(uint256 shares, address receiver) external {
+        _deposit(primaryAsset, receiver, shares);
+    }
+
+    function depositAsset(address asset_, uint256 shares, address receiver) external {
+        _deposit(asset_, receiver, shares);
+    }
+
+    function mintShares(address recipient, uint256 shares) external {
+        if (msg.sender != address(hooks())) {
+            revert();
+        }
+        _mint(recipient, shares);
+    }
+}
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_cosmos_dbt_dunder_getattribute_dynamic_flags",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="AbstractDbtBase.__init__",
+        cluster="parameter_sink_review:dynamic_read_or_reflection",
+        files={
+            "cosmos/operators/base.py": """
+class AbstractDbtBase:
+    global_boolean_flags = ("cache_selected_only",)
+
+    def __init__(self, cache_selected_only=False, env=None):
+        self.cache_selected_only = cache_selected_only
+        self.env = env
+
+    def _apply_cli_flag(self, cache_selected_only=False):
+        return cache_selected_only
+
+    def add_global_flags(self):
+        flags = []
+        for name in self.global_boolean_flags:
+            if self.__getattribute__(name) is True:
+                flags.append(name)
+        return flags, self.env, self._apply_cli_flag()
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_nutshell_openid_client_unexercised_optional_init_param",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="OpenIDClient.__init__",
+        cluster="parameter_sink_review:unexercised_dead_param",
+        files={
+            "cashu/wallet/auth/openid.py": """
+class OpenIDClient:
+    def __init__(self, discovery_url, token_url=None, token_expiration_time=None):
+        self.discovery_url = discovery_url
+        self.token_url = token_url
+        self.token_expiration_time = token_expiration_time
+
+    def endpoints(self):
+        return (self.discovery_url, self.token_url)
+""",
+            "cashu/wallet/auth/auth.py": """
+from cashu.wallet.auth.openid import OpenIDClient
+
+def build_client(url):
+    return OpenIDClient(url, token_url=f"{url}/token")
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_longlink_rustfs_retry_inside_except_handler",
+        kind="must_not_fire",
+        language="python",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Client.service_account",
+        cluster="python:sibling_guard_asymmetry",
+        files={
+            "api/utils/rustfs.py": """
+class Error(Exception):
+    pass
+
+class Client:
+    async def _request(self, method, path, payload):
+        return (method, path, payload)
+
+    async def service_account(self, payload):
+        try:
+            await self._request("PUT", "/admin/add", payload)
+        except Error:
+            await self._request("DELETE", "/admin/del", payload)
+            await self._request("PUT", "/admin/add", payload)
+        return True
+""",
+        },
+    ),
 )
 
 
@@ -1904,3 +2354,39 @@ def test_sprint5_vendored_flattened_and_test_harness_exclusions():
     assert _is_solidity_audit_excluded_path("deployments/solidity-flatten/UniversalProfile_flat.sol")
     assert _is_solidity_audit_excluded_path("src/test-harness/SparkLiquidityLayerTests.sol")
     assert not _is_solidity_audit_excluded_path("src/Contest.sol")
+
+
+def test_sprint6_solidity_role_auth_and_lifecycle_precision():
+    for cid in (
+        "tp_solidity_both_only_admin_missing_nonreentrant",
+        "fp_doppler_graduate_permissionless_lifecycle",
+        "fp_doppler_locker_only_approved_migrator_vs_user_unlock",
+        "fp_yieldnest_withdraw_asset_only_role_vs_allowance_siblings",
+        "fp_yieldnest_mint_shares_hooks_only_no_asset_param",
+    ):
+        case = next(c for c in GOLDEN_CASES if c.case_id == cid)
+        res = evaluate_case(case)
+        assert res["passed"], f"Sprint 6 Solidity case failed: {res}"
+
+
+def test_sprint6_python_unexercised_init_vs_dynamic_getattribute():
+    for cid in (
+        "tp_pyserde_to_pickle_skip_none",
+        "fp_cosmos_dbt_dunder_getattribute_dynamic_flags",
+        "fp_nutshell_openid_client_unexercised_optional_init_param",
+    ):
+        case = next(c for c in GOLDEN_CASES if c.case_id == cid)
+        res = evaluate_case(case)
+        assert res["passed"], f"Sprint 6 Python precision case failed: {res}"
+
+
+def test_sprint6_python_sibling_guard_asymmetry_patterns():
+    for cid in (
+        "tp_longlink_orm_soft_delete_omission",
+        "tp_longlink_post_await_uncaught_recheck",
+        "tp_longlink_asgi_middleware_request_url_path",
+        "fp_longlink_rustfs_retry_inside_except_handler",
+    ):
+        case = next(c for c in GOLDEN_CASES if c.case_id == cid)
+        res = evaluate_case(case)
+        assert res["passed"], f"Sprint 6 sibling guard case failed: {res}"

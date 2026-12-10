@@ -2422,7 +2422,13 @@ def _extract_direct_guards(
                     guards.setdefault(gkey, f"{hname}() check")
                     if out_param_helper_deps is not None and fn_param_names:
                         matched_params = clause_idents & fn_param_names
-                        if matched_params and re.search(r"(?:<=|>=|<|>|==|!=)", clause):
+                        if matched_params and (
+                            re.search(r"(?:<=|>=|<|>|==|!=)", clause)
+                            or any(
+                                re.search(rf"[\[(,]\s*{re.escape(mp)}\b", clause)
+                                for mp in matched_params
+                            )
+                        ):
                             out_param_helper_deps.setdefault(gkey, set()).update(matched_params)
 
     # Also recognize `x = helper(); ... if (x ...) revert` local-variable aliasing of 0-arg view helpers
@@ -3100,6 +3106,108 @@ def _detect_cross_library_guard_asymmetry(
     return findings
 
 
+def _has_direct_privileged_role_auth(
+    fn: SolFunctionFact,
+    modifier_defs: Mapping[str, tuple[tuple[SolParamFact, ...], str]],
+    state_var_names: frozenset[str],
+    local_param_names: frozenset[str],
+) -> bool:
+    """Return True if `fn` enforces contract-level role/owner auth rather than user/allowance/local-struct checks."""
+    for mod in fn.modifiers:
+        classified = _classify_modifier_guard(mod, modifier_defs)
+        if classified is not None and classified[0] == "caller_auth":
+            mdef = modifier_defs.get(mod)
+            if mdef is not None:
+                mparams, mbody = mdef
+                addr_params = {
+                    p.name for p in mparams if p.name and p.type_str.strip() == "address"
+                }
+                if (
+                    addr_params
+                    and not _AUTH_CALL_OR_MAP_RE.search(mbody)
+                    and not _BOOL_SENDER_MAP_RE.match(mbody)
+                ):
+                    if all(
+                        (_extract_base_ident((m.group(1) or m.group(2) or "").strip()) in addr_params)
+                        for m in _SENDER_CMP_RE.finditer(mbody)
+                    ):
+                        continue
+            return True
+
+    for callee in _top_level_unconditional_callees(fn.body_masked):
+        if callee in _CALLER_AUTH_HELPERS:
+            return True
+
+    for cond in _extract_inline_guard_conditions(fn.body_masked):
+        if not _is_caller_auth_cond(cond):
+            continue
+        if _AUTH_CALL_OR_MAP_RE.search(cond):
+            return True
+        if _BOOL_SENDER_MAP_RE.match(cond):
+            base = _extract_base_ident(cond.lstrip("! "))
+            if base and base in state_var_names:
+                return True
+        for clause in re.split(r"&&|\|\|", cond):
+            eq_parts = re.split(r"==|!=", clause)
+            if len(eq_parts) != 2:
+                continue
+            lhs, rhs = eq_parts[0].strip(), eq_parts[1].strip()
+            if re.search(r"\b(?:msg\.sender|_msgSender\s*\(\s*\))\b", lhs):
+                other = rhs
+            elif re.search(r"\b(?:msg\.sender|_msgSender\s*\(\s*\))\b", rhs):
+                other = lhs
+            else:
+                continue
+            if not other or _ZERO_ADDR_EXPR_RE.match(other) or re.match(r"^\s*tx\s*\.\s*origin\s*$", other):
+                continue
+            if "[" in other:
+                continue
+            inner = other
+            while inner.startswith("(") and inner.endswith(")"):
+                inner = inner[1:-1].strip()
+            cast_m = re.match(r"^(?:address|payable)\s*\((.+)\)$", inner)
+            if cast_m:
+                inner = cast_m.group(1).strip()
+            if re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*\s*\(\s*\)$", inner):
+                return True
+            if (
+                re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*$", inner)
+                and inner in state_var_names
+                and inner not in local_param_names
+            ):
+                return True
+    return False
+
+
+_LIFECYCLE_STATUS_COND_RE = re.compile(r"(?:^|\.)(?:status|state|phase|stage)\b[^;&|]*(?:==|!=)|(?:==|!=)[^;&|]*(?:^|\.)(?:status|state|phase|stage)\b")
+_LIFECYCLE_STATUS_WRITE_RE = re.compile(r"\.(?:status|state|phase|stage)\s*=")
+_PRIVILEGED_ADMIN_ACTION_RE = re.compile(
+    r"\b(?:setAdmin|setOwner|transferOwnership|grantRole|revokeRole|upgradeTo|selfdestruct)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_permissionless_lifecycle_transition(
+    fn: SolFunctionFact,
+    reach_fns: Sequence[SolFunctionFact],
+) -> bool:
+    """Return True if `fn` is a state-machine transition (e.g. Locked -> Graduated) with no caller/token payout."""
+    if _CONFIG_SETTER_RE.match(fn.name) or _PRIVILEGED_ADMIN_ACTION_RE.search(fn.name):
+        return False
+    for r in reach_fns:
+        if _ETH_SEND_RE.search(r.body_masked):
+            return False
+        if any(c.callee_name in _TOKEN_OUT_METHODS for c in r.calls):
+            return False
+    has_status_guard = any(
+        _LIFECYCLE_STATUS_COND_RE.search(cond)
+        for cond in _extract_inline_guard_conditions(fn.body_masked)
+    )
+    if not has_status_guard:
+        return False
+    return any(_LIFECYCLE_STATUS_WRITE_RE.search(r.body_masked) for r in reach_fns)
+
+
 def _detect_sibling_guard_asymmetry(
     path: str,
     contract: SolContractFact,
@@ -3180,7 +3288,9 @@ def _detect_sibling_guard_asymmetry(
         return []
 
     # Precompute direct facts for every function reachable in contract + ancestors
+    state_var_names = frozenset(all_vars.keys())
     direct_guards_cache: dict[int, dict[str, str]] = {}
+    direct_role_auth_cache: dict[int, bool] = {}
     direct_surfaces_cache: dict[int, tuple[set[str], set[str]]] = {}
     direct_ext_cache: dict[int, bool] = {}
     direct_user_scoped_cache: dict[int, bool] = {}
@@ -3233,6 +3343,12 @@ def _detect_sibling_guard_asymmetry(
             out_param_helper_deps=phelper_deps,
         )
         direct_param_helper_deps_cache[fid] = phelper_deps
+        direct_role_auth_cache[fid] = _has_direct_privileged_role_auth(
+            fn,
+            modifier_defs,
+            state_var_names,
+            frozenset(p.name for p in fn.params if p.name),
+        )
         prim, reent = _extract_direct_surfaces(fn, mutable_vars, all_vars)
         if is_library:
             prim |= _storage_mutated_surfaces(fn, svars)
@@ -3262,6 +3378,8 @@ def _detect_sibling_guard_asymmetry(
 
     # Resolve effective guards, sync steps, surfaces (2-hop internal helpers), and ext calls
     eff_guards: dict[int, dict[str, str]] = {}
+    eff_role_auth: dict[int, bool] = {}
+    eff_param_helper_deps: dict[int, dict[str, set[str]]] = {}
     eff_any_sync: dict[int, set[str]] = {}
     eff_surfaces: dict[int, set[str]] = {}
     eff_reent_surfaces: dict[int, set[str]] = {}
@@ -3274,6 +3392,8 @@ def _detect_sibling_guard_asymmetry(
             return
         _ensure_direct(fn)
         guards = dict(direct_guards_cache[fid])
+        role_auth = direct_role_auth_cache[fid]
+        phelper_deps = {k: set(v) for k, v in direct_param_helper_deps_cache[fid].items()}
         for sk, sl in direct_uncond_sync_cache[fid].items():
             guards.setdefault(sk, sl)
         any_sync = set(direct_any_sync_cache[fid])
@@ -3296,6 +3416,10 @@ def _detect_sibling_guard_asymmetry(
                     _ensure_direct(cand)
                     for gk, gl in direct_guards_cache[id(cand)].items():
                         guards.setdefault(gk, gl)
+                    if direct_role_auth_cache[id(cand)]:
+                        role_auth = True
+                    for pk, pnames in direct_param_helper_deps_cache[id(cand)].items():
+                        phelper_deps.setdefault(pk, set()).update(pnames)
                     for sk, sl in direct_uncond_sync_cache[id(cand)].items():
                         guards.setdefault(sk, sl)
                     any_sync.update(direct_any_sync_cache[id(cand)])
@@ -3331,6 +3455,8 @@ def _detect_sibling_guard_asymmetry(
                     s_frontier.append((cand, depth + 1))
 
         eff_guards[fid] = guards
+        eff_role_auth[fid] = role_auth
+        eff_param_helper_deps[fid] = phelper_deps
         eff_any_sync[fid] = any_sync
         eff_surfaces[fid] = prim
         eff_reent_surfaces[fid] = prim | reent
@@ -3581,6 +3707,22 @@ def _detect_sibling_guard_asymmetry(
                     queue.append((cand, depth + 1))
         return out
 
+    def _exempt_by_privileged_role_vs_user_peers(
+        fn: SolFunctionFact,
+        guarded_peers: Iterable[SolFunctionFact],
+        *,
+        allow_legacy_caller_auth: bool = True,
+    ) -> bool:
+        peers = list(guarded_peers)
+        if not peers:
+            return False
+        if eff_role_auth[id(fn)] and not any(eff_role_auth[id(p)] for p in peers):
+            return True
+        if allow_legacy_caller_auth and "caller_auth" in eff_guards[id(fn)]:
+            if not any("caller_auth" in eff_guards[id(p)] for p in peers):
+                return True
+        return False
+
     def _is_exempt(
         fn: SolFunctionFact,
         gkey: str,
@@ -3595,9 +3737,8 @@ def _detect_sibling_guard_asymmetry(
                 return True
             if _delegated_helpers_enforce_guard(fn, gkey, surface):
                 return True
-            if "caller_auth" in eff_guards[id(fn)] and guarded_peers:
-                if not any("caller_auth" in eff_guards[id(p)] for p in guarded_peers):
-                    return True
+            if _exempt_by_privileged_role_vs_user_peers(fn, guarded_peers):
+                return True
             return False
         if gkey == "not_paused":
             if _EMERGENCY_OR_PAUSE_FN_RE.search(fn.name):
@@ -3606,9 +3747,8 @@ def _detect_sibling_guard_asymmetry(
                 return True
             if _delegated_helpers_enforce_guard(fn, gkey, surface):
                 return True
-            if "caller_auth" in eff_guards[id(fn)] and guarded_peers:
-                if not any("caller_auth" in eff_guards[id(p)] for p in guarded_peers):
-                    return True
+            if _exempt_by_privileged_role_vs_user_peers(fn, guarded_peers):
+                return True
             return False
         if gkey == "caller_auth":
             if eff_user_scoped[id(fn)]:
@@ -3616,6 +3756,8 @@ def _detect_sibling_guard_asymmetry(
             if _is_time_gated_finalizer(fn):
                 return True
             if _delegated_helpers_enforce_guard(fn, gkey, surface):
+                return True
+            if _is_permissionless_lifecycle_transition(fn, _reachable_internal_fns(fn, max_depth=2)):
                 return True
             if low_name.startswith("permissionless"):
                 return True
@@ -3784,12 +3926,14 @@ def _detect_sibling_guard_asymmetry(
                 return True
             if _delegated_helpers_enforce_guard(fn, gkey, surface):
                 return True
-            peers = [p for p in guarded_peers if gkey in direct_guards_cache.get(id(p), ())]
-            if peers and all(direct_param_helper_deps_cache.get(id(p), {}).get(gkey) for p in peers):
+            if _exempt_by_privileged_role_vs_user_peers(fn, guarded_peers, allow_legacy_caller_auth=False):
+                return True
+            peers = [p for p in guarded_peers if gkey in eff_guards.get(id(p), ())]
+            if peers and all(eff_param_helper_deps.get(id(p), direct_param_helper_deps_cache.get(id(p), {})).get(gkey) for p in peers):
                 constrained = [
                     param
                     for p in peers
-                    for pname in direct_param_helper_deps_cache[id(p)][gkey]
+                    for pname in eff_param_helper_deps.get(id(p), direct_param_helper_deps_cache.get(id(p), {}))[gkey]
                     for param in p.params
                     if param.name == pname
                 ]
