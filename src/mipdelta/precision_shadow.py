@@ -1,4 +1,4 @@
-"""Silent opt-in delta evaluation joined to reviewed observations by ledger identity."""
+"""Silent opt-in delta and snapshot evaluation joined by exact daily ledger identity."""
 from __future__ import annotations
 
 import argparse
@@ -11,9 +11,10 @@ import json
 from pathlib import Path
 import re
 import sqlite3
-import subprocess
 
 from .delta import OPT_IN_DETECTORS, analyze_delta
+from .shadow_snapshot import API_RULES, SNAPSHOT_DETECTORS
+from .shadow_sources import MAX_FILES, MAX_SOURCE, MAX_TREE, allowed, cache_path, cached_sources
 
 
 def canonical(value):
@@ -28,7 +29,7 @@ def digest(value):
 def shadow_build():
     package = Path(__file__).resolve().parent
     return digest({p.name: hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-                   for p in sorted(package.glob("*.py"))})
+                   for p in sorted(package.glob("*.py")) if allowed(p.name)})
 
 
 def report_text(value, limit):
@@ -49,25 +50,61 @@ def observe(snapshot):
     if ("before" in snapshot) != ("after" in snapshot):
         raise ValueError("incomplete source pair")
     paired = "before" in snapshot
-    status = "unevaluated" if not paired else "partial" if snapshot.get("partial") else "evaluated"
+    single = "files" in snapshot
+    if single and paired:
+        raise ValueError("supply a snapshot or a pair, not both")
+    if paired and not re.fullmatch(r"[a-f0-9]{40}", snapshot.get("base_commit", "")):
+        raise ValueError("source pair needs the base revision")
+    rules = snapshot.get("snapshot_rules", ["api_contract"] if single else [])
+    if not isinstance(rules, list) or any(rule not in SNAPSHOT_DETECTORS for rule in rules):
+        raise ValueError("unqualified snapshot rule")
+    head = snapshot.get("after" if paired else "files")
+    if "openapi" in snapshot and (not isinstance(snapshot["openapi"], dict)
+                                  or len(canonical(snapshot["openapi"]).encode()) > MAX_TREE):
+        raise ValueError("expected bounded OpenAPI object")
+    trees = {}
+    partial = bool(snapshot.get("partial"))
+    head_partial = bool(snapshot.get("head_partial", partial))
+    for side in (("before", "after") if paired else ("files",) if single else ()):
+        files = snapshot[side]
+        if not isinstance(files, dict) or len(files) > MAX_FILES:
+            raise ValueError("expected bounded Python paths mapped to source text")
+        total = 0
+        for path, code in files.items():
+            if not isinstance(path, str) or not allowed(path) or not isinstance(code, str):
+                raise ValueError("expected permitted Python paths mapped to source text")
+            size = len(code.encode())
+            total += size
+            if size > MAX_SOURCE or total > MAX_TREE:
+                raise ValueError("source byte limit exceeded")
+            try:
+                tree = ast.parse(code, path)
+                if side != "before":
+                    trees[path] = tree
+            except (SyntaxError, ValueError, RecursionError):
+                partial = True
+                if side != "before":
+                    head_partial = True
+    status = "unevaluated" if not paired else "partial" if partial else "evaluated"
+    coverage = {}
     found = []
     if paired:
-        if not re.fullmatch(r"[a-f0-9]{40}", snapshot.get("base_commit", "")):
-            raise ValueError("source pair needs the base revision")
-        for side in ("before", "after"):
-            files = snapshot[side]
-            if not isinstance(files, dict) or any(not isinstance(k, str) or not isinstance(v, str)
-                                                 or not k.endswith((".py", ".pyi")) for k, v in files.items()):
-                raise ValueError("expected Python paths mapped to source text")
-            # analyze_delta may abstain on parse failures. Do not count these
-            # snapshots as fully evaluated zero-hit opportunities.
-            for path, code in files.items():
-                try:
-                    ast.parse(code, path)
-                except (SyntaxError, ValueError):
-                    status = "partial"
-        found = analyze_delta(snapshot["before"], snapshot["after"], enable=OPT_IN_DETECTORS)
-    for rule in sorted(OPT_IN_DETECTORS):
+        try:
+            found.extend(analyze_delta(snapshot["before"], head, enable=OPT_IN_DETECTORS))
+        except RecursionError:
+            status = "partial"
+    statuses = dict.fromkeys(OPT_IN_DETECTORS, status)
+    if "api_contract" in rules:
+        hits, counts = SNAPSHOT_DETECTORS["api_contract"](trees, snapshot.get("openapi"))
+        coverage["api_contract"] = counts
+        found.extend(hits)
+        incomplete = head_partial or counts.get("unsupported") or counts.get("unmatched_operations")
+        for rule in API_RULES:
+            checked = counts.get("path_checks" if rule == "api_path_binding" else "contract_checks")
+            if rule == "api_type":
+                checked = checked or counts.get("path_type_checks")
+            statuses[rule] = "unevaluated" if not checked else "partial" if incomplete else "evaluated"
+    for rule, rule_status in sorted(statuses.items()):
         ids = set()
         for f in found:
             if f.detector != rule:
@@ -77,11 +114,24 @@ def observe(snapshot):
                         "symbol": report_text(f.symbol, 320),
                         "reason": report_text(" ".join(f.evidence), 1500) or "The selected rule identified a candidate at this location."}
             ids.add("lead_" + digest(identity)[:32])
-        rows.append({**common, "rule": rule, "status": status, "candidate_ids": sorted(ids),
+        rows.append({**common, "rule": rule, "status": rule_status, "candidate_ids": sorted(ids),
                      "display_weight": 0, "advisory_bytes": 0})
     # Caller-provided snapshots are discarded once their reproducibility digest is recorded.
     return {"schema": 1, "input_sha256": digest(snapshot), "base_commit": snapshot.get("base_commit"),
-            "coverage_note": snapshot.get("gap", "no source pair" if not paired else status), "rows": rows}
+            "head_sha256": digest(head) if head is not None else None,
+            "source_mode": "pair" if paired else "snapshot" if single else "metadata",
+            "snapshot_coverage": coverage,
+            "coverage_note": snapshot.get("gap", "single snapshot" if single else
+                                          status if paired else "no source pair"), "rows": rows}
+
+
+def _receipt_level(receipt):
+    """Legacy receipts have only delta rows and no HEAD digest."""
+    if "source_mode" in receipt:
+        return {"metadata": 0, "snapshot": 1, "pair": 2}[receipt["source_mode"]]
+    if receipt.get("base_commit") or any(row["status"] != "unevaluated" for row in receipt["rows"]):
+        return 2
+    return 0
 
 
 def write_observation(ledger, receipt):
@@ -94,13 +144,24 @@ def write_observation(ledger, receipt):
         db.execute("INSERT OR IGNORE INTO observations VALUES (?, ?, ?)", (run_id, build, payload))
         stored, = db.execute("SELECT payload FROM observations WHERE run_id=? AND build=?", (run_id, build)).fetchone()
         if stored != payload:
-            previous = json.loads(stored)["rows"][0]
+            old = json.loads(stored)
+            previous = old["rows"][0]
             incoming = receipt["rows"][0]
             same = all(previous[k] == incoming[k] for k in ("repository", "commit", "mipcode_commit"))
-            if same and previous["status"] == "unevaluated" and incoming["status"] != "unevaluated":
+            prior, current = _receipt_level(old), _receipt_level(receipt)
+            # Retry with an empty cache still supplies no evidence. Preserve the first gap.
+            if same and prior == current == 0:
+                return db_path
+            if same and prior == current and old.get("input_sha256") == receipt.get("input_sha256"):
+                if old["rows"] == receipt["rows"]:
+                    return db_path
+            if prior and current and old.get("head_sha256") and receipt.get("head_sha256"):
+                same = same and old["head_sha256"] == receipt["head_sha256"]
+            if same and current > prior and all(row in receipt["rows"] for row in old["rows"]
+                                                if row["status"] != "unevaluated"):
                 db.execute("UPDATE observations SET payload=? WHERE run_id=? AND build=?", (payload, run_id, build))
                 return db_path
-            if same and incoming["status"] == "unevaluated" and previous["status"] != "unevaluated":
+            if same and current < prior:
                 return db_path
             raise ValueError("conflicting snapshot for this immutable run ID")
     return db_path
@@ -150,63 +211,24 @@ def weekly(ledger):
 
 
 def cached_pair(checkout, head):
-    """Read a locally supplied Git object database. Require an unambiguous parent."""
-    if not re.fullmatch(r"[a-f0-9]{40}", head):
-        raise ValueError("target needs a full Git revision")
-    def git(*args, data=None):
-        return subprocess.run(["git", "--no-lazy-fetch", "-C", str(checkout), *args], input=data,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True).stdout
-    try:
-        ancestry = git("rev-list", "--parents", "-n", "1", head).decode().split()
-        if len(ancestry) != 2:
-            return {"gap": "root, shallow or merge revision"}
-        _, base = ancestry
-        pair = {"base_commit": base, "partial": False}
-        for key, ref in (("before", base), ("after", head)):
-            files = {}
-            selected = []
-            total = 0
-            for record in git("ls-tree", "-r", "-l", "-z", ref).split(b"\0"):
-                if not record:
-                    continue
-                info, rawpath = record.split(b"\t", 1)
-                if not rawpath.endswith((b".py", b".pyi")):
-                    continue
-                mode, kind, oid, size = info.split()
-                if mode not in (b"100644", b"100755") or kind != b"blob" or int(size) > 512_000 or total + int(size) > 8_000_000 or len(selected) >= 2000:
-                    pair["partial"] = True
-                    continue
-                try:
-                    path = rawpath.decode()
-                except UnicodeError:
-                    pair["partial"] = True
-                    continue
-                total += int(size)
-                selected.append((path, oid, int(size)))
-            if selected:
-                blobs = git("cat-file", "--batch", data=b"".join(oid + b"\n" for _, oid, _ in selected))
-                offset = 0
-                for path, oid, size in selected:
-                    end = blobs.index(b"\n", offset)
-                    if blobs[offset:end].split() != [oid, b"blob", str(size).encode()]:
-                        return {"gap": "incomplete cached source objects"}
-                    try:
-                        files[path] = blobs[end + 1:end + 1 + size].decode("utf-8-sig")
-                    except UnicodeError:
-                        pair["partial"] = True
-                    offset = end + size + 2
-            pair[key] = files
-        return pair
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        return {"gap": "cached revision unavailable"}
+    """Compatibility API retaining a gap when only HEAD is available."""
+    data = cached_sources(checkout, head)
+    return {"gap": data["gap"]} if "gap" in data else data
 
 
 def record_daily_run(ledger, directory, detail):
     """Sidecar adapter. The daily run owns identity. A pinned pair is optional."""
     run, report = detail.get("run") or {}, detail.get("report") or {}
+    for group, fields in (("target", ("repository", "commit", "profile", "directory")),
+                          ("tool", ("mipcode_commit",))):
+        left, right = run.get(group) or {}, report.get(group) or {}
+        if any(left[k] != right[k] for k in fields if k in left and k in right):
+            raise ValueError("daily run and report identity disagree")
+    if run.get("id") and report.get("run_id") and run["id"] != report["run_id"]:
+        raise ValueError("daily run and report identity disagree")
     target = run.get("target") or report.get("target") or {}
     tool = run.get("tool") or report.get("tool") or {}
-    if target.get("profile") not in ("python", "auto"):
+    if target.get("profile") not in ("python", "auto") or target.get("directory"):
         return
     run_id = run.get("id") or report.get("run_id") or ""
     if not re.fullmatch(r"scan_[a-f0-9]{32}", run_id):
@@ -216,12 +238,16 @@ def record_daily_run(ledger, directory, detail):
     pair = Path(directory) / (run_id + ".json")
     snapshot = json.loads(pair.read_bytes()) if pair.is_file() else meta
     registry = Path(directory) / "checkouts.json"
-    if not pair.is_file() and registry.is_file():
-        checkout = json.loads(registry.read_bytes()).get(meta["repository"].lower())
+    if not pair.is_file():
+        checkout = cache_path(directory, meta["repository"], meta["commit"])
+        if not checkout.is_dir():
+            checkout = json.loads(registry.read_bytes()).get(meta["repository"].lower()) if registry.is_file() else None
         if checkout:
-            snapshot = {**meta, **cached_pair(checkout, meta["commit"])}
+            snapshot = {**meta, **cached_sources(checkout, meta["commit"])}
     if any(snapshot.get(k) != v for k, v in meta.items()):
         raise ValueError("source pair does not match this daily run")
+    if "after" in snapshot or "files" in snapshot:
+        snapshot.setdefault("snapshot_rules", ["api_contract"])
     write_observation(ledger, observe(snapshot))
 
 
