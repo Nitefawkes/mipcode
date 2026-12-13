@@ -32,11 +32,11 @@ from semantic_lod import mcp_server as server
 
 
 def ensure_demo_engine(target_dir: Path) -> Path:
-    """Materializes the 10-module polyglot `demo_engine` repo from `examples/demo_project_v0_3.lod.json` if missing."""
+    """Materializes the 10-module polyglot `demo_engine` repo from `examples/legacy_v05/demo_project_v0_3.lod.json` if missing."""
     if (target_dir / "src" / "router.rs").exists():
         return target_dir
     repo_root = Path(__file__).resolve().parent.parent.parent
-    snapshot_path = repo_root / "examples" / "demo_project_v0_3.lod.json"
+    snapshot_path = repo_root / "examples" / "legacy_v05" / "demo_project_v0_3.lod.json"
     if not snapshot_path.exists():
         raise FileNotFoundError(f"Cannot materialize demo_engine: missing {snapshot_path}")
     snap = json.loads(snapshot_path.read_text(encoding="utf-8"))
@@ -843,7 +843,7 @@ def generate_markdown_report(results: Dict[str, Any]) -> str:
     return md
 
 
-def run_benchmark_suite(repo_path: str = "demo_engine", live_agent: bool = False) -> Dict[str, Any]:
+def run_benchmark_suite(repo_path: str = "examples/legacy_v05/demo_engine", live_agent: bool = False) -> Dict[str, Any]:
     root = Path(repo_path).resolve()
     if root.name == "demo_engine":
         ensure_demo_engine(root)
@@ -924,10 +924,11 @@ def run_benchmark_suite(repo_path: str = "demo_engine", live_agent: bool = False
     if live_agent:
         results["live_agent_evaluation"] = run_live_agent_evaluation(root)
 
-    Path("lod_benchmark_results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    out_dir = Path("docs/legacy_v05") if Path("docs/legacy_v05").is_dir() else Path(".")
+    (out_dir / "lod_benchmark_results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     report_md = generate_markdown_report(results)
-    Path("lod_benchmark_report.md").write_text(report_md, encoding="utf-8")
-    Path("BENCHMARK_REPORT.md").write_text(report_md, encoding="utf-8")
+    (out_dir / "lod_benchmark_report.md").write_text(report_md, encoding="utf-8")
+    (out_dir / "BENCHMARK_REPORT.md").write_text(report_md, encoding="utf-8")
     print(report_md)
     return results
 
@@ -935,6 +936,6 @@ def run_benchmark_suite(repo_path: str = "demo_engine", live_agent: bool = False
 if __name__ == "__main__":
     pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
-    target = pos_args[0] if pos_args else "demo_engine"
+    target = pos_args[0] if pos_args else "examples/legacy_v05/demo_engine"
     is_live_agent = any(f in flags for f in ("--live-agent", "--live-gemini", "--live-openai", "--live-anthropic"))
     run_benchmark_suite(target, live_agent=is_live_agent)

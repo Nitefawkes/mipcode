@@ -27,7 +27,7 @@ from semantic_lod.mcp_server import (
 )
 
 if not server.LOD_PATH.exists():
-    server.LOD_PATH = ROOT / "demo_engine" / ".mip.json"
+    server.LOD_PATH = ROOT / "examples" / "legacy_v05" / "demo_engine" / ".mip.json"
 
 SESSION = "anisotropic-v05"
 

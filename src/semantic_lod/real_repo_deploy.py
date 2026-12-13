@@ -23,7 +23,7 @@ from semantic_lod import mcp_server as server
 
 
 def run_repo_guardrail_audit(
-    repo_path: str = "demo_engine",
+    repo_path: str = "examples/legacy_v05/demo_engine",
     target: Optional[str] = None,
     include_tests: bool = True,
 ) -> dict:
@@ -146,7 +146,7 @@ def run_repo_guardrail_audit(
 
 def main_cli() -> None:
     pos = [a for a in sys.argv[1:] if not a.startswith("--")]
-    repo_arg = pos[0] if len(pos) > 0 else "demo_engine"
+    repo_arg = pos[0] if len(pos) > 0 else "examples/legacy_v05/demo_engine"
     target_arg = pos[1] if len(pos) > 1 else None
     include_tests = "--no-tests" not in sys.argv[1:]
     result = run_repo_guardrail_audit(repo_arg, target=target_arg, include_tests=include_tests)

@@ -626,9 +626,9 @@ def test_mcp_server_dict_tool_executes_under_fastmcp_fallback(monkeypatch):
 
     if mcp_server.mcp_app is None:
         pytest.skip("mcp SDK not installed")
-    demo_dir = Path(__file__).resolve().parents[1] / "demo_engine"
+    demo_dir = Path(__file__).resolve().parents[1] / "examples" / "legacy_v05" / "demo_engine"
     if not (demo_dir / ".lod.json").is_file():
-        pytest.skip("demo_engine/.lod.json not present")
+        pytest.skip("examples/legacy_v05/demo_engine/.lod.json not present")
     monkeypatch.setattr(mcp_server, "LOD_PATH", demo_dir / ".lod.json")
     res = asyncio.run(mcp_server.mcp_app.call_tool("lod_map", {"token_budget": 300}))
     raw = res[0].text if isinstance(res, (list, tuple)) and res and hasattr(res[0], "text") else str(res)

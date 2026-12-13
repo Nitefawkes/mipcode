@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 import semantic_lod.mcp_server as server
-_CONTAINER = ROOT / "demo_engine" / ".mip.json"
+_CONTAINER = ROOT / "examples" / "legacy_v05" / "demo_engine" / ".mip.json"
 if not server.LOD_PATH.exists():
     server.LOD_PATH = _CONTAINER
 

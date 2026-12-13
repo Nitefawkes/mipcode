@@ -22,7 +22,7 @@ import semantic_lod.mcp_server as server
 from semantic_lod.mcp_server import get_session, lod_raycast, lod_zoom
 
 # `mcp_server` treats argv[1] as a container path. A symbol argument is not one.
-_CONTAINER = ROOT / "demo_engine" / ".mip.json"
+_CONTAINER = ROOT / "examples" / "legacy_v05" / "demo_engine" / ".mip.json"
 if not server.LOD_PATH.exists():
     server.LOD_PATH = _CONTAINER
 

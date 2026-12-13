@@ -25,6 +25,6 @@ Use `mip-delta` to check proposed edits, Git working tree changes, Solidity cont
 
 ## Background & earlier work
 
-The [engineering article](engineering_blog_post_mipdelta.md) and [evidence index](../results/v2_delta_readout/README.md) describe the original paired tasks and the generic reminder comparison. The experimental [one-shot compiler](../experiments/one_shot/README.md) is a separate entry point. In its small [live pilot](../results/one_shot/README.md), all arms accepted three patches. No brief used the fewest total tokens. The earlier v0.5 MCP navigation work remains available as [historical documentation](NAMING_AND_TOOL_ALIGNMENT_V05.md).
+The [engineering article](engineering_blog_post_mipdelta.md) and [evidence index](../results/v2_delta_readout/README.md) describe the original paired tasks and the generic reminder comparison. The experimental [one-shot compiler](../experiments/one_shot/README.md) is a separate entry point. In its small [live pilot](../results/one_shot/README.md), all arms accepted three patches. No brief used the fewest total tokens. The earlier v0.5 MCP navigation work remains available as [historical documentation](legacy_v05/NAMING_AND_TOOL_ALIGNMENT_V05.md).
 
 The preview is intended for evaluation on Python repositories. A quiet result reflects the scope of the configured analysis. Review warnings alongside the ticket and repository checks.
