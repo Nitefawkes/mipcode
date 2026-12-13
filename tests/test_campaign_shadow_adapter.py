@@ -83,7 +83,7 @@ def test_static_openapi_and_abstention():
         observe(dict(META, files={}, snapshot_rules=["codec_drift"]))
 
 
-@pytest.mark.parametrize("path", ["a/Secret.py", "credential.py", "KeyList.py", "tokenizer/a.py",
+@pytest.mark.parametrize("path", ["a/Secret.py", "credential.py", "private.pem/a.py", "server.key/a.py",
                                   ".env/config.py", "a/../other.py", "notes.txt"])
 def test_path_admission_before_object_selection(path):
     assert not allowed(path)

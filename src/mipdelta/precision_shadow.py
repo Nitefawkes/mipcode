@@ -14,7 +14,7 @@ import sqlite3
 
 from .delta import OPT_IN_DETECTORS, analyze_delta
 from .shadow_snapshot import API_RULES, SNAPSHOT_DETECTORS
-from .shadow_sources import MAX_FILES, MAX_SOURCE, MAX_TREE, allowed, cached_sources
+from .shadow_sources import MAX_FILES, MAX_SOURCE, MAX_TREE, allowed, cache_path, cached_sources
 
 
 def canonical(value):
@@ -101,6 +101,8 @@ def observe(snapshot):
         incomplete = head_partial or counts.get("unsupported") or counts.get("unmatched_operations")
         for rule in API_RULES:
             checked = counts.get("path_checks" if rule == "api_path_binding" else "contract_checks")
+            if rule == "api_type":
+                checked = checked or counts.get("path_type_checks")
             statuses[rule] = "unevaluated" if not checked else "partial" if incomplete else "evaluated"
     for rule, rule_status in sorted(statuses.items()):
         ids = set()
@@ -236,8 +238,10 @@ def record_daily_run(ledger, directory, detail):
     pair = Path(directory) / (run_id + ".json")
     snapshot = json.loads(pair.read_bytes()) if pair.is_file() else meta
     registry = Path(directory) / "checkouts.json"
-    if not pair.is_file() and registry.is_file():
-        checkout = json.loads(registry.read_bytes()).get(meta["repository"].lower())
+    if not pair.is_file():
+        checkout = cache_path(directory, meta["repository"], meta["commit"])
+        if not checkout.is_dir():
+            checkout = json.loads(registry.read_bytes()).get(meta["repository"].lower()) if registry.is_file() else None
         if checkout:
             snapshot = {**meta, **cached_sources(checkout, meta["commit"])}
     if any(snapshot.get(k) != v for k, v in meta.items()):
