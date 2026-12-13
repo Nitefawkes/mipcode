@@ -1,5 +1,41 @@
 # Using mip-delta
 
+## Optional source and execution evidence in 0.7.2
+
+For a pinned Anchor client, install `coherion-mipcode[ast]`. Supply the parsed
+IDL, the full client source, and immutable Git revisions or SHA-256 digests.
+The caller is responsible for pairing the files with those revisions.
+
+```python
+from mipdelta.anchor_arguments import compare_anchor_calls
+from mipdelta.consumer_drift import ConsumerSource
+
+client = ConsumerSource(idl_rev, sdk_rev, source_text)
+for site in compare_anchor_calls(
+    idl, "set_limits", client, producer_rev=idl_rev,
+    language="typescript", receiver="this.program",
+):
+    print(site.status, site.line, site.start_byte, site.reason)
+```
+
+The receiver names the program for TypeScript and the crate for Rust.
+Locations use one-based lines and zero-based UTF-8 byte offsets. No calls
+returns an empty tuple. A file-level abstention has no offset. The single-site
+`compare_anchor_arguments` API abstains if there is no unique site.
+Argument counts and Rust field sets provide structural evidence. Two unique
+roles at displaced positions are a source-level review signal. A partial
+agreement stays unknown. Generated codecs, runtime values and program
+behavior require separate checks. These APIs do not enable default alerts.
+
+For Foundry, `mipdelta.foundry_receipts.summarize_forge_trace` still reports
+strict caller-to-callee observations in `edges`. Each `unresolved` item now
+includes a nullable `callee` and a `reason`. Reasons distinguish `reverted`,
+`disallowed_kind`, `unmapped_target`, `unknown_selector` and
+`caller_substituted`. Check both endpoints when the parent is unresolved.
+Treat a known callee as target attribution only. CREATE and CREATE2 frames
+are deployment evidence. A successful creation becomes visible to later
+calls after constructor completion. Reverted scopes discard their bindings.
+
 Run Git checks in a repository with an existing commit. Use `--base-ref` to compare the working tree with an existing ref.
 
 ```sh
