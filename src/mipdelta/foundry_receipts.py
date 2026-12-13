@@ -31,28 +31,52 @@ def load_forge_artifacts(out_dir: Path, contracts: Sequence[str]) -> dict[str, d
     return bindings
 
 
+_CREATE_KINDS = frozenset({"CREATE", "CREATE2"})
+
+
+def _bind_creation(
+    trace: Mapping[str, Any],
+    addresses: dict[str, str],
+    bindings: Mapping[str, Mapping[str, Any]],
+) -> None:
+    if trace["kind"] not in _CREATE_KINDS or not trace["success"]:
+        return
+    address = trace["address"].lower()
+    if address in addresses:
+        raise ValueError(f"ambiguous deployment at {address}")
+    data = bytes.fromhex(trace["data"].removeprefix("0x"))
+    matches = [
+        name
+        for name, bind in bindings.items()
+        if 0 < bind["creation_bytes"] <= len(data)
+        and _sha256_hex(data[: bind["creation_bytes"]]) == bind["creation_sha256"]
+    ]
+    if len(matches) == 1:
+        addresses[address] = matches[0]
+
+
 def extract_deployments(batches: Sequence[Any], bindings: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
-    """Bind deployed temporary contract addresses to artifact names via creation bytecode prefix."""
+    """Return the initial map. Execution deployments become visible only on frame exit."""
     addresses: dict[str, str] = {}
     for phase, arena in batches:
         if phase not in ("Deployment", "Setup"):
             continue
-        for node in arena["arena"]:
-            trace = node["trace"]
-            if trace["kind"] != "CREATE" or not trace["success"]:
+        nodes = arena["arena"]
+        by_id = {n["idx"]: n for n in nodes if "idx" in n}
+        for node in nodes:
+            if node["trace"]["kind"] not in _CREATE_KINDS:
                 continue
-            data = bytes.fromhex(trace["data"].removeprefix("0x"))
-            matches = [
-                name
-                for name, bind in bindings.items()
-                if len(data) >= bind["creation_bytes"]
-                and _sha256_hex(data[: bind["creation_bytes"]]) == bind["creation_sha256"]
-            ]
-            if len(matches) == 1:
-                address = trace["address"].lower()
-                if address in addresses:
-                    raise ValueError(f"ambiguous deployment at {address}")
-                addresses[address] = matches[0]
+            parent = node.get("parent")
+            seen = set()
+            while parent is not None:
+                if parent in seen or parent not in by_id:
+                    raise ValueError("invalid deployment ancestry")
+                seen.add(parent)
+                if not by_id[parent]["trace"]["success"]:
+                    break
+                parent = by_id[parent].get("parent")
+            else:
+                _bind_creation(node["trace"], addresses, bindings)
     return addresses
 
 
@@ -62,6 +86,8 @@ def bound_method(
     bindings: Mapping[str, Mapping[str, Any]],
 ) -> str | None:
     """Resolve a trace frame's target address + 4-byte selector to `Contract.signature`, or None."""
+    if trace.get("kind") in _CREATE_KINDS:
+        return None
     contract = addresses.get(trace["address"].lower())
     if not contract:
         return None
@@ -103,6 +129,9 @@ def read_forge_test(
             raise ValueError("cycle or repeated frame")
         visited.add(frame["idx"])
         parent = frame["trace"]
+        # A failed factory can contain successful creations. Scope them to its subtree.
+        checkpoint = len(addresses)
+        src = bound_method(parent, addresses, bindings)
         for child_id in frame["children"]:
             child = by_id.get(child_id)
             if child is None or child["parent"] != frame["idx"]:
@@ -110,15 +139,22 @@ def read_forge_test(
             t = child["trace"]
             if t["depth"] != parent["depth"] + 1:
                 raise ValueError("invalid frame depth")
-            src = bound_method(parent, addresses, bindings)
             dst = bound_method(t, addresses, bindings)
-            if (
-                t["kind"] in allowed_call_kinds
-                and t["success"]
-                and src
-                and dst
-                and t["caller"].lower() == parent["address"].lower()
-            ):
+            if not t["success"]:
+                reason = "reverted"
+            elif t["kind"] not in allowed_call_kinds or t["kind"] in _CREATE_KINDS:
+                reason = "disallowed_kind"
+            elif t["address"].lower() not in addresses:
+                reason = "unmapped_target"
+            elif not dst:
+                reason = "unknown_selector"
+            elif t["caller"].lower() != parent["address"].lower():
+                reason = "caller_substituted"
+            elif not src:
+                reason = "unknown_selector" if parent["address"].lower() in addresses else "unmapped_target"
+            else:
+                reason = None
+            if reason is None:
                 edges.append(
                     {
                         "caller": src,
@@ -136,12 +172,19 @@ def read_forge_test(
                         "child": child_id,
                         "kind": t["kind"],
                         "caller": src,
+                        "callee": dst,
+                        "reason": reason,
                         "target_contract": addresses.get(t["address"].lower()),
                         "selector": t["data"][:10],
                         "success": t["success"],
                     }
                 )
             visit(child)
+        if parent["success"]:
+            _bind_creation(parent, addresses, bindings)
+        else:
+            while len(addresses) > checkpoint:
+                addresses.popitem()
 
     visit(roots[0])
     if len(visited) != len(nodes):

@@ -115,3 +115,75 @@ def test_foundry_receipt_rejects_broken_parent_and_wrong_digest():
     # Without matching Swatch bytecode digest, Swatch frames remain unresolved cleanly.
     assert len(test_res["edges"]) == 1
     assert len(test_res["unresolved"]) == 3
+
+
+def _example():
+    raw, bindings = _sample_trace_and_bindings()
+    result = json.loads(raw)["test/Suite.t.sol:SuiteTest"]["test_results"]["testSequence()"]
+    deployment, execution = [data["arena"] for _, data in result["traces"]]
+    return result, deployment, execution, bindings
+
+
+@pytest.mark.parametrize("change,reason,resolved", [
+    ({"caller": "0xdead"}, "caller_substituted", True),
+    ({"success": False}, "reverted", True),
+    ({"address": "0xdead"}, "unmapped_target", False),
+    ({"data": "0x11223344"}, "unknown_selector", False),
+    ({"kind": "CALL"}, "disallowed_kind", True),
+])
+def test_unresolved_preserves_method_without_promoting_edge(change, reason, resolved):
+    result, _, execution, bindings = _example()
+    execution[2]["trace"].update(change)
+    report = read_forge_test(result, bindings)
+    assert [edge["child"] for edge in report["edges"]] == [1, 4]
+    first = report["unresolved"][0]
+    assert first["child"] == 2 and first["reason"] == reason
+    assert first["callee"] == ("Swatch.hue(uint256)" if resolved else None)
+
+
+@pytest.mark.parametrize("kind", ["CREATE", "CREATE2"])
+def test_execution_factory_not_retroactive(kind):
+    result, deployment, execution, bindings = _example()
+    creation = deployment.pop()["trace"]
+    execution[3]["trace"].update(creation, kind=kind)
+    # Arena storage order is not the order of execution.
+    execution.reverse()
+    report = read_forge_test(result, bindings)
+    assert [e["child"] for e in report["edges"]] == [1, 4]
+    assert [(r["child"], r["reason"], r["callee"]) for r in report["unresolved"]] == [
+        (2, "unmapped_target", None), (3, "disallowed_kind", None)
+    ]
+
+
+def test_setup_create2_and_ambiguous_prefix():
+    result, deployment, _, bindings = _example()
+    deployment[2]["trace"]["kind"] = "CREATE2"
+    assert len(read_forge_test(result, bindings)["edges"]) == 3
+    bindings["Duplicate"] = bindings["Swatch"]
+    assert len(read_forge_test(result, bindings)["edges"]) == 1
+
+
+@pytest.mark.parametrize("phase", ["Setup", "Execution"])
+def test_reverted_factory_does_not_leak_binding(phase):
+    result, deployment, execution, bindings = _example()
+    creation = deployment.pop()["trace"]
+    if phase == "Setup":
+        result["traces"].insert(1, ["Setup", {"arena": [
+            {"idx": 0, "parent": None, "trace": {"kind": "CALL", "success": False}},
+            {"idx": 1, "parent": 0, "trace": creation},
+        ]}])
+    else:
+        execution[2]["trace"]["success"] = False
+        execution[2]["children"] = [5]
+        execution.append({"idx": 5, "parent": 2, "children": [],
+                          "trace": dict(creation, depth=3, caller="0xdead")})
+    report = read_forge_test(result, bindings)
+    assert report["unresolved"][-1]["child"] == 4
+    assert report["unresolved"][-1]["reason"] == "unmapped_target"
+
+
+def test_duplicate_execution_deployment_rejected():
+    result, deployment, execution, bindings = _example()
+    execution[3]["trace"].update(deployment[2]["trace"])
+    with pytest.raises(ValueError, match="ambiguous deployment"):
+        read_forge_test(result, bindings)
