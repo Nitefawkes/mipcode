@@ -15,23 +15,30 @@ API_RULES = frozenset("api_" + suffix for suffix in (
 
 def routes(tree):
     """Recognize explicit, module-level FastAPI constructors and literal paths."""
-    constructors = {alias.asname or alias.name for node in tree.body
+    constructors = {alias.asname or alias.name: alias.name for node in tree.body
                     if isinstance(node, ast.ImportFrom) and node.module == "fastapi"
                     for alias in node.names if alias.name in {"FastAPI", "APIRouter"}}
     packages = {alias.asname or alias.name for node in tree.body if isinstance(node, ast.Import)
                 for alias in node.names if alias.name == "fastapi"}
-    owners = set()
+    owners = {}
     for node in tree.body:
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
-            creator = node.value.func
-            if ((isinstance(creator, ast.Name) and creator.id in constructors)
-                    or (isinstance(creator, ast.Attribute) and creator.attr in {"FastAPI", "APIRouter"}
-                        and isinstance(creator.value, ast.Name) and creator.value.id in packages)):
-                for target in node.targets:
-                    if isinstance(target, ast.Name) and not node.value.args and not any(
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            creator = node.value.func if isinstance(node.value, ast.Call) else None
+            kind = constructors.get(creator.id) if isinstance(creator, ast.Name) else None
+            if (isinstance(creator, ast.Attribute) and isinstance(creator.value, ast.Name)
+                    and creator.value.id in packages and creator.attr in {"FastAPI", "APIRouter"}):
+                kind = creator.attr
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if not isinstance(target, ast.Name):
+                    continue
+                # Router declarations alone cannot establish effective prefix or dependencies.
+                if kind or target.id in owners:
+                    owners[target.id] = kind == "FastAPI" and not node.value.args and not any(
                         k.arg in ("prefix", "dependencies", None) for k in node.value.keywords
-                    ):
-                        owners.add(target.id)
+                    )
+                constructors.pop(target.id, None)
+                packages.discard(target.id)
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         for dec in node.decorator_list:
@@ -39,7 +46,7 @@ def routes(tree):
                     or dec.func.attr not in api_contract.HTTP or not isinstance(dec.func.value, ast.Name)
                     or dec.func.value.id not in owners):
                 continue
-            if (len(dec.args) != 1 or not isinstance(dec.args[0], ast.Constant)
+            if (not owners[dec.func.value.id] or len(dec.args) != 1 or not isinstance(dec.args[0], ast.Constant)
                     or not isinstance(dec.args[0].value, str)
                     or any(k.arg in ("dependencies", "include_in_schema", None) for k in dec.keywords)):
                 yield None, node

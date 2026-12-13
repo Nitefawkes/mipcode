@@ -147,6 +147,9 @@ def write_observation(ledger, receipt):
             incoming = receipt["rows"][0]
             same = all(previous[k] == incoming[k] for k in ("repository", "commit", "mipcode_commit"))
             prior, current = _receipt_level(old), _receipt_level(receipt)
+            # Retry with an empty cache still supplies no evidence. Preserve the first gap.
+            if same and prior == current == 0:
+                return db_path
             if same and prior == current and old.get("input_sha256") == receipt.get("input_sha256"):
                 if old["rows"] == receipt["rows"]:
                     return db_path
@@ -214,6 +217,13 @@ def cached_pair(checkout, head):
 def record_daily_run(ledger, directory, detail):
     """Sidecar adapter. The daily run owns identity. A pinned pair is optional."""
     run, report = detail.get("run") or {}, detail.get("report") or {}
+    for group, fields in (("target", ("repository", "commit", "profile", "directory")),
+                          ("tool", ("mipcode_commit",))):
+        left, right = run.get(group) or {}, report.get(group) or {}
+        if any(left[k] != right[k] for k in fields if k in left and k in right):
+            raise ValueError("daily run and report identity disagree")
+    if run.get("id") and report.get("run_id") and run["id"] != report["run_id"]:
+        raise ValueError("daily run and report identity disagree")
     target = run.get("target") or report.get("target") or {}
     tool = run.get("tool") or report.get("tool") or {}
     if target.get("profile") not in ("python", "auto") or target.get("directory"):
