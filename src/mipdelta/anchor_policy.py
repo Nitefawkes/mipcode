@@ -75,12 +75,20 @@ def check_anchor_policy(sources, *, path, entry, context, role, storage, policy,
             raise ValueError("mandatory signer missing")
         proof.signer_evidence.append(mark(signer, account_path, role))
         candidates = []
+        receiver = None
         for scope in modules(root):
             if "." in entry:
                 receiver, label = entry.split(".")
-                candidates.extend(f for impl in named(scope, "impl_item")
-                                  if compact(impl.child_by_field_name("type")) == receiver and not impl.child_by_field_name("trait")
-                                  for f in named(impl.child_by_field_name("body"), "function_item") if name(f) == label)
+                rec_pat = re.escape(receiver) + r"(?:<(?:'\w+|\w+)(?:,(?:'\w+|\w+))*>)?"
+                candidates.extend(
+                    f
+                    for impl in named(scope, "impl_item")
+                    if impl.child_by_field_name("type") is not None
+                    and re.fullmatch(rec_pat, compact(impl.child_by_field_name("type")))
+                    and not impl.child_by_field_name("trait")
+                    for f in named(impl.child_by_field_name("body"), "function_item")
+                    if name(f) == label
+                )
             else:
                 candidates.extend(f for f in named(scope, "function_item") if name(f) == entry)
         if len(candidates) != 1:
@@ -92,28 +100,86 @@ def check_anchor_policy(sources, *, path, entry, context, role, storage, policy,
         proof.call_path.append(mark(fn, path, entry))
         context_type = r"Context<(?:'\w+,){0,4}" + context + r"(?:<'\w+>)?>"
         params = [p for p in parameters(fn) if re.fullmatch(context_type, compact(p.child_by_field_name("type")))]
-        if len(params) != 1:
+        fn_params_node = fn.child_by_field_name("parameters")
+        has_self_param = bool(
+            fn_params_node is not None and any(c.type == "self_parameter" for c in fn_params_node.children)
+        )
+        ctx = None
+        if len(params) == 1:
+            ctx = compact(params[0].child_by_field_name("pattern"))
+            acct_prefix = ctx + r"\.accounts\."
+        elif len(params) == 0 and "." in entry and receiver == context and has_self_param:
+            acct_prefix = r"self\."
+        else:
             raise ValueError("context parameter mismatch")
-        ctx = compact(params[0].child_by_field_name("pattern"))
         guards = [a for a in attributes(fn) if compact(a).startswith("#[access_control(")]
+        passed_role_key = False
         if policy == "token_owner_or_delegate":
-            stmt = body_statements(fn)[0]
-            call = re.fullmatch(r"(\w+)\(&" + ctx + r"\.accounts\." + storage + ",&" + ctx + r"\.accounts\." + role + r",?\)\?;", spelling(stmt))
+            stmts = body_statements(fn)
+            call = None
+            stmt = None
+            call_pat = (
+                r"(\w+)\(&"
+                + acct_prefix
+                + storage
+                + r",(&"
+                + acct_prefix
+                + role
+                + r"|&?"
+                + acct_prefix
+                + role
+                + r"\.key(?:\(\))?)(?:,(\w+))?,?\)(?:\.map_err\([^;]+\))?\?;"
+            )
+            for candidate_stmt in stmts:
+                sp = spelling(candidate_stmt)
+                m_call = re.fullmatch(call_pat, sp)
+                if m_call:
+                    call = m_call
+                    stmt = candidate_stmt
+                    passed_role_key = ".key" in m_call[2]
+                    break
+                # Only pure precondition `require*!(...)` macros or immutable read-only `let x = ...;`
+                # bindings (no `mut`, `?`, `invoke`, `transfer`, `burn`, `mint`, or `close`) may precede the check.
+                is_pure_require = bool(re.fullmatch(r"require(?:_\w+)?!\([^;]+\);", sp))
+                is_readonly_let = bool(
+                    re.fullmatch(r"let\w+=[^;?]+;", sp)
+                    and not sp.startswith("letmut")
+                    and not re.search(r"(?:invoke|invoke_signed|transfer|burn|mint_to|close|borrow_mut)\s*\(", sp)
+                )
+                if not (is_pure_require or is_readonly_let):
+                    break
             storage_type = compact(account_fields[storage].child_by_field_name("type"))
             imports = [compact(u) for u in named(declarations, "use_declaration")]
-            aliases = [m[1] for imp in imports if (m := re.fullmatch(r"useanchor_spl::token_interface::TokenAccountas(\w+);", imp))]
-            if any(re.fullmatch(r"useanchor_spl::token_interface::(?:TokenAccount|\{(?:\w+,)*TokenAccount(?:,\w+)*,?\});", imp)
-                   for imp in imports):
+            aliases = [
+                m[1]
+                for imp in imports
+                if (m := re.fullmatch(r"useanchor_spl::(?:token|token_interface)::TokenAccountas(\w+);", imp))
+            ]
+            if any(
+                re.fullmatch(
+                    r"useanchor_spl::(?:token|token_interface)::(?:TokenAccount|\{(?:[\w\s]+,)*TokenAccount(?:,[\w\s]+)*,?\});",
+                    imp,
+                )
+                for imp in imports
+            ):
                 aliases.append("TokenAccount")
-            legacy_token = "Account<" in storage_type and re.fullmatch(r"(?:Box<)?Account<'\w+,TokenAccount>>?", storage_type)
-            interface_token = any(re.fullmatch(r"(?:Box<)?InterfaceAccount<'\w+," + a + ">>?", storage_type) for a in aliases)
-            if not call or guards or not (legacy_token or interface_token):
+            legacy_token = "Account<" in storage_type and any(
+                re.fullmatch(r"(?:Box<)?Account<'\w+," + re.escape(a) + r">>?", storage_type)
+                for a in set(aliases) | {"TokenAccount"}
+            )
+            interface_token = any(
+                re.fullmatch(r"(?:Box<)?InterfaceAccount<'\w+," + re.escape(a) + r">>?", storage_type)
+                for a in aliases
+            )
+            if not call or stmt is None or guards or not (legacy_token or interface_token):
                 raise ValueError("token entry arguments or account type unresolved")
             helper = function(helpers, call[1])
             if helper_path != path and not re.search(r"\b" + call[1] + r"\b", " ".join(node_text(u) for u in named(root, "use_declaration"))):
                 raise ValueError("helper absent from entry imports")
             proof.call_sites.append(mark(stmt, path, call[1]))
         else:
+            if ctx is None:
+                raise ValueError("context parameter mismatch")
             if len(guards) != 1:
                 raise ValueError("unique mandatory access_control attribute unavailable")
             call = re.fullmatch(r"#\[access_control\((\w+)\((.*)\)\)\]", compact(guards[0]))
@@ -123,9 +189,13 @@ def check_anchor_policy(sources, *, path, entry, context, role, storage, policy,
             proof.call_sites.append(mark(guards[0], path, call[1]))
         proof.call_path.append(mark(helper, helper_path, name(helper)))
         hp = parameters(helper)
-        if len(hp) != 2:
+        if len(hp) == 2:
+            extra_param = None
+        elif len(hp) == 3 and policy == "token_owner_or_delegate" and compact(hp[2].child_by_field_name("type")) == "u64":
+            extra_param = compact(hp[2].child_by_field_name("pattern"))
+        else:
             raise ValueError("unsupported helper signature")
-        left, right = [compact(p.child_by_field_name("pattern")) for p in hp]
+        left, right = [compact(p.child_by_field_name("pattern")) for p in hp[:2]]
         statements = body_statements(helper)
         body = "".join(map(spelling, statements))
         if policy == "state_authority":
@@ -142,27 +212,65 @@ def check_anchor_policy(sources, *, path, entry, context, role, storage, policy,
             proof.relation_evidence.append(mark(statements[0], helper_path, "state receiver key equals signer key"))
             proof.classification = "authorized"
         elif policy == "token_owner_or_delegate":
-            # Both match arms must reach the *same* key/signature validator.
+            # Pattern A: Both match arms reach the *same* 2-hop key/signature leaf validator (e.g. Orca).
             pattern = (rf"match{left}\.delegate\{{COption::Some\(ref(\w+)\)if{right}\.key==\1=>\{{"
                        rf"(\w+)\(\1,&{right}\.to_account_info\(\)\)\?;"
                        rf"if{left}\.delegated_amount!=1\{{returnErr\([\w:]+\.into\(\)\);\}}\}}"
                        rf"_=>\2\(&{left}\.owner,&{right}\.to_account_info\(\),?\)\?,\}};Ok\(\(\)\)")
             m = re.fullmatch(pattern, body)
-            if not m:
-                raise ValueError("owner and delegated branches incomplete")
-            leaf = function(helpers, m[2])
-            args = parameters(leaf)
-            key, acct = [compact(p.child_by_field_name("pattern")) for p in args]
-            if [compact(p.child_by_field_name("type")) for p in args] != ["&Pubkey", "&AccountInfo"]:
-                raise ValueError("leaf argument types unresolved")
-            leaf_body = "".join(map(spelling, body_statements(leaf)))
-            if not re.fullmatch(rf"if{key}!={acct}\.key\|\|!{acct}\.is_signer\{{returnErr\([\w:]+\.into\(\)\);\}}Ok\(\(\)\)", leaf_body):
-                raise ValueError("leaf lacks a mandatory key and signature check")
-            proof.call_sites.append(mark(statements[0], helper_path, "both owner and delegate branches call " + m[2]))
-            proof.call_path.append(mark(leaf, helper_path, m[2]))
-            proof.relation_evidence.append(mark(body_statements(leaf)[0], helper_path, "bound key and signature required"))
-            proof.alternative_evidence.append(mark(statements[0], helper_path, "owner or matching one-token delegate"))
-            proof.classification = "alternate_barrier"
+            if m:
+                if passed_role_key or extra_param is not None:
+                    raise ValueError("two-hop leaf validator requires full signer account argument")
+                leaf = function(helpers, m[2])
+                args = parameters(leaf)
+                key, acct = [compact(p.child_by_field_name("pattern")) for p in args]
+                if [compact(p.child_by_field_name("type")) for p in args] != ["&Pubkey", "&AccountInfo"]:
+                    raise ValueError("leaf argument types unresolved")
+                leaf_body = "".join(map(spelling, body_statements(leaf)))
+                if not re.fullmatch(rf"if{key}!={acct}\.key\|\|!{acct}\.is_signer\{{returnErr\([\w:]+\.into\(\)\);\}}Ok\(\(\)\)", leaf_body):
+                    raise ValueError("leaf lacks a mandatory key and signature check")
+                proof.call_sites.append(mark(statements[0], helper_path, "both owner and delegate branches call " + m[2]))
+                proof.call_path.append(mark(leaf, helper_path, m[2]))
+                proof.relation_evidence.append(mark(body_statements(leaf)[0], helper_path, "bound key and signature required"))
+                proof.alternative_evidence.append(mark(statements[0], helper_path, "owner or matching one-token delegate"))
+                proof.classification = "alternate_barrier"
+            else:
+                # Pattern B: Direct 1-hop owner-or-delegate validator on a verified Anchor Signer<'info> key
+                # (e.g. `if src.delegate.contains(auth) { ... } else if *auth == src.owner { ... } else { return err!(...); } Ok(())`).
+                right_ty = compact(hp[1].child_by_field_name("type"))
+                left_ty = compact(hp[0].child_by_field_name("type"))
+                if not passed_role_key or right_ty != "&Pubkey" or "TokenAccount" not in left_ty:
+                    raise ValueError("owner and delegated branches incomplete")
+                amt_guard_del = (
+                    rf"(?:require_lte!\({re.escape(extra_param)},{re.escape(left)}\.delegated_amount,[\w:]+\);)?"
+                    if extra_param
+                    else ""
+                )
+                amt_guard_own = (
+                    rf"(?:require_lte!\({re.escape(extra_param)},{re.escape(left)}\.amount,[\w:]+\);)?"
+                    if extra_param
+                    else ""
+                )
+                owner_eq = (
+                    rf"(?:\*{re.escape(right)}=={re.escape(left)}\.owner"
+                    rf"|{re.escape(left)}\.owner==\*{re.escape(right)}"
+                    rf"|&{re.escape(left)}\.owner=={re.escape(right)}"
+                    rf"|{re.escape(right)}==&{re.escape(left)}\.owner)"
+                )
+                direct_pat = (
+                    rf"if{re.escape(left)}\.delegate\.contains\({re.escape(right)}\)\{{{amt_guard_del}\}}"
+                    rf"elseif{owner_eq}\{{{amt_guard_own}\}}"
+                    rf"else\{{return(?:err!\([\w:]+\)|Err\([^;]+\))(?:\.map_err\([^;]+\))?;\}}Ok\(\(\)\)"
+                )
+                if not re.fullmatch(direct_pat, body):
+                    raise ValueError("owner and delegated branches incomplete")
+                proof.relation_evidence.append(
+                    mark(statements[0], helper_path, "Anchor Signer key matches token owner or active delegate")
+                )
+                proof.alternative_evidence.append(
+                    mark(statements[0], helper_path, "token owner or delegated authority with balance bound")
+                )
+                proof.classification = "alternate_barrier"
         elif policy == "individual_or_store_owner":
             binding = re.fullmatch(r"&" + ctx + r"\.accounts\.(\w+),&" + ctx + r"\.accounts\." + role, call[2])
             if not binding or not any(compact(a) == "#[account(address=" + storage + ".owner)]" for a in attributes(account_fields[binding[1]])):
