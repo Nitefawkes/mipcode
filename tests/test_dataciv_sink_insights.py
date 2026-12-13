@@ -458,6 +458,7 @@ _OPTIONAL_AST_IMPORTS = {
     "api_contract.py": frozenset({"fastapi", "pydantic", "semantic_lod", "starlette", "yaml"}),
     "auth_evidence.py": frozenset({"tree_sitter", "tree_sitter_rust", "tree_sitter_solidity"}),
     "rust_audit.py": frozenset({"tree_sitter", "tree_sitter_rust"}),
+    "anchor_arguments.py": frozenset({"tree_sitter", "tree_sitter_rust", "tree_sitter_typescript"}),
 }
 
 
