@@ -78,8 +78,12 @@ _PLACEHOLDER_STATE_RE = re.compile(
 _BITMASK_CONST_RE = re.compile(r"_(?:FLAG|FLAGS|MASK|OFFSET|SHIFT|BIT|SELECTOR|TYPEHASH|PREFIX|LENGTH|SIZE)$")
 _QUALIFIED_CONST_ALIAS_RE = re.compile(r"^\s*([A-Za-z_$][A-Za-z0-9_$]*)\.([A-Za-z_$][A-Za-z0-9_$]*)\s*$")
 _DEAD_STATE_COMMENT_SUPPRESS_RE = re.compile(
-    r"\bdeprecated\b|@custom:(?:spacer|legacy|oz-renamed-from)\b|slither-disable-next-line[^\n]*(?:constable-states|unused-state|dead-code)",
-    re.IGNORECASE,
+    r"\bdeprecated\b"
+    r"|@custom:(?:spacer|legacy|oz-renamed-from)\b"
+    r"|slither-disable-next-line[^\n]*(?:constable-states|unused-state|dead-code)"
+    r"|\b(?:no\s+longer\s+used|not\s+in\s+use|obsolete)\b"
+    r"|(?://+|/\*+|\*)\s*(?:unused|not\s+used|legacy|reserved)\s*(?:\*/|$)",
+    re.IGNORECASE | re.MULTILINE,
 )
 _NATSPEC_UNUSED_RE = re.compile(r"@param\s+([A-Za-z_$][A-Za-z0-9_$]*)\b.*\b(?:not\s+used|unused|ignored|deprecated)\b", re.IGNORECASE)
 _PURE_REVERT_BODY_RE = re.compile(r"^\s*revert\b[^;{}]*;\s*$")
@@ -978,18 +982,31 @@ def _strip_named_calls(code: str, callee_name: str) -> str:
     return "".join(chars)
 
 
-def _preceding_comment_window(raw_lines: list[str], decl_line: int, max_lines: int = 6) -> str:
+def _preceding_comment_window(raw_lines: list[str], decl_line: int, max_lines: int = 8) -> str:
     """Return contiguous preceding comment/blank lines immediately above `decl_line`."""
     collected: list[str] = []
     idx = decl_line - 2
     floor = max(0, idx - max_lines + 1)
+    in_block_comment = False
     while idx >= floor:
         s = raw_lines[idx].strip()
         if not s:
             collected.append("")
             idx -= 1
             continue
-        if s.startswith(("//", "/*", "*")) or s.endswith("*/"):
+        if in_block_comment:
+            collected.append(raw_lines[idx])
+            if "/*" in s:
+                in_block_comment = False
+            idx -= 1
+            continue
+        if s.endswith("*/"):
+            collected.append(raw_lines[idx])
+            if "/*" not in s:
+                in_block_comment = True
+            idx -= 1
+            continue
+        if s.startswith(("//", "/*", "*")):
             collected.append(raw_lines[idx])
             idx -= 1
             continue
@@ -1026,6 +1043,27 @@ def _detect_dead_state_vars(
         # Skip pure multi-gap storage-layout upgrade mirrors (e.g., OUSDResolutionUpgrade with igap + ugap and no init).
         if gap_count >= 2 and not has_init_or_ctor:
             continue
+        ancestor_names: set[str] = set()
+        anc_queue = list(contract.bases)
+        while anc_queue:
+            bname = anc_queue.pop(0)
+            if bname in ancestor_names:
+                continue
+            ancestor_names.add(bname)
+            for bc in contracts_by_name.get(bname, ()):
+                anc_queue.extend(bc.bases)
+        is_upgradeable = (
+            gap_count >= 1
+            or any(
+                "Upgradeable" in nm or nm in {"Initializable", "UUPSUpgradeable", "TransparentUpgradeableProxy"}
+                for nm in (contract.name, *ancestor_names)
+            )
+            or any(
+                any(m in {"initializer", "reinitializer"} for m in fn.modifiers)
+                or any(c.callee_name == "_disableInitializers" for c in fn.calls)
+                for fn in contract.functions
+            )
+        )
         scope_names = (
             {contract.name} if contract.kind != "abstract contract" else descendants.get(contract.name, {contract.name})
         )
@@ -1076,6 +1114,13 @@ def _detect_dead_state_vars(
                 continue
             if sv.is_constant or sv.is_immutable or sv.visibility == "private":
                 target_names = {contract.name} if sv.visibility == "private" else derived_names
+                # In upgradeable contracts, untouched non-constant storage slots without an initializer
+                # must be retained to preserve proxy storage layout (e.g., OZ Initializable / Upgradeable slots).
+                if is_upgradeable and not sv.is_constant and not sv.is_immutable and not sv.initializer:
+                    body_texts = _texts_for(target_names, include_initializers=False)
+                    sv_ident_re = _sol_ident_re(sv.name, allow_member=False)
+                    if not any(sv_ident_re.search(txt) for txt in body_texts):
+                        continue
                 candidate_texts = _texts_for(target_names, include_initializers=True)
                 if not any(_ident_positions_excluding_writes(txt, sv.name) for txt in candidate_texts):
                     # Skip constant re-export aliases (`internal constant X = SomeLib.X`) when the referenced
@@ -1186,19 +1231,27 @@ def _detect_wrapper_and_override_drops(
         frozenset[str],
         dict[str, frozenset[str]],
     ] | None = None
-    eff_guards_cache: dict[int, dict[str, str]] = {}
+    eff_guards_cache: dict[tuple[int, frozenset[str]], dict[str, str]] = {}
 
-    def _get_fn_eff_guards(target_fn: SolFunctionFact) -> dict[str, str]:
+    def _get_fn_eff_guards(
+        target_fn: SolFunctionFact,
+        *,
+        excluded_modifiers: frozenset[str] = frozenset(),
+    ) -> dict[str, str]:
         nonlocal guard_ctx
-        if id(target_fn) in eff_guards_cache:
-            return eff_guards_cache[id(target_fn)]
+        cache_key = (id(target_fn), excluded_modifiers)
+        if cache_key in eff_guards_cache:
+            return eff_guards_cache[cache_key]
         if guard_ctx is None:
             guard_ctx = _build_contract_guard_ctx(contract, contracts_by_name, ancestor_fns)
         all_fns_by_name, modifier_defs, zero_arg_view_helpers, custom_mod_inline_idents = guard_ctx
-        direct_cache: dict[int, dict[str, str]] = {}
+        direct_cache: dict[tuple[int, frozenset[str]], dict[str, str]] = {}
 
-        def _ensure_guards(f: SolFunctionFact) -> dict[str, str]:
-            fid = id(f)
+        def _ensure_guards(
+            f: SolFunctionFact,
+            excl: frozenset[str] = frozenset(),
+        ) -> dict[str, str]:
+            fid = (id(f), excl)
             if fid not in direct_cache:
                 direct_cache[fid] = _extract_direct_guards(
                     f,
@@ -1207,10 +1260,11 @@ def _detect_wrapper_and_override_drops(
                     custom_mod_inline_idents,
                     all_fns_by_name=all_fns_by_name,
                     contracts_by_name=contracts_by_name,
+                    excluded_modifiers=excl,
                 )
             return direct_cache[fid]
 
-        guards = dict(_ensure_guards(target_fn))
+        guards = dict(_ensure_guards(target_fn, excluded_modifiers))
         visited: set[int] = {id(target_fn)}
         frontier: list[tuple[SolFunctionFact, int]] = [(target_fn, 0)]
         while frontier:
@@ -1225,7 +1279,7 @@ def _detect_wrapper_and_override_drops(
                     for gk, gl in _ensure_guards(cand).items():
                         guards.setdefault(gk, gl)
                     frontier.append((cand, depth + 1))
-        eff_guards_cache[id(target_fn)] = guards
+        eff_guards_cache[cache_key] = guards
         return guards
 
     for fn in contract.functions:
@@ -1247,7 +1301,9 @@ def _detect_wrapper_and_override_drops(
                         if guard_ctx is None:
                             guard_ctx = _build_contract_guard_ctx(contract, contracts_by_name, ancestor_fns)
                         mod_defs = guard_ctx[1]
-                        fn_guards = _get_fn_eff_guards(fn)
+                        # Exclude modifiers already inherited from `base_fn` so a distinct retained
+                        # obligation (e.g. `onlyOperator`) cannot silently satisfy a dropped one (`onlyOwner`).
+                        fn_guards = _get_fn_eff_guards(fn, excluded_modifiers=frozenset(base_fn.modifiers))
                         still_missing: list[str] = []
                         for mod in missing:
                             classified = _classify_modifier_guard(mod, mod_defs)
@@ -2227,6 +2283,7 @@ def _is_negated_caller_auth_cond(cond: str) -> bool:
 
 
 def _has_unconditional_require_or_revert(body_masked: str) -> bool:
+    """Return True if `body_masked` has a top-level `revert` or auth-related `require`."""
     depth = 0
     n = len(body_masked)
     i = 0
@@ -2258,8 +2315,17 @@ def _has_unconditional_require_or_revert(body_masked: str) -> bool:
                         if semi > after:
                             i = semi + 1
                             continue
-            if tok in ("require", "revert"):
+            if tok == "revert":
                 return True
+            if tok == "require" and nxt < n and body_masked[nxt] == "(":
+                close_p = _find_matching(body_masked, nxt, "(", ")")
+                if close_p > nxt:
+                    parts = _split_top_level(body_masked[nxt + 1 : close_p], ",")
+                    cond_expr = parts[0].strip() if parts else ""
+                    if _is_caller_auth_cond(cond_expr) or _SIG_AUTH_RE.search(cond_expr):
+                        return True
+                    i = close_p + 1
+                    continue
             i = j
         else:
             i += 1
@@ -2275,7 +2341,15 @@ def _fn_enforces_require_or_revert(
 ) -> bool:
     if not fn.has_body:
         return False
-    if _REQUIRE_RE.search(fn.body_masked):
+    if _has_unconditional_require_or_revert(fn.body_masked):
+        return True
+    if _REQUIRE_RE.search(fn.body_masked) and (
+        "msg.sender" in fn.body_masked
+        or "_msgSender" in fn.body_masked
+        or _SIG_AUTH_RE.search(fn.body_masked)
+        or _AUTH_CALL_OR_MAP_RE.search(fn.body_masked)
+        or any(_is_caller_auth_cond(c) for c in _extract_inline_guard_conditions(fn.body_masked))
+    ):
         return True
     if depth >= 1:
         return False
@@ -2392,9 +2466,12 @@ def _extract_direct_guards(
     all_fns_by_name: Mapping[str, list[SolFunctionFact]] = {},
     contracts_by_name: Mapping[str, list[SolContractFact]] = {},
     out_param_helper_deps: dict[str, set[str]] | None = None,
+    excluded_modifiers: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
     guards: dict[str, str] = {}
     for mod in fn.modifiers:
+        if mod in excluded_modifiers:
+            continue
         classified = _classify_modifier_guard(mod, modifier_defs)
         if classified is not None:
             gkey, glabel, _ = classified
@@ -3922,24 +3999,53 @@ def _detect_sibling_guard_asymmetry(
         if gkey.startswith("mod:"):
             return bool(_EMERGENCY_OR_PAUSE_FN_RE.search(fn.name)) or _delegated_helpers_enforce_guard(fn, gkey, surface)
         if gkey.startswith("helper:"):
-            if _EMERGENCY_OR_PAUSE_FN_RE.search(fn.name) or _CUSTOM_GATE_EXEMPT_RE.search(fn.name):
+            if _EMERGENCY_OR_PAUSE_FN_RE.search(fn.name):
                 return True
             if _delegated_helpers_enforce_guard(fn, gkey, surface):
                 return True
             if _exempt_by_privileged_role_vs_user_peers(fn, guarded_peers, allow_legacy_caller_auth=False):
                 return True
             peers = [p for p in guarded_peers if gkey in eff_guards.get(id(p), ())]
-            if peers and all(eff_param_helper_deps.get(id(p), direct_param_helper_deps_cache.get(id(p), {})).get(gkey) for p in peers):
-                constrained = [
-                    param
-                    for p in peers
-                    for pname in eff_param_helper_deps.get(id(p), direct_param_helper_deps_cache.get(id(p), {}))[gkey]
-                    for param in p.params
-                    if param.name == pname
-                ]
-                if constrained and not any(
-                    _params_compatible(fp, cp) for fp in fn.params for cp in constrained
-                ):
+            constrained_entries = [
+                (p, param)
+                for p in peers
+                for pname in eff_param_helper_deps.get(id(p), direct_param_helper_deps_cache.get(id(p), {})).get(gkey, ())
+                for param in p.params
+                if param.name == pname
+            ]
+            has_param_deps = bool(
+                peers
+                and all(eff_param_helper_deps.get(id(p), direct_param_helper_deps_cache.get(id(p), {})).get(gkey) for p in peers)
+                and constrained_entries
+            )
+            if not has_param_deps and _CUSTOM_GATE_EXEMPT_RE.search(fn.name):
+                return True
+            if has_param_deps:
+                helper_tokens = _param_tokens(gkey.removeprefix("helper:"))
+                svar = surface.removeprefix("state:") if surface and surface.startswith("state:") else None
+                fn_svar_indices = (
+                    set(re.findall(rf"\b{re.escape(svar)}\s*\[\s*([A-Za-z_$][A-Za-z0-9_$]*)\b", fn.body_masked))
+                    if svar
+                    else set()
+                )
+
+                def _helper_param_compatible(fp: SolParamFact, peer_fn: SolFunctionFact, cp: SolParamFact) -> bool:
+                    if _params_compatible(fp, cp):
+                        return True
+                    # When peer param is a generic key/index not lexically tied to `helper_name`
+                    # (e.g., `label` for `paletteSize()`), treat same-typed params indexing the shared
+                    # state mapping as compatible regardless of parameter renaming (`label` -> `slot`).
+                    if (
+                        svar
+                        and _param_type_family(fp.type_str) == _param_type_family(cp.type_str)
+                        and not (_param_tokens(cp.name) & helper_tokens)
+                        and fp.name in fn_svar_indices
+                        and re.search(rf"\b{re.escape(svar)}\s*\[\s*{re.escape(cp.name)}\b", peer_fn.body_masked)
+                    ):
+                        return True
+                    return False
+
+                if not any(_helper_param_compatible(fp, peer_fn, cp) for fp in fn.params for peer_fn, cp in constrained_entries):
                     return True
             return False
         return False

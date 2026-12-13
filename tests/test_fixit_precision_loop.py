@@ -2119,6 +2119,391 @@ class Client:
 """,
         },
     ),
+    # ------------------------------------------------------------------
+    # Sprint #7 Target #15 Independent Policy Controls (2026-12-12)
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="fp_target15_declared_modifier_retained",
+        kind="must_not_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="NotePreview.record",
+        reason_substring="onlyOwner",
+        cluster="target15_policy_controls",
+        files={
+            "src/Policy.sol": """
+pragma solidity ^0.8.20;
+contract NotePolicy {
+    address public owner;
+    mapping(address => bool) public editors;
+    event Note(uint256 label);
+    modifier onlyOwner() { require(msg.sender == owner); _; }
+    modifier onlyOperator() { require(editors[msg.sender]); _; }
+    function record(uint256 label) public virtual onlyOwner { emit Note(label); }
+}
+contract NotePreview is NotePolicy {
+    function record(uint256 label) public override onlyOwner {
+        emit Note(label);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_target15_modifier_removed",
+        kind="must_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="NotePreview.record",
+        reason_substring="onlyOwner",
+        cluster="target15_policy_controls",
+        files={
+            "src/Policy.sol": """
+pragma solidity ^0.8.20;
+contract NotePolicy {
+    address public owner;
+    mapping(address => bool) public editors;
+    event Note(uint256 label);
+    modifier onlyOwner() { require(msg.sender == owner); _; }
+    modifier onlyOperator() { require(editors[msg.sender]); _; }
+    function record(uint256 label) public virtual onlyOwner { emit Note(label); }
+}
+contract NotePreview is NotePolicy {
+    function record(uint256 label) public override {
+        emit Note(label);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_target15_equivalent_inline",
+        kind="must_not_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="NotePreview.record",
+        reason_substring="onlyOwner",
+        cluster="target15_policy_controls",
+        files={
+            "src/Policy.sol": """
+pragma solidity ^0.8.20;
+contract NotePolicy {
+    address public owner;
+    mapping(address => bool) public editors;
+    event Note(uint256 label);
+    modifier onlyOwner() { require(msg.sender == owner); _; }
+    modifier onlyOperator() { require(editors[msg.sender]); _; }
+    function record(uint256 label) public virtual onlyOwner { emit Note(label); }
+}
+contract NotePreview is NotePolicy {
+    function record(uint256 label) public override {
+        require(msg.sender == owner);
+        emit Note(label);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_target15_distinct_obligation_dropped",
+        kind="must_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="NotePreview.record",
+        reason_substring="onlyOwner",
+        cluster="target15_policy_controls",
+        files={
+            "src/Policy.sol": """
+pragma solidity ^0.8.20;
+contract NotePolicy {
+    address public owner;
+    mapping(address => bool) public editors;
+    event Note(uint256 label);
+    modifier onlyOwner() { require(msg.sender == owner); _; }
+    modifier onlyOperator() { require(editors[msg.sender]); _; }
+    function record(uint256 label) public virtual onlyOwner onlyOperator { emit Note(label); }
+}
+contract NotePreview is NotePolicy {
+    function record(uint256 label) public override onlyOperator {
+        emit Note(label);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_target15_conditional_label_check",
+        kind="must_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="NotePreview.record",
+        reason_substring="onlyOwner",
+        cluster="target15_policy_controls",
+        files={
+            "src/Policy.sol": """
+pragma solidity ^0.8.20;
+contract NotePolicy {
+    address public owner;
+    mapping(address => bool) public editors;
+    event Note(uint256 label);
+    modifier onlyOwner() { require(msg.sender == owner); _; }
+    modifier onlyOperator() { require(editors[msg.sender]); _; }
+    function record(uint256 label) public virtual onlyOwner { emit Note(label); }
+}
+contract NotePreview is NotePolicy {
+    function record(uint256 label) public override {
+        if (msg.sender != owner) { require(label < 12); }
+        emit Note(label);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_target15_conditional_helper_label_check",
+        kind="must_fire",
+        language="solidity",
+        detector="override_modifier_review",
+        expected_symbol="NotePreview.record",
+        reason_substring="onlyOwner",
+        cluster="target15_policy_controls",
+        files={
+            "src/Policy.sol": """
+pragma solidity ^0.8.20;
+contract NotePolicy {
+    address public owner;
+    mapping(address => bool) public editors;
+    event Note(uint256 label);
+    modifier onlyOwner() { require(msg.sender == owner); _; }
+    modifier onlyOperator() { require(editors[msg.sender]); _; }
+    function record(uint256 label) public virtual onlyOwner { emit Note(label); }
+}
+contract NotePreview is NotePolicy {
+    function validateLabel(uint256 label) internal pure { require(label < 12); }
+    function record(uint256 label) public override {
+        if (msg.sender != owner) { validateLabel(label); }
+        emit Note(label);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_target15_sibling_name_control",
+        kind="must_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Palette.markRed",
+        reason_substring="paletteSize",
+        cluster="target15_policy_controls",
+        files={
+            "src/Palette.sol": """
+pragma solidity ^0.8.20;
+contract Palette {
+    mapping(uint256 => uint256) public marks;
+    function paletteSize() internal pure returns (uint256) { return 12; }
+    function markBlue(uint256 label) external {
+        require(label < paletteSize());
+        marks[label] = 1;
+    }
+    function markGreen(uint256 label) external {
+        require(label < paletteSize());
+        marks[label] = 2;
+    }
+    function markRed(uint256 label) external { marks[label] = 3; }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_target15_sibling_method_rename",
+        kind="must_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Palette.invalidateMark",
+        reason_substring="paletteSize",
+        cluster="target15_policy_controls",
+        files={
+            "src/Palette.sol": """
+pragma solidity ^0.8.20;
+contract Palette {
+    mapping(uint256 => uint256) public marks;
+    function paletteSize() internal pure returns (uint256) { return 12; }
+    function markBlue(uint256 label) external {
+        require(label < paletteSize());
+        marks[label] = 1;
+    }
+    function markGreen(uint256 label) external {
+        require(label < paletteSize());
+        marks[label] = 2;
+    }
+    function invalidateMark(uint256 label) external { marks[label] = 3; }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_target15_sibling_parameter_rename",
+        kind="must_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Palette.markRed",
+        reason_substring="paletteSize",
+        cluster="target15_policy_controls",
+        files={
+            "src/Palette.sol": """
+pragma solidity ^0.8.20;
+contract Palette {
+    mapping(uint256 => uint256) public marks;
+    function paletteSize() internal pure returns (uint256) { return 12; }
+    function markBlue(uint256 label) external {
+        require(label < paletteSize());
+        marks[label] = 1;
+    }
+    function markGreen(uint256 label) external {
+        require(label < paletteSize());
+        marks[label] = 2;
+    }
+    function markRed(uint256 slot) external { marks[slot] = 3; }
+}
+"""
+        },
+    ),
+    # ------------------------------------------------------------------
+    # Sprint #7 Target #14 Deprecation Comments & Upgradeable Slots (2026-12-12)
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="fp_target14_multiline_deprecation_comment",
+        kind="must_not_fire",
+        language="solidity",
+        detector="state_sink_review",
+        expected_symbol="EIP712Compat._nameFallback",
+        cluster="state_sink_review:other",
+        files={
+            "src/EIP712Compat.sol": """
+pragma solidity ^0.8.20;
+contract EIP712Compat {
+    /*
+       IMPORTANT: Deprecated
+       Retained only for historical ABI/storage signature compatibility.
+    */
+    bytes32 private _nameFallback;
+    uint256 private _liveCounter;
+    function tick() external {
+        _liveCounter = 1;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_target14_adjacent_active_dead_private_var",
+        kind="must_fire",
+        language="solidity",
+        detector="state_sink_review",
+        expected_symbol="EIP712Compat._liveCounter",
+        cluster="positive_control",
+        files={
+            "src/EIP712Compat.sol": """
+pragma solidity ^0.8.20;
+contract EIP712Compat {
+    /*
+       IMPORTANT: Deprecated
+       Retained only for historical ABI/storage signature compatibility.
+    */
+    bytes32 private _nameFallback;
+    uint256 private _liveCounter;
+    function tick() external {
+        _liveCounter = 1;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_target14_upgradeable_untouched_legacy_slot",
+        kind="must_not_fire",
+        language="solidity",
+        detector="state_sink_review",
+        expected_symbol="AgentFactoryV7._minter",
+        cluster="state_sink_review:other",
+        files={
+            "src/AgentFactoryV7.sol": """
+pragma solidity ^0.8.20;
+abstract contract Initializable {
+    function _disableInitializers() internal {}
+}
+contract AgentFactoryV7 is Initializable {
+    // Unused
+    address private _minter;
+    uint256 private _tokenMultiplier;
+    uint256 private _writtenUnread;
+    constructor() {
+        _disableInitializers();
+    }
+    function setFee(uint256 v) external {
+        _writtenUnread = v;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_target14_upgradeable_uncommented_untouched_slot",
+        kind="must_not_fire",
+        language="solidity",
+        detector="state_sink_review",
+        expected_symbol="AgentFactoryV7._tokenMultiplier",
+        cluster="state_sink_review:other",
+        files={
+            "src/AgentFactoryV7.sol": """
+pragma solidity ^0.8.20;
+abstract contract Initializable {
+    function _disableInitializers() internal {}
+}
+contract AgentFactoryV7 is Initializable {
+    // Unused
+    address private _minter;
+    uint256 private _tokenMultiplier;
+    uint256 private _writtenUnread;
+    constructor() {
+        _disableInitializers();
+    }
+    function setFee(uint256 v) external {
+        _writtenUnread = v;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_target14_upgradeable_written_but_unread_slot",
+        kind="must_fire",
+        language="solidity",
+        detector="state_sink_review",
+        expected_symbol="AgentFactoryV7._writtenUnread",
+        cluster="positive_control",
+        files={
+            "src/AgentFactoryV7.sol": """
+pragma solidity ^0.8.20;
+abstract contract Initializable {
+    function _disableInitializers() internal {}
+}
+contract AgentFactoryV7 is Initializable {
+    // Unused
+    address private _minter;
+    uint256 private _tokenMultiplier;
+    uint256 private _writtenUnread;
+    constructor() {
+        _disableInitializers();
+    }
+    function setFee(uint256 v) external {
+        _writtenUnread = v;
+    }
+}
+"""
+        },
+    ),
 )
 
 
@@ -2390,3 +2775,33 @@ def test_sprint6_python_sibling_guard_asymmetry_patterns():
         case = next(c for c in GOLDEN_CASES if c.case_id == cid)
         res = evaluate_case(case)
         assert res["passed"], f"Sprint 6 sibling guard case failed: {res}"
+
+
+def test_sprint7_target15_policy_controls():
+    for cid in (
+        "fp_target15_declared_modifier_retained",
+        "tp_target15_modifier_removed",
+        "fp_target15_equivalent_inline",
+        "tp_target15_distinct_obligation_dropped",
+        "tp_target15_conditional_label_check",
+        "tp_target15_conditional_helper_label_check",
+        "tp_target15_sibling_name_control",
+        "tp_target15_sibling_method_rename",
+        "tp_target15_sibling_parameter_rename",
+    ):
+        case = next(c for c in GOLDEN_CASES if c.case_id == cid)
+        res = evaluate_case(case)
+        assert res["passed"], f"Sprint 7 Target 15 policy control failed: {res}"
+
+
+def test_sprint7_target14_deprecation_and_upgradeable_slots():
+    for cid in (
+        "fp_target14_multiline_deprecation_comment",
+        "tp_target14_adjacent_active_dead_private_var",
+        "fp_target14_upgradeable_untouched_legacy_slot",
+        "fp_target14_upgradeable_uncommented_untouched_slot",
+        "tp_target14_upgradeable_written_but_unread_slot",
+    ):
+        case = next(c for c in GOLDEN_CASES if c.case_id == cid)
+        res = evaluate_case(case)
+        assert res["passed"], f"Sprint 7 Target 14 case failed: {res}"
