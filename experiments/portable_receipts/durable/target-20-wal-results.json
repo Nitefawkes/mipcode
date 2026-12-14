@@ -1,0 +1,105 @@
+{
+  "target": 20,
+  "scope": "SQLite WAL / FULL, abrupt local process exit",
+  "source_sha256_lf": {
+    "protocol.md": "afe356966b4f7020436e9fc579cd7dbffe5b301d0d112cab53bc2207840ac347",
+    "store.py": "c8a43d8d8a7d3a65e0e7381a77965c70ef7f44660bde3d837f1fd257911a3ed1",
+    "worker.py": "db946ddd65b667d35feb00a99191f19d9f97639c626cfb6440efa3d0c6aa9e4b",
+    "measure.py": "3b4c3c31e35cffbb64b7757439d00beff71f6649207beefe5a3107860a74a597",
+    "test_durable.py": "04614ccb878c3b93eeb47fdf01c4b4363281cbc9c609dff8faa88432dd5d5431",
+    "../airlock.py": "9fedb6845e602157018d6e2bab950e23ae3090430a19e75ce247c85787972290",
+    "../measure.py": "bd95bdc71ed9759b8de70091c833615258677026e8ac3a31aaa1630409f2e398",
+    "../target-20-results.json": "8d641d41c1faae38296d4a7f5e6ed28578ece29d742f5baefb66c9d9589e4bbe"
+  },
+  "cases": {
+    "before_commit": {
+      "exit_code": 73,
+      "ack_bytes": 0,
+      "wal_before_reopen": false,
+      "before_retry": {
+        "integrity": "ok",
+        "revision": 2,
+        "frame_matches": true,
+        "effects": 0,
+        "receipts": 0
+      },
+      "probe": "unknown",
+      "retry": "committed",
+      "after_revision": {
+        "changed_payload": "intent_collision",
+        "probe": "replayed",
+        "rebound": "intent_collision",
+        "retry": "replayed",
+        "stale": "stale_snapshot"
+      },
+      "final": {
+        "integrity": "ok",
+        "revision": 3,
+        "frame_matches": true,
+        "effects": 1,
+        "receipts": 1
+      },
+      "receipt": {
+        "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+        "caller": "alice",
+        "effect_id": 1,
+        "hydration_sha256": "141d9254aa08d8e6457a3fee002676dc0514271673845061763c44a6a6432668",
+        "intent_id": "A",
+        "snapshot_sha256": "fa4cf8056d90db47ce3fc73a5f5a034e52a667ea9081bc77ef0152a46765b768"
+      },
+      "passed": true
+    },
+    "after_commit": {
+      "exit_code": 74,
+      "ack_bytes": 0,
+      "wal_before_reopen": true,
+      "before_retry": {
+        "integrity": "ok",
+        "revision": 2,
+        "frame_matches": true,
+        "effects": 1,
+        "receipts": 1
+      },
+      "probe": "replayed",
+      "retry": "replayed",
+      "after_revision": {
+        "changed_payload": "intent_collision",
+        "probe": "replayed",
+        "rebound": "intent_collision",
+        "retry": "replayed",
+        "stale": "stale_snapshot"
+      },
+      "final": {
+        "integrity": "ok",
+        "revision": 3,
+        "frame_matches": true,
+        "effects": 1,
+        "receipts": 1
+      },
+      "receipt": {
+        "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+        "caller": "alice",
+        "effect_id": 1,
+        "hydration_sha256": "141d9254aa08d8e6457a3fee002676dc0514271673845061763c44a6a6432668",
+        "intent_id": "A",
+        "snapshot_sha256": "fa4cf8056d90db47ce3fc73a5f5a034e52a667ea9081bc77ef0152a46765b768"
+      },
+      "passed": true
+    }
+  },
+  "matches_g3": {
+    "acknowledged": true,
+    "lost": true,
+    "lost_after_revision": true,
+    "equal_inputs": true,
+    "changed_payload": true,
+    "changed_frame": true,
+    "stale": true,
+    "restored": true,
+    "changed_text": true,
+    "changed_omissions": true,
+    "inactive": true,
+    "conflict": true
+  },
+  "passed": true
+}

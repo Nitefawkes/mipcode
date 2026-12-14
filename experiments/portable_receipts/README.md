@@ -63,8 +63,9 @@ measurement comes from the Ailchemy portfolio at `011aece6`,
 This experiment uses a single thread, trusted synthetic caller names and one
 SQLite in-memory connection per case. The effect is a local row. No credentials,
 signatures, external writes, concurrent workers, retention limits, Redis restart
-or cross-process durability were exercised. The next useful test is a separate
-durable adapter with a forced stop after commit and before acknowledgement.
+or cross-process durability were exercised in this study. The separate
+[SQLite WAL follow-up](durable/README.md) tests recovery after forced process
+exit before commit and after commit but before acknowledgement.
 
 ## Reproduce from the MipCode root
 
