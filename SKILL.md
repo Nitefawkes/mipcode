@@ -1,7 +1,7 @@
 ---
 name: mipcode
 description: Run mip-delta static checks on Python, Solidity (structural and fork diffs), and Solana/Anchor Rust changes or repositories to surface unforwarded wrapper arguments, stale callers, unused parameters/state variables, override mismatches, and asymmetric state or account guards.
-version: v0.6.7
+version: v0.7.2
 license: Apache-2.0
 homepage: https://coherion.net/mipcode
 repository: https://github.com/Nitefawkes/mipcode
@@ -9,14 +9,14 @@ repository: https://github.com/Nitefawkes/mipcode
 
 # MipCode (`mip-delta`) Agent Skill
 
-Use `mip-delta` (`coherion-mipcode` v0.6.7) after multi-file edits, before opening or merging a pull request, or when starting a Python, Solidity, or Solana/Anchor code audit.
+Use `mip-delta` (`coherion-mipcode` v0.7.2) after multi-file edits, before opening or merging a pull request, or when starting a Python, Solidity, or Solana/Anchor code audit.
 
 > **Treat findings as pointers to inspect, never verdicts.** Always open and read the cited file and line before changing code or reporting an upstream issue.
 
 ## 1. Install (Python >= 3.10, zero runtime dependencies)
 
 ```sh
-python -m pip install coherion-mipcode
+python -m pip install coherion-mipcode==0.7.2
 mip-delta --version
 ```
 
@@ -91,7 +91,7 @@ mip-delta --version
   ```yaml
   repos:
     - repo: https://github.com/Nitefawkes/mipcode
-      rev: v0.6.7
+      rev: v0.7.2
       hooks:
         - id: mip-delta
   ```
@@ -105,7 +105,7 @@ mip-delta --version
       steps:
         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
           with: { fetch-depth: 0, persist-credentials: false }
-        - uses: Nitefawkes/mipcode-action@fe72dc8f7ab4cb55375e268a36b0c36836b5770f # v1.0.1
+        - uses: Nitefawkes/mipcode-action@ee1cd9fd624004157bef47674b078c67f9b6b592 # v1.0.3
   ```
   The PR check shows warnings for affected Python callers, including callers outside the diff. Set `fail-on-findings` to `'true'` to block the job.
 - **Experimental Claude Code hooks:** `mip-delta --hook claude-post-edit` and `mip-delta --hook claude-stop` (treat as experimental; read JSON hook events from stdin and optionally combine with `--runtime-dir`).

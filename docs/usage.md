@@ -98,7 +98,7 @@ With [pre-commit](https://pre-commit.com), add the root [`.pre-commit-hooks.yaml
 ```yaml
 repos:
   - repo: https://github.com/Nitefawkes/mipcode
-    rev: v0.6.2
+    rev: v0.7.2
     hooks:
       - id: mip-delta
 ```
@@ -125,7 +125,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitefawkes/mipcode-action@fe72dc8f7ab4cb55375e268a36b0c36836b5770f # v1.0.1
+      - uses: Nitefawkes/mipcode-action@ee1cd9fd624004157bef47674b078c67f9b6b592 # v1.0.3
 ```
 
 The Action uses the pull request event to select the baseline. Keep `fetch-depth: 0` so the base and head history are available. Findings produce warnings by default. To block the job on a finding, set the Action input `fail-on-findings` to `'true'`. Setup and analysis errors fail the job in either mode.
