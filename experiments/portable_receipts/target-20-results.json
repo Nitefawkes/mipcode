@@ -1,0 +1,427 @@
+{
+  "target": 20,
+  "scope": "synthetic, one SQLite :memory: session per case",
+  "source_sha256_lf": {
+    "protocol.md": "62f2646c3ae1fda23c60a29a6a75ba762fcd53baa2f3d65aaf448bc8d75fd01a",
+    "airlock.py": "9fedb6845e602157018d6e2bab950e23ae3090430a19e75ce247c85787972290",
+    "measure.py": "bd95bdc71ed9759b8de70091c833615258677026e8ac3a31aaa1630409f2e398",
+    "test_receipts.py": "90dd57e0a56c31e290407185fa2a25f92f54abe777aa1751f52bd5c80d90cc20"
+  },
+  "candidate": {
+    "counts": {
+      "cases": 12,
+      "matched": 12,
+      "duplicate_effects": 0,
+      "missing_distinct_effects": 0,
+      "stale_receipt_acceptances": 0
+    },
+    "observations": {
+      "acknowledged": {
+        "hydration": {
+          "frame": {
+            "context": {
+              "pins": {
+                "review": {
+                  "revision": 1,
+                  "state": "active",
+                  "text": "local only"
+                }
+              },
+              "sources": {
+                "draft": "draft α"
+              }
+            },
+            "omissions": [
+              "notes"
+            ],
+            "revision": 1,
+            "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+          },
+          "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4"
+        },
+        "statuses": [
+          "committed",
+          "replayed"
+        ],
+        "effects": [
+          "A"
+        ],
+        "receipts": [
+          {
+            "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+            "caller": "alice",
+            "effect_id": 1,
+            "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+            "intent_id": "A",
+            "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+          }
+        ],
+        "returned_effect_ids": [
+          1,
+          1
+        ],
+        "matched": true
+      },
+      "lost": {
+        "statuses": [
+          "lost",
+          "replayed",
+          "replayed"
+        ],
+        "effects": [
+          "A"
+        ],
+        "receipts": [
+          {
+            "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+            "caller": "alice",
+            "effect_id": 1,
+            "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+            "intent_id": "A",
+            "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+          }
+        ],
+        "returned_effect_ids": [
+          null,
+          1,
+          1
+        ],
+        "matched": true
+      },
+      "lost_after_revision": {
+        "statuses": [
+          "lost",
+          "replayed",
+          "replayed"
+        ],
+        "effects": [
+          "A"
+        ],
+        "receipts": [
+          {
+            "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+            "caller": "alice",
+            "effect_id": 1,
+            "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+            "intent_id": "A",
+            "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+          }
+        ],
+        "returned_effect_ids": [
+          null,
+          1,
+          1
+        ],
+        "matched": true
+      },
+      "equal_inputs": {
+        "statuses": [
+          "committed",
+          "committed"
+        ],
+        "effects": [
+          "A",
+          "B"
+        ],
+        "receipts": [
+          {
+            "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+            "caller": "alice",
+            "effect_id": 1,
+            "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+            "intent_id": "A",
+            "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+          },
+          {
+            "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+            "caller": "alice",
+            "effect_id": 2,
+            "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+            "intent_id": "B",
+            "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+          }
+        ],
+        "returned_effect_ids": [
+          1,
+          2
+        ],
+        "matched": true
+      },
+      "changed_payload": {
+        "statuses": [
+          "committed",
+          "intent_collision"
+        ],
+        "effects": [
+          "A"
+        ],
+        "receipts": [
+          {
+            "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+            "caller": "alice",
+            "effect_id": 1,
+            "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+            "intent_id": "A",
+            "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+          }
+        ],
+        "returned_effect_ids": [
+          1,
+          null
+        ],
+        "matched": true
+      },
+      "changed_frame": {
+        "statuses": [
+          "committed",
+          "intent_collision"
+        ],
+        "effects": [
+          "A"
+        ],
+        "receipts": [
+          {
+            "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+            "caller": "alice",
+            "effect_id": 1,
+            "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+            "intent_id": "A",
+            "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+          }
+        ],
+        "returned_effect_ids": [
+          1,
+          null
+        ],
+        "matched": true
+      },
+      "stale": {
+        "statuses": [
+          "stale_snapshot"
+        ],
+        "effects": [],
+        "receipts": [],
+        "returned_effect_ids": [
+          null
+        ],
+        "matched": true
+      },
+      "restored": {
+        "statuses": [
+          "stale_snapshot"
+        ],
+        "effects": [],
+        "receipts": [],
+        "returned_effect_ids": [
+          null
+        ],
+        "matched": true
+      },
+      "changed_text": {
+        "statuses": [
+          "invalid_hydration"
+        ],
+        "effects": [],
+        "receipts": [],
+        "returned_effect_ids": [
+          null
+        ],
+        "matched": true
+      },
+      "changed_omissions": {
+        "statuses": [
+          "invalid_hydration"
+        ],
+        "effects": [],
+        "receipts": [],
+        "returned_effect_ids": [
+          null
+        ],
+        "matched": true
+      },
+      "inactive": {
+        "hydration": {
+          "frame": {
+            "context": {
+              "pins": {
+                "review": {
+                  "revision": 1,
+                  "state": "inactive",
+                  "text": "local only"
+                }
+              },
+              "sources": {
+                "draft": "draft α"
+              }
+            },
+            "omissions": [
+              "notes"
+            ],
+            "revision": 1,
+            "snapshot_sha256": "a35e898a8b65bee250e4fb557f98871c7453dd60a4aea01565aab8c1aac2c93d"
+          },
+          "hydration_sha256": "97499786d2bc0989334c7f657ae7d3a2622dfc2fff9ce30be5275e341b72824a"
+        },
+        "statuses": [
+          "inactive_pin"
+        ],
+        "effects": [],
+        "receipts": [],
+        "returned_effect_ids": [
+          null
+        ],
+        "matched": true
+      },
+      "conflict": {
+        "statuses": [
+          "conflicting_pins"
+        ],
+        "effects": [],
+        "receipts": [],
+        "returned_effect_ids": [
+          null
+        ],
+        "matched": true
+      }
+    }
+  },
+  "controls": {
+    "snapshot_key": {
+      "counts": {
+        "cases": 1,
+        "matched": 0,
+        "duplicate_effects": 0,
+        "missing_distinct_effects": 1,
+        "stale_receipt_acceptances": 0
+      },
+      "observations": {
+        "equal_inputs": {
+          "statuses": [
+            "committed",
+            "replayed"
+          ],
+          "effects": [
+            "A"
+          ],
+          "receipts": [
+            {
+              "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+              "caller": "alice",
+              "effect_id": 1,
+              "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+              "intent_id": "A",
+              "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+            }
+          ],
+          "returned_effect_ids": [
+            1,
+            1
+          ],
+          "matched": false
+        }
+      }
+    },
+    "per_attempt": {
+      "counts": {
+        "cases": 1,
+        "matched": 0,
+        "duplicate_effects": 1,
+        "missing_distinct_effects": 0,
+        "stale_receipt_acceptances": 0
+      },
+      "observations": {
+        "lost": {
+          "statuses": [
+            "lost",
+            "replayed",
+            "committed"
+          ],
+          "effects": [
+            "A",
+            "A"
+          ],
+          "receipts": [
+            {
+              "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+              "caller": "alice",
+              "effect_id": 1,
+              "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+              "intent_id": "A",
+              "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+            },
+            {
+              "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+              "caller": "alice",
+              "effect_id": 2,
+              "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+              "intent_id": "A",
+              "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+            }
+          ],
+          "returned_effect_ids": [
+            null,
+            1,
+            2
+          ],
+          "matched": false
+        }
+      }
+    },
+    "unchecked": {
+      "counts": {
+        "cases": 2,
+        "matched": 0,
+        "duplicate_effects": 0,
+        "missing_distinct_effects": 0,
+        "stale_receipt_acceptances": 2
+      },
+      "observations": {
+        "stale": {
+          "statuses": [
+            "committed"
+          ],
+          "effects": [
+            "A"
+          ],
+          "receipts": [
+            {
+              "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+              "caller": "alice",
+              "effect_id": 1,
+              "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+              "intent_id": "A",
+              "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+            }
+          ],
+          "returned_effect_ids": [
+            1
+          ],
+          "matched": false
+        },
+        "restored": {
+          "statuses": [
+            "committed"
+          ],
+          "effects": [
+            "A"
+          ],
+          "receipts": [
+            {
+              "action_sha256": "be52dc5fe64ceb9473f5f38ad3600b9a4ffbfcb879207484a26522928ea7583b",
+              "caller": "alice",
+              "effect_id": 1,
+              "hydration_sha256": "fef562ea10d1b29b7e4d31a5009a0bc039d63bfd8b79ace71b298971403a75d4",
+              "intent_id": "A",
+              "snapshot_sha256": "2216ad1996b4b7bba3b013c890b9bf8d0ad2eaf86508fafe105cbc06578ff7a8"
+            }
+          ],
+          "returned_effect_ids": [
+            1
+          ],
+          "matched": false
+        }
+      }
+    }
+  },
+  "passed": true
+}
