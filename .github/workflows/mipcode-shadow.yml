@@ -56,4 +56,5 @@ jobs:
           name: mipdelta-shadow-telemetry
           path: .mipdelta-telemetry.json
           retention-days: 30
-          if-no-files-found: warn
+          include-hidden-files: true
+          if-no-files-found: error
