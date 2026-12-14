@@ -35,6 +35,13 @@ includes a nullable `callee` and a `reason`. Reasons distinguish `reverted`,
 Treat a known callee as target attribution only. CREATE and CREATE2 frames
 are deployment evidence. A successful creation becomes visible to later
 calls after constructor completion. Reverted scopes discard their bindings.
+To connect a Forge trace directly to `mipdelta.qualification`, call
+`mipdelta.foundry_receipts.qualify_with_foundry_trace`: it binds `edges` and
+successful `caller_substituted` target attribution to `Finding.symbol` (refusing
+`reverted` frames and ambiguous bare shared selectors), attaches structured
+`ExecutionEvidence`, and promotes `EvidenceState.HYPOTHESIS` to
+`EvidenceState.VERIFIED_EXECUTION` only when an independent
+`AdmittedRunnerAttestation` matches both `source_pin` and the raw trace digest.
 
 Run Git checks in a repository with an existing commit. Use `--base-ref` to compare the working tree with an existing ref.
 

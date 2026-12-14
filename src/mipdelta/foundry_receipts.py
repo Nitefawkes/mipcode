@@ -3,10 +3,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from .qualification import ReceiptAttachment
+from .model import Finding
+from .qualification import (
+    AdmittedRunnerAttestation,
+    EvidenceState,
+    ExecutionEvidence,
+    Qualification,
+    ReceiptAttachment,
+    qualify,
+)
 
 _OBSERVED_CALL_KINDS = frozenset({"STATICCALL", "CALL", "DELEGATECALL", "CALLCODE"})
 
@@ -246,3 +255,160 @@ def build_qualification_receipt(
         artifact=raw_trace_bytes,
     )
     return summary, receipt
+
+
+def _callee_contract_and_method(callee: str | None) -> tuple[str, str] | None:
+    if not callee:
+        return None
+    base = callee.split("(", 1)[0].strip()
+    if "." not in base:
+        return None
+    contract, method = base.rsplit(".", 1)
+    if not contract or not method:
+        return None
+    return contract, method
+
+
+def _match_symbol(callee: str | None, finding_symbol: str) -> str | None:
+    """Return the matched contract name if `callee` matches `finding_symbol`, else None."""
+    parsed = _callee_contract_and_method(callee)
+    if parsed is None:
+        return None
+    contract, method = parsed
+    sym = finding_symbol.split("(", 1)[0].strip()
+    if not sym:
+        return None
+    if "." in sym:
+        want_contract, want_method = sym.rsplit(".", 1)
+        return contract if (contract == want_contract and method == want_method) else None
+    return contract if method == sym else None
+
+
+def extract_finding_execution_evidence(
+    summary: Mapping[str, Mapping[str, Mapping[str, Any]]],
+    finding_symbol: str,
+    *,
+    source_pin: str,
+    receipt_digest: str,
+) -> tuple[ExecutionEvidence, tuple[str, ...]]:
+    """Bind a normalized Forge trace summary to a Finding's target symbol without guessing."""
+    matched_edges: list[tuple[str, str, str]] = []
+    attributed_targets: list[tuple[str, str]] = []
+    reverted_targets: list[str] = []
+    matched_contracts: set[str] = set()
+    unresolved_counts: Counter[str] = Counter()
+
+    for tests in summary.values():
+        for test_report in tests.values():
+            for edge in test_report.get("edges", ()):
+                callee = edge.get("callee")
+                contract = _match_symbol(callee, finding_symbol)
+                if contract is not None:
+                    matched_contracts.add(contract)
+                    matched_edges.append((str(edge["caller"]), str(callee), str(edge["call_kind"])))
+            for item in test_report.get("unresolved", ()):
+                reason = str(item.get("reason", "unknown"))
+                unresolved_counts[reason] += 1
+                callee = item.get("callee")
+                contract = _match_symbol(callee, finding_symbol)
+                if contract is None:
+                    continue
+                if reason == "caller_substituted" and item.get("success") is True:
+                    matched_contracts.add(contract)
+                    attributed_targets.append((str(callee), reason))
+                elif reason == "reverted":
+                    reverted_targets.append(str(callee))
+
+    holds: list[str] = []
+    bare_symbol = "." not in finding_symbol.split("(", 1)[0].strip()
+    ambiguous = bare_symbol and len(matched_contracts) > 1
+    if ambiguous:
+        holds.append("foundry_target_ambiguous")
+        caller_edge_observed = False
+        target_observed = False
+    else:
+        caller_edge_observed = bool(matched_edges)
+        target_observed = bool(matched_edges or attributed_targets)
+        if not target_observed:
+            if reverted_targets:
+                holds.append("foundry_target_only_reverted")
+            else:
+                holds.append("foundry_target_not_observed")
+
+    evidence = ExecutionEvidence(
+        source_pin=source_pin,
+        receipt_digest=receipt_digest,
+        target_symbol=finding_symbol,
+        matched_edges=tuple(matched_edges),
+        attributed_targets=tuple(attributed_targets),
+        reverted_targets=tuple(reverted_targets),
+        target_observed=target_observed,
+        caller_edge_observed=caller_edge_observed,
+        unresolved_reason_counts=tuple(sorted(unresolved_counts.items())),
+    )
+    return evidence, tuple(holds)
+
+
+def qualify_with_foundry_trace(
+    finding: Finding,
+    review: Mapping[str, str],
+    raw_trace_bytes: bytes,
+    bindings: Mapping[str, Mapping[str, Any]],
+    *,
+    source_pin: str,
+    suite: str | None = None,
+    allowed_call_kinds: frozenset[str] = _OBSERVED_CALL_KINDS,
+    admitted_runner: AdmittedRunnerAttestation | None = None,
+    require_strict_edge: bool = False,
+) -> Qualification:
+    """Attach verified Foundry trace attribution to `qualify()` with strict runner-gated promotion.
+
+    Without an independently matching `AdmittedRunnerAttestation`, this function
+    retains `EvidenceState.HYPOTHESIS` while surfacing structured `ExecutionEvidence`
+    (strict `edges`, `caller_substituted` target attribution, and reverted-only holds).
+    """
+    summary, receipt = build_qualification_receipt(
+        raw_trace_bytes,
+        bindings,
+        source_pin=source_pin,
+        suite=suite,
+        allowed_call_kinds=allowed_call_kinds,
+    )
+    base = qualify(finding, review, receipt=receipt)
+    evidence, trace_holds = extract_finding_execution_evidence(
+        summary,
+        finding.symbol,
+        source_pin=source_pin,
+        receipt_digest=receipt.expected_sha256,
+    )
+    holds = list(base.holds)
+    for hold in trace_holds:
+        if hold not in holds:
+            holds.append(hold)
+    if require_strict_edge and not evidence.caller_edge_observed and "foundry_caller_edge_unobserved" not in holds:
+        holds.append("foundry_caller_edge_unobserved")
+
+    state = EvidenceState.HYPOTHESIS
+    authority = base.authority
+    if admitted_runner is not None:
+        runner_id = admitted_runner.runner_id.strip() if isinstance(admitted_runner.runner_id, str) else ""
+        attestation_ok = (
+            bool(runner_id)
+            and admitted_runner.reproduced is True
+            and admitted_runner.source_pin == source_pin
+            and admitted_runner.trace_sha256 == receipt.expected_sha256
+        )
+        if not attestation_ok:
+            holds.append("admitted_runner_attestation_invalid")
+        elif not holds:
+            state = EvidenceState.VERIFIED_EXECUTION
+            authority = f"admitted_runner:{runner_id}"
+
+    return Qualification(
+        state=state,
+        ready_for_execution=not holds,
+        holds=tuple(holds),
+        authority=authority,
+        receipt_digest=base.receipt_digest,
+        execution_evidence=evidence,
+    )

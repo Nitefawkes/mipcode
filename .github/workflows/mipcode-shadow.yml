@@ -1,0 +1,59 @@
+name: MipCode Shadow Telemetry
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  shadow-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run non-blocking mip-delta shadow audit
+        id: shadow
+        uses: ./
+        with:
+          mode: audit-repo
+          root: .
+          fail-on-findings: "false"
+          telemetry-file: .mipdelta-telemetry.json
+
+      - name: Write Target 21 telemetry summary
+        if: always()
+        shell: bash
+        env:
+          SHADOW_STATUS: ${{ steps.shadow.outputs.status }}
+          SHADOW_FINDINGS: ${{ steps.shadow.outputs.findings-count }}
+          SHADOW_PARSE_ERRORS: ${{ steps.shadow.outputs.parse-error-count }}
+          SHADOW_WALL_MS: ${{ steps.shadow.outputs.wall-ms }}
+          SHADOW_TELEMETRY: ${{ steps.shadow.outputs.telemetry-path }}
+        run: |
+          {
+            echo "### MipCode Shadow Telemetry (Target 21)"
+            echo ""
+            echo "| Metric | Value |"
+            echo "| :--- | :--- |"
+            echo "| Status | \`${SHADOW_STATUS}\` |"
+            echo "| Findings | \`${SHADOW_FINDINGS}\` |"
+            echo "| Parse errors | \`${SHADOW_PARSE_ERRORS}\` |"
+            echo "| Wall time (ms) | \`${SHADOW_WALL_MS}\` |"
+            echo "| Telemetry file | \`${SHADOW_TELEMETRY}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Target 21 telemetry artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mipdelta-shadow-telemetry
+          path: .mipdelta-telemetry.json
+          retention-days: 30
+          if-no-files-found: warn

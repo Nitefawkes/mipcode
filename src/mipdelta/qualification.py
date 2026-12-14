@@ -14,12 +14,38 @@ class EvidenceState(str, Enum):
 
 
 @dataclass(frozen=True)
+class AdmittedRunnerAttestation:
+    """Independent execution attestation from an admitted offline runner or reviewer."""
+
+    runner_id: str
+    source_pin: str
+    trace_sha256: str
+    reproduced: bool = True
+
+
+@dataclass(frozen=True)
+class ExecutionEvidence:
+    """Normalized execution-trace evidence bound to a static finding target."""
+
+    source_pin: str
+    receipt_digest: str
+    target_symbol: str
+    matched_edges: tuple[tuple[str, str, str], ...]
+    attributed_targets: tuple[tuple[str, str], ...]
+    reverted_targets: tuple[str, ...]
+    target_observed: bool
+    caller_edge_observed: bool
+    unresolved_reason_counts: tuple[tuple[str, int], ...]
+
+
+@dataclass(frozen=True)
 class Qualification:
     state: EvidenceState
     ready_for_execution: bool
     holds: tuple[str, ...]
     authority: str = 'advisory_only'
     receipt_digest: str | None = None
+    execution_evidence: ExecutionEvidence | None = None
 
 
 @dataclass(frozen=True)
