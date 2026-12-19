@@ -1,0 +1,107 @@
+{
+  "experiment": "daily_python_sweep_v069_20261207",
+  "mipdelta_sha": "eafffd9fd922",
+  "notes": "Mission Control Python batch batch_983d6459ca0b47469d574ae094f5eb01 at mipcode commit eafffd9fd922 (9 repository scan attempts: 8 completed cleanly and 1 ended incomplete; 10 further attempts had no preview available and were skipped). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 9,
+    "repositories_silent": 8,
+    "repositories_flagged": 1,
+    "files_scanned": 1093,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "googlemaps/google-maps-services-python",
+      "url": "https://github.com/googlemaps/google-maps-services-python",
+      "head_sha": "d3b71ab1333cff0f900d2db6b39c1356341a5ea2",
+      "status": "completed",
+      "files_scanned": 31,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Nanako0129/sepia",
+      "url": "https://github.com/Nanako0129/sepia",
+      "head_sha": "c2d7c3d47bd5e4ab6bde0bcf78edd8a02526ef37",
+      "status": "completed",
+      "files_scanned": 5,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Comfy-Org/comfy-cli",
+      "url": "https://github.com/Comfy-Org/comfy-cli",
+      "head_sha": "25a9293f1bc36d164c48da800246d73f69c5ea47",
+      "status": "completed",
+      "files_scanned": 586,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "realiti4/claude-swap",
+      "url": "https://github.com/realiti4/claude-swap",
+      "head_sha": "29f0950dbfab0f1c7aba16e8e42ab30550de6094",
+      "status": "incomplete",
+      "files_scanned": 112,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jackwener/bilibili-cli",
+      "url": "https://github.com/jackwener/bilibili-cli",
+      "head_sha": "f50c02f3b0ec3f2244e0f8c2babf40833be98f1c",
+      "status": "completed",
+      "files_scanned": 24,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jackwener/xiaohongshu-cli",
+      "url": "https://github.com/jackwener/xiaohongshu-cli",
+      "head_sha": "30159d7849b6f8a87eea7bbb98327dd91e6dfdf5",
+      "status": "completed",
+      "files_scanned": 40,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "jackwener/twitter-cli",
+      "url": "https://github.com/jackwener/twitter-cli",
+      "head_sha": "911b1598340ed90f0fc629be2ee91af7bbbbcd61",
+      "status": "completed",
+      "files_scanned": 44,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "komako-workshop/stringers",
+      "url": "https://github.com/komako-workshop/stringers",
+      "head_sha": "89a447d4cb9047566155bdb827ec0bfe1431c2a7",
+      "status": "completed",
+      "files_scanned": 3,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "YichengYang-Ethan/oracle3-prediction-market-agent",
+      "url": "https://github.com/YichengYang-Ethan/oracle3-prediction-market-agent",
+      "head_sha": "aab8fd71bed86418ed446c4b40e2b390ecd91382",
+      "status": "completed",
+      "files_scanned": 248,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "run_live_polymarket_trading",
+          "path": "oracle3/live/live_trader.py",
+          "start_line": 367,
+          "end_line": 367,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper run_live_polymarket_trading calls run_live_trading without forwarding optional parameter emit_text"
+          ]
+        }
+      ]
+    }
+  ]
+}

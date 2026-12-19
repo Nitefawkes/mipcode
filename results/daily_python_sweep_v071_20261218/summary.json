@@ -1,0 +1,46 @@
+{
+  "experiment": "daily_python_sweep_v071_20261218",
+  "mipdelta_sha": "ef6724a55fca",
+  "notes": "Mission Control single-repository Python subdirectory follow-up scan scan_1658eda4761643fc8204a0c0fd0711bf at mipcode commit ef6724a55fca (openfoodfacts/openfoodfacts-python, status completed, 17 files scanned). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 1,
+    "repositories_silent": 0,
+    "repositories_flagged": 1,
+    "files_scanned": 17,
+    "stage1_findings": 2
+  },
+  "repositories": [
+    {
+      "repo": "openfoodfacts/openfoodfacts-python",
+      "url": "https://github.com/openfoodfacts/openfoodfacts-python",
+      "head_sha": "db37441789dba7e614079ef31a9063f37293afa4",
+      "status": "completed",
+      "files_scanned": 17,
+      "stage1_findings_count": 2,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "UpdateListener.__init__",
+          "path": "src/openfoodfacts/redis.py",
+          "start_line": 275,
+          "end_line": 285,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter product_updates_stream_name is only stored on self.product_updates_stream_name, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "UpdateListener.__init__",
+          "path": "src/openfoodfacts/redis.py",
+          "start_line": 275,
+          "end_line": 285,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter ocr_ready_stream_name is only stored on self.ocr_ready_stream_name, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    }
+  ]
+}

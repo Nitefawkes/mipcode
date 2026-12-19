@@ -1,0 +1,206 @@
+{
+  "experiment": "daily_python_sweep_v071_20261219",
+  "mipdelta_sha": "ef6724a55fca",
+  "notes": "Mission Control Python batch batch_47ffc10b8e6a4db3b540e7982afd4c57 at mipcode commit ef6724a55fca (20 repository scan attempts: 16 completed cleanly and 4 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 20,
+    "repositories_silent": 19,
+    "repositories_flagged": 1,
+    "files_scanned": 3751,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "shapely/shapely",
+      "url": "https://github.com/shapely/shapely",
+      "head_sha": "c4948b31c7d0d74e143685944aec96fb4ec3aa17",
+      "status": "completed",
+      "files_scanned": 158,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pytest-dev/pytest-rerunfailures",
+      "url": "https://github.com/pytest-dev/pytest-rerunfailures",
+      "head_sha": "d2a8f4c21bc546698f4a23b8b1e90a61d39b996e",
+      "status": "completed",
+      "files_scanned": 3,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-social-auth/social-app-django",
+      "url": "https://github.com/python-social-auth/social-app-django",
+      "head_sha": "33a810fa5753e1cf230da9c17ed018867ddf0de4",
+      "status": "completed",
+      "files_scanned": 63,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "django-hijack/django-hijack",
+      "url": "https://github.com/django-hijack/django-hijack",
+      "head_sha": "1082debbff771494967bc638501eafd49609f122",
+      "status": "incomplete",
+      "files_scanned": 33,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Kozea/Radicale",
+      "url": "https://github.com/Kozea/Radicale",
+      "head_sha": "bf6c2637cb52cd22b0e14e30e5131cdca48b9d9e",
+      "status": "completed",
+      "files_scanned": 161,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "i-am-bee/beeai-framework",
+      "url": "https://github.com/i-am-bee/beeai-framework",
+      "head_sha": "ebba5ce6e887e8f99c689b2858b873344c48cc5d",
+      "status": "completed",
+      "files_scanned": 647,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "aiortc/aiortc",
+      "url": "https://github.com/aiortc/aiortc",
+      "head_sha": "3c5d27260102ce6f102e3508c38533d956e07f87",
+      "status": "completed",
+      "files_scanned": 71,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "reagento/dishka",
+      "url": "https://github.com/reagento/dishka",
+      "head_sha": "3216d29687769f913845ae7b0188a2dd60e51fc8",
+      "status": "completed",
+      "files_scanned": 252,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "ariebovenberg/whenever",
+      "url": "https://github.com/ariebovenberg/whenever",
+      "head_sha": "f9994c69ee9a4488f6918eef83bcff0e9b78d317",
+      "status": "completed",
+      "files_scanned": 69,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "apache/casbin-pycasbin",
+      "url": "https://github.com/apache/casbin-pycasbin",
+      "head_sha": "6149b20d3942d0d60d99775fd234a11930911a8b",
+      "status": "completed",
+      "files_scanned": 103,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "h2non/pook",
+      "url": "https://github.com/h2non/pook",
+      "head_sha": "67deac1f6165f8ce6cec065e8204b6a35db0c3b4",
+      "status": "completed",
+      "files_scanned": 93,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tortoise/tortoise-orm",
+      "url": "https://github.com/tortoise/tortoise-orm",
+      "head_sha": "c9115cfb20c075c950374e3dd6a06527240a2824",
+      "status": "incomplete",
+      "files_scanned": 459,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tefra/xsdata",
+      "url": "https://github.com/tefra/xsdata",
+      "head_sha": "0dab65ed778c0effa1dc9cb2a9b9fca261a72a32",
+      "status": "completed",
+      "files_scanned": 341,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "libgit2/pygit2",
+      "url": "https://github.com/libgit2/pygit2",
+      "head_sha": "28f1375481ed523a97393f784970bcaca0320588",
+      "status": "completed",
+      "files_scanned": 84,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "coderamp-labs/gitingest",
+      "url": "https://github.com/coderamp-labs/gitingest",
+      "head_sha": "4e259a02fe72115bee538271622f1234a81c8e1a",
+      "status": "completed",
+      "files_scanned": 57,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "andreafrancia/trash-cli",
+      "url": "https://github.com/andreafrancia/trash-cli",
+      "head_sha": "63d079db8dfb622e92b4821d86c67bee98d2fe15",
+      "status": "incomplete",
+      "files_scanned": 550,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "XuehaiPan/nvitop",
+      "url": "https://github.com/XuehaiPan/nvitop",
+      "head_sha": "9ba1c3efc3af2a5aaf80800194a7caf15a26fcc6",
+      "status": "completed",
+      "files_scanned": 64,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "nonebot/nonebot2",
+      "url": "https://github.com/nonebot/nonebot2",
+      "head_sha": "dee8c716d29832a2a2dc3a757a9776994f1130a2",
+      "status": "completed",
+      "files_scanned": 118,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pyparsing/pyparsing",
+      "url": "https://github.com/pyparsing/pyparsing",
+      "head_sha": "6154477d81df3b978ca97fc812f3b96b4b0dba2e",
+      "status": "incomplete",
+      "files_scanned": 156,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pyinfra-dev/pyinfra",
+      "url": "https://github.com/pyinfra-dev/pyinfra",
+      "head_sha": "8f6c6a424202364658b90b1d5224da8daf780f8b",
+      "status": "completed",
+      "files_scanned": 269,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "service",
+          "path": "src/pyinfra/operations/launchd.py",
+          "start_line": 32,
+          "end_line": 32,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper service calls handle_service_control without forwarding optional parameter command"
+          ]
+        }
+      ]
+    }
+  ]
+}

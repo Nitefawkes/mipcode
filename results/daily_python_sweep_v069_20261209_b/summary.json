@@ -1,0 +1,116 @@
+{
+  "experiment": "daily_python_sweep_v069_20261209_b",
+  "mipdelta_sha": "eafffd9fd922",
+  "notes": "Mission Control Python batch batch_618701b576bb4f038dc215693d485e1e at mipcode commit eafffd9fd922 (10 repository scan attempts: 8 completed cleanly and 2 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 10,
+    "repositories_silent": 9,
+    "repositories_flagged": 1,
+    "files_scanned": 3479,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "maximtrp/scikit-posthocs",
+      "url": "https://github.com/maximtrp/scikit-posthocs",
+      "head_sha": "d1f2f7779c0a0a3840dd75c8eab9ddf41deb0fbc",
+      "status": "completed",
+      "files_scanned": 39,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "probabl-ai/skore",
+      "url": "https://github.com/probabl-ai/skore",
+      "head_sha": "8e38e258a3e25368e6d9ed65e5ea78954038bd1c",
+      "status": "completed",
+      "files_scanned": 439,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "geopandas/pyogrio",
+      "url": "https://github.com/geopandas/pyogrio",
+      "head_sha": "781732673481c29aa908109fb2e48a8d459bb9db",
+      "status": "completed",
+      "files_scanned": 23,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "EleutherAI/lm-evaluation-harness",
+      "url": "https://github.com/EleutherAI/lm-evaluation-harness",
+      "head_sha": "f50cdef2834b9df0abc6cf3fdc1f52a5987aaad6",
+      "status": "completed",
+      "files_scanned": 822,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "MarketSquare/robotframework-browser",
+      "url": "https://github.com/MarketSquare/robotframework-browser",
+      "head_sha": "f0b3d5a1cd832ba63075984ff6819b4f84665c70",
+      "status": "completed",
+      "files_scanned": 210,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "rapidsai/dask-cuda",
+      "url": "https://github.com/rapidsai/dask-cuda",
+      "head_sha": "e6402020918761896fdc6003bceee62c0e8f8ce9",
+      "status": "incomplete",
+      "files_scanned": 42,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "conan-io/conan",
+      "url": "https://github.com/conan-io/conan",
+      "head_sha": "cf33253354faa4090e6744f72383805f7cc8f275",
+      "status": "incomplete",
+      "files_scanned": 1024,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mosecorg/mosec",
+      "url": "https://github.com/mosecorg/mosec",
+      "head_sha": "388c5903eb5c7dc59bfed1197882b376c7f5f5cd",
+      "status": "completed",
+      "files_scanned": 72,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "healthchecks/healthchecks",
+      "url": "https://github.com/healthchecks/healthchecks",
+      "head_sha": "486b7b1911277690937a81568a7751dead47e1d2",
+      "status": "completed",
+      "files_scanned": 665,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "yukinarit/pyserde",
+      "url": "https://github.com/yukinarit/pyserde",
+      "head_sha": "b1ca30d2b9e0e99662b181078a69ad9ee3da4901",
+      "status": "completed",
+      "files_scanned": 143,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "to_pickle",
+          "path": "serde/pickle.py",
+          "start_line": 39,
+          "end_line": 39,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper to_pickle calls to_dict without forwarding optional parameter skip_none"
+          ]
+        }
+      ]
+    }
+  ]
+}

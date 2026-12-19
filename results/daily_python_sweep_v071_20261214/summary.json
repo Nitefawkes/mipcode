@@ -1,0 +1,57 @@
+{
+  "experiment": "daily_python_sweep_v071_20261214",
+  "mipdelta_sha": "ef6724a55fca",
+  "notes": "Mission Control Python batch batch_d5964a3132da439fb7ffaefb4349475d at mipcode commit ef6724a55fca (1 repository scan attempts: 0 completed cleanly and 1 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 1,
+    "repositories_silent": 0,
+    "repositories_flagged": 1,
+    "files_scanned": 1024,
+    "stage1_findings": 3
+  },
+  "repositories": [
+    {
+      "repo": "InternLM/lmdeploy",
+      "url": "https://github.com/InternLM/lmdeploy",
+      "head_sha": "89bbb7d10ce0e560ca9f390e088bf167becfdc30",
+      "status": "incomplete",
+      "files_scanned": 1024,
+      "stage1_findings_count": 3,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Qwen3_5GatedDeltaNet.__init__",
+          "path": "lmdeploy/pytorch/models/qwen3_5.py",
+          "start_line": 426,
+          "end_line": 426,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Qwen3_5GatedDeltaNet.__init__ calls build_colwise_linear without forwarding optional parameter prefix passed by caller at lmdeploy/pytorch/models/interns2_mobius.py:110, lmdeploy/pytorch/models/meta_moe.py:110"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Qwen3_5GatedDeltaNet.__init__",
+          "path": "lmdeploy/pytorch/models/qwen3_5.py",
+          "start_line": 446,
+          "end_line": 446,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Qwen3_5GatedDeltaNet.__init__ calls build_merged_colwise_linear without forwarding optional parameter prefix passed by caller at lmdeploy/pytorch/models/interns2_mobius.py:110, lmdeploy/pytorch/models/meta_moe.py:110"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Qwen3_5GatedDeltaNet.__init__",
+          "path": "lmdeploy/pytorch/models/qwen3_5.py",
+          "start_line": 465,
+          "end_line": 465,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Qwen3_5GatedDeltaNet.__init__ calls build_o_proj without forwarding optional parameter prefix passed by caller at lmdeploy/pytorch/models/interns2_mobius.py:110, lmdeploy/pytorch/models/meta_moe.py:110"
+          ]
+        }
+      ]
+    }
+  ]
+}

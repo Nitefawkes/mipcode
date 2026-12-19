@@ -1,0 +1,251 @@
+{
+  "experiment": "daily_python_sweep_v068_20261206",
+  "mipdelta_sha": "c11904033132",
+  "notes": "Mission Control Python batch batch_4b3d8fd689a44452a3ef931a335b299a at mipcode commit c11904033132 (25 repository scan attempts: 15 completed cleanly and 10 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 25,
+    "repositories_silent": 24,
+    "repositories_flagged": 1,
+    "files_scanned": 2243,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "custom-components/remote_homeassistant",
+      "url": "https://github.com/custom-components/remote_homeassistant",
+      "head_sha": "03478cef3436d2665f97a0d2db7bbfce027b1ca5",
+      "status": "completed",
+      "files_scanned": 7,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "lij768423-svg/grok-register-panel",
+      "url": "https://github.com/lij768423-svg/grok-register-panel",
+      "head_sha": "71c15559895775f20f4e7ac353f025a5b6bdf7ff",
+      "status": "completed",
+      "files_scanned": 87,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "7onez/cti-expert",
+      "url": "https://github.com/7onez/cti-expert",
+      "head_sha": "6e0cff16d07d7ecb0a2dd57e17e574e74ae6a76f",
+      "status": "incomplete",
+      "files_scanned": 159,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "liu-qingyuan/together-cinema",
+      "url": "https://github.com/liu-qingyuan/together-cinema",
+      "head_sha": "b35c3d991359ceb0ca26e82113bf5ad824721596",
+      "status": "completed",
+      "files_scanned": 65,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "nazrulworld/fhir.resources",
+      "url": "https://github.com/nazrulworld/fhir.resources",
+      "head_sha": "f42c61f04e0b5c235f57c4383ef7606883285a05",
+      "status": "incomplete",
+      "files_scanned": 190,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "sourceperl/pyModbusTCP",
+      "url": "https://github.com/sourceperl/pyModbusTCP",
+      "head_sha": "cd3400c5ca4d96a846a2269d72785e28849a9b59",
+      "status": "completed",
+      "files_scanned": 65,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "everyinfra/seo-skills",
+      "url": "https://github.com/everyinfra/seo-skills",
+      "head_sha": "2cd91b928940d15ee0a0a20a19c4944147211722",
+      "status": "incomplete",
+      "files_scanned": 163,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "asavinov/intelligent-trading-bot",
+      "url": "https://github.com/asavinov/intelligent-trading-bot",
+      "head_sha": "ef2c7c72175753ef1b6ccf4d1e766096ba40a0d3",
+      "status": "completed",
+      "files_scanned": 45,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "vikdevelop/SaveDesktop",
+      "url": "https://github.com/vikdevelop/SaveDesktop",
+      "head_sha": "49b7f5a7d179afc643fab2f0e51f349e9ac34a45",
+      "status": "completed",
+      "files_scanned": 24,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "py-pdf/pdfly",
+      "url": "https://github.com/py-pdf/pdfly",
+      "head_sha": "aec190c1defcb6774e4763deb369fdcbaff04684",
+      "status": "incomplete",
+      "files_scanned": 45,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "chrisbanes/skills",
+      "url": "https://github.com/chrisbanes/skills",
+      "head_sha": "f46bcfa47e41d64deccb3ab6636d6ffbb7e69c05",
+      "status": "completed",
+      "files_scanned": 62,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "onlaj/Piano-LED-Visualizer",
+      "url": "https://github.com/onlaj/Piano-LED-Visualizer",
+      "head_sha": "db014b49d6477bc1904b1ee7d0883367ead865c5",
+      "status": "completed",
+      "files_scanned": 52,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "secfoo-com/secfoo",
+      "url": "https://github.com/secfoo-com/secfoo",
+      "head_sha": "afe600d49bc1b38722ec6cbfa39dccd6ce717fae",
+      "status": "incomplete",
+      "files_scanned": 255,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "openxla/tokamax",
+      "url": "https://github.com/openxla/tokamax",
+      "head_sha": "76b6f1491b16fd09cac73d33b24be68b07803bab",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "buiapp/reaktiv",
+      "url": "https://github.com/buiapp/reaktiv",
+      "head_sha": "49249965e114aff28b30302d101e835683f4b7d6",
+      "status": "completed",
+      "files_scanned": 54,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "aiortc/aioquic",
+      "url": "https://github.com/aiortc/aioquic",
+      "head_sha": "41bffc579169f40d1a722eb837d17e508aaea8c2",
+      "status": "incomplete",
+      "files_scanned": 63,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "csfive/composing-programs-zh",
+      "url": "https://github.com/csfive/composing-programs-zh",
+      "head_sha": "6ad2c8f5d900ab708de3cbe650520021489e4cc7",
+      "status": "completed",
+      "files_scanned": 3,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "gimp-mcp/gimp-mcp",
+      "url": "https://github.com/gimp-mcp/gimp-mcp",
+      "head_sha": "9de1bfc86d73082927dcafe0f29a8872ef8b8132",
+      "status": "incomplete",
+      "files_scanned": 62,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tomsquest/docker-radicale",
+      "url": "https://github.com/tomsquest/docker-radicale",
+      "head_sha": "491320636fc060620c61b613a77933585eb126b0",
+      "status": "completed",
+      "files_scanned": 6,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Community-PIO-CH32V/platform-ch32v",
+      "url": "https://github.com/Community-PIO-CH32V/platform-ch32v",
+      "head_sha": "c497e2277033ace33b207de8e54872c15b266704",
+      "status": "completed",
+      "files_scanned": 13,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "onedr0p/cluster-template",
+      "url": "https://github.com/onedr0p/cluster-template",
+      "head_sha": "1eeb403dc08a246e67e04e15403ded89575f18c7",
+      "status": "completed",
+      "files_scanned": 4,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "filtalgo/Filtmall-Shopping-Skill",
+      "url": "https://github.com/filtalgo/Filtmall-Shopping-Skill",
+      "head_sha": "d185f9411cc48c6d6ced9597a56081cfbe816cfb",
+      "status": "completed",
+      "files_scanned": 40,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "miqdadbadjuber/anti-slop",
+      "url": "https://github.com/miqdadbadjuber/anti-slop",
+      "head_sha": "aff9f88931fd0b168d4d350e6a94c17cd9682c7e",
+      "status": "completed",
+      "files_scanned": 12,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Nerogar/OneTrainer",
+      "url": "https://github.com/Nerogar/OneTrainer",
+      "head_sha": "3950b47f0336709b7dc08faf95c8c7943049b5d6",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "wp1461772181-glitch/FinBot",
+      "url": "https://github.com/wp1461772181-glitch/FinBot",
+      "head_sha": "34b0e940addfbb4031a97037f128f975cb38bd59",
+      "status": "incomplete",
+      "files_scanned": 255,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "update",
+          "path": "app/watch_rules.py",
+          "start_line": 624,
+          "end_line": 624,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper update calls validate without forwarding optional parameter today"
+          ]
+        }
+      ]
+    }
+  ]
+}

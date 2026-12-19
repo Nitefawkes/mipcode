@@ -1,0 +1,35 @@
+{
+  "experiment": "daily_python_sweep_v071_20261215",
+  "mipdelta_sha": "ef6724a55fca",
+  "notes": "Mission Control Python batch batch_22427b4f2d5c4b4c844f912d7d1277c0 at mipcode commit ef6724a55fca (1 repository scan attempts: 0 completed cleanly and 1 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 1,
+    "repositories_silent": 0,
+    "repositories_flagged": 1,
+    "files_scanned": 1024,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "dynamiq-ai/dynamiq",
+      "url": "https://github.com/dynamiq-ai/dynamiq",
+      "head_sha": "41f885049c86d5f8f6c3c50e8a6af27c5039f97b",
+      "status": "incomplete",
+      "files_scanned": 1024,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "PGVectorStore._keyword_retrieval",
+          "path": "dynamiq/storages/vector/pgvector/pgvector.py",
+          "start_line": 1371,
+          "end_line": 1371,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper PGVectorStore._keyword_retrieval calls PGVectorStore._convert_query_result_to_documents without forwarding optional parameter embedding_key passed by caller at dynamiq/storages/vector/pgvector/pgvector.py:1424"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "experiment": "daily_python_sweep_v070_20261213",
+  "mipdelta_sha": "bd87e6491250",
+  "notes": "Mission Control Python batch batch_8719f83293914114ba09f5dbca13e29e at mipcode commit bd87e6491250 (14 repository scan attempts: 10 completed cleanly and 4 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 14,
+    "repositories_silent": 13,
+    "repositories_flagged": 1,
+    "files_scanned": 1702,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "pajbot/pajbot",
+      "url": "https://github.com/pajbot/pajbot",
+      "head_sha": "7cbcc8c1becee478809c4e1c0c2dee26a7e2a121",
+      "status": "completed",
+      "files_scanned": 268,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "synestematic/kord",
+      "url": "https://github.com/synestematic/kord",
+      "head_sha": "c1ed3fcb809038b7319b57e705b1dcacf6d2719e",
+      "status": "incomplete",
+      "files_scanned": 27,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "wemake-services/wemake-python-styleguide",
+      "url": "https://github.com/wemake-services/wemake-python-styleguide",
+      "head_sha": "2546c94349731d4c8e6794af28c5a6e795a89722",
+      "status": "incomplete",
+      "files_scanned": 414,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mustbeperfect/definitive-opensource",
+      "url": "https://github.com/mustbeperfect/definitive-opensource",
+      "head_sha": "c1df3d59e27026455da58cf8a2962f0b3a8581c2",
+      "status": "completed",
+      "files_scanned": 21,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Scony/godot-gdscript-toolkit",
+      "url": "https://github.com/Scony/godot-gdscript-toolkit",
+      "head_sha": "79bd258d3c048e842403088708f82365e8fefd8f",
+      "status": "completed",
+      "files_scanned": 92,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "animede/h3-creator-studio",
+      "url": "https://github.com/animede/h3-creator-studio",
+      "head_sha": "cdfbb0d8f7916c9cc90fa11b44d0ff1de4b2ae8c",
+      "status": "completed",
+      "files_scanned": 182,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pytest-dev/pluggy",
+      "url": "https://github.com/pytest-dev/pluggy",
+      "head_sha": "7e2c0657f372c4e721e92fdeeb7a70be97fe5dd9",
+      "status": "completed",
+      "files_scanned": 36,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "bleachbit/bleachbit",
+      "url": "https://github.com/bleachbit/bleachbit",
+      "head_sha": "341161a10f7de3691b9defad8e08fb90f3eeb3e4",
+      "status": "incomplete",
+      "files_scanned": 111,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "hijam-git/Porda-AI",
+      "url": "https://github.com/hijam-git/Porda-AI",
+      "head_sha": "64766c14c736776be351ff380fa8a03ca4f1b5e7",
+      "status": "completed",
+      "files_scanned": 11,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "tmux-python/tmuxp",
+      "url": "https://github.com/tmux-python/tmuxp",
+      "head_sha": "fc1532ec89170494f5ed4f16895ede8690b50619",
+      "status": "incomplete",
+      "files_scanned": 140,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "phoenixthrush/AniWorld-Downloader",
+      "url": "https://github.com/phoenixthrush/AniWorld-Downloader",
+      "head_sha": "b43971fa477c69d99fa7851abad7a0f4db0a4aa5",
+      "status": "completed",
+      "files_scanned": 253,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "miyuchina/mistletoe",
+      "url": "https://github.com/miyuchina/mistletoe",
+      "head_sha": "2cac1bbf93d465b877595b6e52e604106b8cbb14",
+      "status": "completed",
+      "files_scanned": 56,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "fredrikaverpil/creosote",
+      "url": "https://github.com/fredrikaverpil/creosote",
+      "head_sha": "275dc6622988694933b76c54e4c7f7d298a4c5dd",
+      "status": "completed",
+      "files_scanned": 22,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mar10/wsgidav",
+      "url": "https://github.com/mar10/wsgidav",
+      "head_sha": "dd7510d1bd602c97c3335c9af244bd7a82ac580b",
+      "status": "completed",
+      "files_scanned": 69,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "VirtualTextResource.__init__",
+          "path": "wsgidav/samples/dav_provider_tools.py",
+          "start_line": 103,
+          "end_line": 107,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter display_type is only stored on self.display_type, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    }
+  ]
+}

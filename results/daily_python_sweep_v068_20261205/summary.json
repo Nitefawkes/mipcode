@@ -1,0 +1,170 @@
+{
+  "experiment": "daily_python_sweep_v068_20261205",
+  "mipdelta_sha": "c11904033132",
+  "notes": "Mission Control Python batch batch_f6b292e686ad4aae9c6e26f2cc682eb7 at mipcode commit c11904033132 (16 repository scan attempts: 7 completed cleanly and 9 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 16,
+    "repositories_silent": 15,
+    "repositories_flagged": 1,
+    "files_scanned": 1872,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "taverntesting/tavern",
+      "url": "https://github.com/taverntesting/tavern",
+      "head_sha": "fce6f14098de89d8f76c519eb8bfec37b7708bdc",
+      "status": "completed",
+      "files_scanned": 114,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "fsspec/gcsfs",
+      "url": "https://github.com/fsspec/gcsfs",
+      "head_sha": "5a5427f595a77f0b2db72b162bfe50f5c2f649bd",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "MooreThreads/torch_musa",
+      "url": "https://github.com/MooreThreads/torch_musa",
+      "head_sha": "511a24bbe9eaa95de707381f8cee5ac2982a0424",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mother-of-all-self-hosting/mash-playbook",
+      "url": "https://github.com/mother-of-all-self-hosting/mash-playbook",
+      "head_sha": "c1832705b07514bdd045bffecc6d124de2c9429b",
+      "status": "completed",
+      "files_scanned": 9,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "official-stockfish/fishtest",
+      "url": "https://github.com/official-stockfish/fishtest",
+      "head_sha": "34a5c623de96e30e38101e4cc0fafe4fdc00d82a",
+      "status": "incomplete",
+      "files_scanned": 84,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "eugr/spark-vllm-docker",
+      "url": "https://github.com/eugr/spark-vllm-docker",
+      "head_sha": "2a4bc26115b5b09360f368d84fe584e66ff6c544",
+      "status": "completed",
+      "files_scanned": 118,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "white0dew/XiaohongshuSkills",
+      "url": "https://github.com/white0dew/XiaohongshuSkills",
+      "head_sha": "9f14391b38225a541818673223c18394e3a2b7f2",
+      "status": "completed",
+      "files_scanned": 8,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "cmliu/cmliu",
+      "url": "https://github.com/cmliu/cmliu",
+      "head_sha": "94d6bad25a7942f9e2a318503463d757f21f4842",
+      "status": "completed",
+      "files_scanned": 2,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "typeddjango/django-stubs",
+      "url": "https://github.com/typeddjango/django-stubs",
+      "head_sha": "19f47e91b229595529f27a3fb0c5bf1d672c1bfd",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "worm128/AI-YinMei",
+      "url": "https://github.com/worm128/AI-YinMei",
+      "head_sha": "0fcf67bff14ef30f97f4ef35f7b28fdb8402c3dd",
+      "status": "incomplete",
+      "files_scanned": 92,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "WonderLantern/wonder-lantern-z30",
+      "url": "https://github.com/WonderLantern/wonder-lantern-z30",
+      "head_sha": "ffa4cc473d17553020dd17930937a44005e6b15a",
+      "status": "incomplete",
+      "files_scanned": 255,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Apps2Samsung/tizen-community-packages",
+      "url": "https://github.com/Apps2Samsung/tizen-community-packages",
+      "head_sha": "a6ea20f52a685f29802dc2158cdfbb288541a3f6",
+      "status": "completed",
+      "files_scanned": 12,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "zmievsa/cadwyn",
+      "url": "https://github.com/zmievsa/cadwyn",
+      "head_sha": "d6f826fe345d97eff5d34ae1ce35e5838e26f213",
+      "status": "incomplete",
+      "files_scanned": 256,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "pysathq/pysat",
+      "url": "https://github.com/pysathq/pysat",
+      "head_sha": "1089a6410b3f3c9c7a30a9a73b6f0a27d721ec5f",
+      "status": "incomplete",
+      "files_scanned": 73,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "MattChanTK/gym-maze",
+      "url": "https://github.com/MattChanTK/gym-maze",
+      "head_sha": "636ad9ede014b75fb661b693823f04c91b59a10e",
+      "status": "incomplete",
+      "files_scanned": 22,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "acids-ircam/RAVE",
+      "url": "https://github.com/acids-ircam/RAVE",
+      "head_sha": "aa586ae14a2571cfd3779a855f123ef558b5d74f",
+      "status": "completed",
+      "files_scanned": 59,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "RAVE.__init__",
+          "path": "rave/model.py",
+          "start_line": 178,
+          "end_line": 279,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter audio_monitor_epochs is only stored on self.audio_monitor_epochs, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    }
+  ]
+}

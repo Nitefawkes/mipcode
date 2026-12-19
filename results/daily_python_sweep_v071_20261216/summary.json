@@ -1,0 +1,79 @@
+{
+  "experiment": "daily_python_sweep_v071_20261216",
+  "mipdelta_sha": "ef6724a55fca",
+  "notes": "Mission Control single-repository Python subdirectory follow-up scan scan_674005ce056849aa972f2b695c1f7c0d at mipcode commit ef6724a55fca (aws-powertools/powertools-lambda-python, status completed, 346 files scanned). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 1,
+    "repositories_silent": 0,
+    "repositories_flagged": 1,
+    "files_scanned": 346,
+    "stage1_findings": 5
+  },
+  "repositories": [
+    {
+      "repo": "aws-powertools/powertools-lambda-python",
+      "url": "https://github.com/aws-powertools/powertools-lambda-python",
+      "head_sha": "d4c671dbd4fb78aaf3701d2bf30eb23c1e010e47",
+      "status": "completed",
+      "files_scanned": 346,
+      "stage1_findings_count": 5,
+      "findings": [
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "BufferingHandler.__init__",
+          "path": "aws_lambda_powertools/logging/buffer/handler.py",
+          "start_line": 24,
+          "end_line": 45,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter buffer_cache is only stored on self.buffer_cache, which is never read; verify its intended behavioral sink passed by caller at aws_lambda_powertools/logging/utils.py:117"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "SchemaValidationMiddleware.__init__",
+          "path": "aws_lambda_powertools/event_handler/middlewares/schema_validation.py",
+          "start_line": 53,
+          "end_line": 76,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter outbound_schema is only stored on self.outbound_schema, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "LambdaContextModel.__init__",
+          "path": "aws_lambda_powertools/logging/lambda_context.py",
+          "start_line": 24,
+          "end_line": 34,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter function_memory_size is only stored on self.function_memory_size, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "LambdaContextModel.__init__",
+          "path": "aws_lambda_powertools/logging/lambda_context.py",
+          "start_line": 24,
+          "end_line": 34,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter function_arn is only stored on self.function_arn, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "LambdaContextModel.__init__",
+          "path": "aws_lambda_powertools/logging/lambda_context.py",
+          "start_line": 24,
+          "end_line": 34,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter function_request_id is only stored on self.function_request_id, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    }
+  ]
+}

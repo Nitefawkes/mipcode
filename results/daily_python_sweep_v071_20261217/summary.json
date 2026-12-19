@@ -1,0 +1,122 @@
+{
+  "experiment": "daily_python_sweep_v071_20261217",
+  "mipdelta_sha": "ef6724a55fca",
+  "notes": "Mission Control Python batch batch_c6f9cce1b114442ab1f61a7a053c5142 at mipcode commit ef6724a55fca (7 repository scan attempts: 6 completed cleanly and 1 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 7,
+    "repositories_silent": 6,
+    "repositories_flagged": 1,
+    "files_scanned": 1390,
+    "stage1_findings": 4
+  },
+  "repositories": [
+    {
+      "repo": "stickerdaniel/linkedin-mcp-server",
+      "url": "https://github.com/stickerdaniel/linkedin-mcp-server",
+      "head_sha": "58ea342d59368104c4b7ab2f6e729a7c10c11e59",
+      "status": "completed",
+      "files_scanned": 392,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "suitenumerique/drive",
+      "url": "https://github.com/suitenumerique/drive",
+      "head_sha": "22e4fb4d1a0ca39cbeace2460b21fc9793cffd86",
+      "status": "completed",
+      "files_scanned": 323,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "EschatiaLabs/localdive",
+      "url": "https://github.com/EschatiaLabs/localdive",
+      "head_sha": "2b671e44d0fc857ce9d7d6db547f62b660780bf5",
+      "status": "completed",
+      "files_scanned": 169,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "kiwigrid/k8s-sidecar",
+      "url": "https://github.com/kiwigrid/k8s-sidecar",
+      "head_sha": "d48fcf37926ebf90aa445a2d50cff175f5bc3223",
+      "status": "completed",
+      "files_scanned": 15,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mikutyan4/P-Accept",
+      "url": "https://github.com/mikutyan4/P-Accept",
+      "head_sha": "a790524c83315d5ebd15bd82077cc6bff4726ed6",
+      "status": "incomplete",
+      "files_scanned": 114,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "HuskerMinion/techo5-dot",
+      "url": "https://github.com/HuskerMinion/techo5-dot",
+      "head_sha": "17b122ea91c2e8a65dbd2dfbeafebcc2cf6d41e1",
+      "status": "completed",
+      "files_scanned": 39,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "3441293738/creatorhub",
+      "url": "https://github.com/3441293738/creatorhub",
+      "head_sha": "3e620433f359a399f486b405f180cf6fbb0065a5",
+      "status": "completed",
+      "files_scanned": 338,
+      "stage1_findings_count": 4,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "fetch_xhs_note_detail",
+          "path": "app/browser/xhs_fetcher.py",
+          "start_line": 897,
+          "end_line": 897,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper fetch_xhs_note_detail calls _visible_page_scope without forwarding optional parameter block_media passed by caller at app/api/published_notes.py:386, app/engine/collection_discover.py:281"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "fetch_creator_published",
+          "path": "app/browser/xhs_fetcher.py",
+          "start_line": 1277,
+          "end_line": 1277,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper fetch_creator_published calls _visible_page_scope without forwarding optional parameter block_media passed by caller at app/engine/growth_fetch.py:597"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "ChannelsProtocolClient.collect_comments",
+          "path": "app/platforms/channels/client.py",
+          "start_line": 895,
+          "end_line": 895,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper ChannelsProtocolClient.collect_comments calls ChannelsProtocolClient.fetch_feed_detail without forwarding optional parameter object_nonce_id passed by caller at app/engine/collection_comments.py:768"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "fetch_xhs_self_profile",
+          "path": "app/browser/xhs_fetcher.py",
+          "start_line": 1346,
+          "end_line": 1346,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper fetch_xhs_self_profile calls _visible_page_scope without forwarding optional parameter block_media"
+          ]
+        }
+      ]
+    }
+  ]
+}
