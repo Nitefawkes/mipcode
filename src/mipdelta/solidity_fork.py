@@ -48,7 +48,22 @@ from .solidity import (
 )
 
 _BOILERPLATE_FNS = frozenset({"constructor", "receive", "fallback", "supportsInterface"})
-_SKIP_FORK_PATH_SEGMENTS = frozenset({"lib", "node_modules", "out", "cache", "artifacts", "dependencies"})
+_SKIP_FORK_PATH_SEGMENTS = frozenset({
+    "lib",
+    "node_modules",
+    "out",
+    "cache",
+    "artifacts",
+    "dependencies",
+    "weird",
+    "wake",
+    "example",
+    "examples",
+    "reference",
+    "references",
+    "demo",
+    "demos",
+})
 
 _AUTH_MOD_PREFIX_RE = re.compile(r"^(?:only|require|check|auth|restricted)", re.IGNORECASE)
 _GUARD_MOD_NAME_RE = re.compile(r"^(?:only|when|non|not|require|check|ensure)[A-Z_]")

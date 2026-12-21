@@ -17,6 +17,7 @@ from .delta import (
     summarize_actual_delta,
 )
 from .facts import parse_file
+from .foundry_receipts import discover_forge_artifacts
 from .gateway import ContainedGatewaySession, DeltaImpactSideband, gateway_tool_schemas
 from .ledger import format_thrash_advisory
 from .model import (
@@ -96,6 +97,7 @@ __all__ = [
     "audit_solidity_workspace",
     "audit_workspace",
     "deduplicate_findings",
+    "discover_forge_artifacts",
     "finding_rank_key",
     "format_advisory",
     "format_thrash_advisory",

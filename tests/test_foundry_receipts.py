@@ -388,3 +388,135 @@ def test_qualify_with_foundry_trace_supports_execution_phase_create2_factory():
     # Only the post-CREATE2 call (frame 4) resolves; pre-CREATE2 frame 2 remains unmapped_target.
     assert len(res.execution_evidence.matched_edges) == 1
     assert ("unmapped_target", 1) in res.execution_evidence.unresolved_reason_counts
+
+
+def test_predeployed_addresses_discover_artifacts_and_cli(tmp_path, capsys):
+    from mipdelta import cli
+    from mipdelta.foundry_receipts import discover_forge_artifacts
+
+    # Build a trace where Swatch is predeployed (no CREATE frame in Deployment/Setup)
+    result, deployment, execution, bindings = _example()
+    swatch_entry = deployment.pop()
+    swatch_addr = swatch_entry["trace"]["address"]
+    raw_trace = json.dumps({"test/Suite.t.sol:SuiteTest": {"test_results": {"testSequence()": result}}}).encode("utf-8")
+
+    # Without predeployed_addresses, Swatch frames remain unmapped_target
+    summary_no_pre = summarize_forge_trace(raw_trace, bindings)
+    assert len(summary_no_pre["test/Suite.t.sol:SuiteTest"]["testSequence()"]["edges"]) == 1
+
+    # With predeployed_addresses, both Swatch.hue edges resolve cleanly
+    summary_pre = summarize_forge_trace(
+        raw_trace,
+        bindings,
+        predeployed_addresses={swatch_addr: "src/Swatch.sol:Swatch"},
+    )
+    assert len(summary_pre["test/Suite.t.sol:SuiteTest"]["testSequence()"]["edges"]) == 3
+
+    # Write Forge-style out/ directory (including skipped build-info, abstract empty bytecode, unlinked library)
+    out_dir = tmp_path / "out"
+    (out_dir / "build-info").mkdir(parents=True)
+    (out_dir / "build-info" / "ignored.json").write_text("{}", encoding="utf-8")
+    (out_dir / "Swatch.sol").mkdir(parents=True)
+    (out_dir / "SuiteTest.sol").mkdir(parents=True)
+    (out_dir / "Relay.sol").mkdir(parents=True)
+    (out_dir / "Abstract.sol").mkdir(parents=True)
+    (out_dir / "Unlinked.sol").mkdir(parents=True)
+
+    (out_dir / "Swatch.sol" / "Swatch.json").write_text(
+        json.dumps({"bytecode": {"object": "0x60806042"}, "methodIdentifiers": {"hue(uint256)": "01020304"}}),
+        encoding="utf-8",
+    )
+    (out_dir / "Relay.sol" / "Relay.json").write_text(
+        json.dumps({"bytecode": {"object": "0x60806041"}, "methodIdentifiers": {"measure(uint256)": "abcdef01"}}),
+        encoding="utf-8",
+    )
+    (out_dir / "SuiteTest.sol" / "SuiteTest.json").write_text(
+        json.dumps({"bytecode": {"object": "0x60806040"}, "methodIdentifiers": {"testSequence()": "12345678"}}),
+        encoding="utf-8",
+    )
+    (out_dir / "Abstract.sol" / "Abstract.json").write_text(
+        json.dumps({"bytecode": {"object": "0x"}, "methodIdentifiers": {}}),
+        encoding="utf-8",
+    )
+    (out_dir / "Unlinked.sol" / "Unlinked.json").write_text(
+        json.dumps({"bytecode": {"object": "0x6080__$1234567890abcdef1234567890abcdef12$__52"}, "methodIdentifiers": {}}),
+        encoding="utf-8",
+    )
+    discovered = discover_forge_artifacts(out_dir)
+    assert set(discovered.keys()) == {"Swatch", "Relay", "SuiteTest"}
+
+    trace_file = tmp_path / "trace.json"
+    trace_file.write_bytes(raw_trace)
+    finding_file = tmp_path / "finding.json"
+    finding_file.write_text(
+        json.dumps({
+            "detector": "sibling_guard_asymmetry",
+            "symbol": "Swatch.hue",
+            "path": "src/Swatch.sol",
+            "start_line": 10,
+            "end_line": 20,
+            "confidence": "high",
+            "evidence": ["missing guard"],
+            "value_surfaces": ["value"],
+        }),
+        encoding="utf-8",
+    )
+    review_file = tmp_path / "review.json"
+    review_file.write_text(json.dumps(_complete_review()), encoding="utf-8")
+    pre_file = tmp_path / "predeployed.json"
+    pre_file.write_text(json.dumps({swatch_addr: "Swatch"}), encoding="utf-8")
+
+    # Without --runner-id -> stays hypothesis
+    capsys.readouterr()
+    rc = cli.main_cli([
+        "--qualify-foundry",
+        "--trace", str(trace_file),
+        "--out-dir", str(out_dir),
+        "--finding-json", str(finding_file),
+        "--review-json", str(review_file),
+        "--source-pin", "pin_abc",
+        "--predeployed-json", str(pre_file),
+        "--json",
+    ])
+    assert rc == 0
+    out_hyp = json.loads(capsys.readouterr().out)
+    assert out_hyp["mode"] == "qualify-foundry"
+    assert out_hyp["state"] == "hypothesis"
+    assert out_hyp["ready_for_execution"] is True
+    assert out_hyp["execution_evidence"]["target_observed"] is True
+    assert len(out_hyp["execution_evidence"]["matched_edges"]) == 2
+
+    # With --runner-id and NO --reproduced -> attestation invalid, stays hypothesis
+    rc_bad = cli.main_cli([
+        "--qualify-foundry",
+        "--trace", str(trace_file),
+        "--out-dir", str(out_dir),
+        "--finding-json", str(finding_file),
+        "--review-json", str(review_file),
+        "--source-pin", "pin_abc",
+        "--predeployed-json", str(pre_file),
+        "--runner-id", "docker-foundry-offline",
+        "--json",
+    ])
+    assert rc_bad == 0
+    out_bad = json.loads(capsys.readouterr().out)
+    assert out_bad["state"] == "hypothesis"
+    assert "admitted_runner_attestation_invalid" in out_bad["holds"]
+
+    # With --runner-id and --reproduced -> verified_execution
+    rc_ok = cli.main_cli([
+        "--qualify-foundry",
+        "--trace", str(trace_file),
+        "--out-dir", str(out_dir),
+        "--finding-json", str(finding_file),
+        "--review-json", str(review_file),
+        "--source-pin", "pin_abc",
+        "--predeployed-json", str(pre_file),
+        "--runner-id", "docker-foundry-offline",
+        "--reproduced",
+        "--json",
+    ])
+    assert rc_ok == 0
+    out_ok = json.loads(capsys.readouterr().out)
+    assert out_ok["state"] == "verified_execution"
+    assert out_ok["authority"] == "admitted_runner:docker-foundry-offline"

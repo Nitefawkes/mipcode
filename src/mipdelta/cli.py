@@ -1079,6 +1079,104 @@ def _run_fork_diff(
     return 0
 
 
+def _run_qualify_foundry(
+    *,
+    trace_path: Path,
+    out_dir: Path,
+    finding_json_path: Path,
+    review_json_path: Path,
+    source_pin: str,
+    suite: str | None,
+    predeployed_json_path: Path | None,
+    runner_id: str | None,
+    reproduced: bool,
+    require_strict_edge: bool,
+    output_format: str,
+) -> int:
+    import hashlib
+    from .foundry_receipts import discover_forge_artifacts, qualify_with_foundry_trace
+    from .qualification import AdmittedRunnerAttestation
+
+    raw_trace_bytes = trace_path.read_bytes()
+    bindings = discover_forge_artifacts(out_dir)
+    f_raw = json.loads(finding_json_path.read_text(encoding="utf-8"))
+    if not isinstance(f_raw, dict):
+        raise AnalysisError("--finding-json must contain a JSON object.")
+    finding = Finding(
+        detector=str(f_raw["detector"]),
+        symbol=str(f_raw["symbol"]),
+        path=str(f_raw["path"]),
+        start_line=int(f_raw.get("start_line", 1)),
+        end_line=int(f_raw.get("end_line", f_raw.get("start_line", 1))),
+        confidence=str(f_raw.get("confidence", "candidate")),
+        evidence=tuple(str(e) for e in (f_raw.get("evidence") or ())),
+        resolution_source=str(f_raw.get("resolution_source", "static_ast")),
+        value_surfaces=tuple(str(v) for v in (f_raw.get("value_surfaces") or ())),
+    )
+    review_raw = json.loads(review_json_path.read_text(encoding="utf-8"))
+    if not isinstance(review_raw, dict):
+        raise AnalysisError("--review-json must contain a JSON object.")
+    predeployed: dict[str, str] | None = None
+    if predeployed_json_path is not None:
+        pre_raw = json.loads(predeployed_json_path.read_text(encoding="utf-8"))
+        if not isinstance(pre_raw, dict):
+            raise AnalysisError("--predeployed-json must contain a JSON object mapping address -> contract.")
+        predeployed = {str(k): str(v) for k, v in pre_raw.items()}
+
+    attestation = None
+    if runner_id:
+        attestation = AdmittedRunnerAttestation(
+            runner_id=runner_id,
+            source_pin=source_pin,
+            trace_sha256=hashlib.sha256(raw_trace_bytes).hexdigest(),
+            reproduced=reproduced,
+        )
+
+    try:
+        qual = qualify_with_foundry_trace(
+            finding,
+            review_raw,
+            raw_trace_bytes,
+            bindings,
+            source_pin=source_pin,
+            suite=suite,
+            admitted_runner=attestation,
+            require_strict_edge=require_strict_edge,
+            predeployed_addresses=predeployed,
+        )
+    except (ValueError, KeyError, json.JSONDecodeError) as exc:
+        raise AnalysisError(f"Foundry qualification failed: {exc}") from exc
+
+    ev = qual.execution_evidence
+    payload: dict[str, Any] = {
+        "mode": "qualify-foundry",
+        "state": qual.state.value,
+        "ready_for_execution": qual.ready_for_execution,
+        "holds": list(qual.holds),
+        "authority": qual.authority,
+        "receipt_digest": qual.receipt_digest,
+        "execution_evidence": {
+            "source_pin": ev.source_pin,
+            "receipt_digest": ev.receipt_digest,
+            "target_symbol": ev.target_symbol,
+            "matched_edges": [list(e) for e in ev.matched_edges],
+            "attributed_targets": [list(a) for a in ev.attributed_targets],
+            "reverted_targets": list(ev.reverted_targets),
+            "target_observed": ev.target_observed,
+            "caller_edge_observed": ev.caller_edge_observed,
+            "unresolved_reason_counts": dict(ev.unresolved_reason_counts),
+        }
+        if ev is not None
+        else None,
+    }
+    advisory = (
+        f"qualify-foundry: state={qual.state.value} ready={qual.ready_for_execution} "
+        f"holds={','.join(qual.holds) or 'none'}"
+    )
+    _emit_cli_output(output_format, payload, advisory, [])
+    return 0
+
+
 def _load_rust_sources(root: Path) -> dict[str, str]:
     if root.is_file():
         return {root.name: _decode_source(root.name, root.read_bytes())}
@@ -1539,9 +1637,38 @@ def main_cli(argv: list[str] | None = None) -> int:
         metavar="JSON",
         help="Check named signer/role obligations during an Anchor or Solidity audit",
     )
+    parser.add_argument(
+        "--qualify-foundry",
+        action="store_true",
+        help="Attach and verify a Forge -vvvv --json trace receipt against a finding and review JSON",
+    )
+    parser.add_argument("--trace", type=Path, default=None, help="Path to forge test -vvvv --json trace file")
+    parser.add_argument("--out-dir", type=Path, default=None, help="Path to Forge out/ artifact directory")
+    parser.add_argument("--finding-json", type=Path, default=None, help="Path to Finding JSON object for --qualify-foundry")
+    parser.add_argument("--review-json", type=Path, default=None, help="Path to Stage-2 review JSON object for --qualify-foundry")
+    parser.add_argument("--source-pin", type=str, default=None, help="Exact source revision/commit pin for --qualify-foundry")
+    parser.add_argument("--suite", type=str, default=None, help="Optional Forge test suite key selector for --qualify-foundry")
+    parser.add_argument("--predeployed-json", type=Path, default=None, help="Optional JSON mapping predeployed address -> contract name")
+    parser.add_argument("--runner-id", type=str, default=None, help="Optional admitted runner ID for --qualify-foundry attestation")
+    parser.add_argument("--reproduced", action="store_true", help="Mark --runner-id attestation as reproduced=True")
+    parser.add_argument("--require-strict-edge", action="store_true", help="Require direct caller->callee edge for --qualify-foundry")
     args = parser.parse_args(argv)
     if args.auth_obligations and (args.audit_anchor == args.audit_solidity):
         parser.error("--auth-obligations requires one of --audit-anchor or --audit-solidity")
+    if args.qualify_foundry:
+        missing = [
+            flag
+            for flag, val in (
+                ("--trace", args.trace),
+                ("--out-dir", args.out_dir),
+                ("--finding-json", args.finding_json),
+                ("--review-json", args.review_json),
+                ("--source-pin", args.source_pin),
+            )
+            if not val
+        ]
+        if missing:
+            parser.error(f"--qualify-foundry requires: {', '.join(missing)}")
 
     if args.json and args.format is not None and args.format != "json":
         parser.error("--json conflicts with --format.")
@@ -1586,6 +1713,7 @@ def main_cli(argv: list[str] | None = None) -> int:
         or args.fork_diff
         or args.audit_anchor
         or args.audit_rust
+        or args.qualify_foundry
         or (args.before is not None and args.after is not None)
         or (args.write_path and args.candidate_file is not None)
     ):
@@ -1595,6 +1723,21 @@ def main_cli(argv: list[str] | None = None) -> int:
         )
 
     try:
+        if args.qualify_foundry:
+            return _run_qualify_foundry(
+                trace_path=args.trace.resolve(),
+                out_dir=args.out_dir.resolve(),
+                finding_json_path=args.finding_json.resolve(),
+                review_json_path=args.review_json.resolve(),
+                source_pin=str(args.source_pin),
+                suite=args.suite,
+                predeployed_json_path=args.predeployed_json.resolve() if args.predeployed_json else None,
+                runner_id=args.runner_id,
+                reproduced=bool(args.reproduced),
+                require_strict_edge=bool(args.require_strict_edge),
+                output_format=output_format,
+            )
+
         if args.before is not None and args.after is not None:
             return _run_pair_delta(
                 before_path=args.before.resolve(),

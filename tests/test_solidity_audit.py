@@ -187,6 +187,83 @@ contract Vault {
     assert out["findings"][0]["symbol"] == "Vault._VIRTUAL_SHARES"
 
 
+def test_solidity_delta_surfaces_invariant_regressions():
+    before_sol = """
+pragma solidity ^0.8.24;
+interface IRouter {
+    struct SwapParams { uint256 amountIn; uint256 amountOutMinimum; }
+    function swap(SwapParams calldata p) external returns (uint256);
+}
+contract Vault {
+    address public owner;
+    uint256 public totalDeposits;
+    uint256 public index;
+    IRouter public router;
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "no");
+        _;
+    }
+    function _accrue() internal { index += 1; }
+
+    function sweep(uint256 amt) external onlyOwner {
+        totalDeposits -= amt;
+    }
+    function deposit(uint256 amt) external {
+        _accrue();
+        totalDeposits += amt;
+    }
+    function previewWithdraw(uint256 assets, uint256 supply) external pure returns (uint256) {
+        return Math.mulDiv(assets, supply, 1e18, Math.Rounding.Ceil);
+    }
+    function doSwap(uint256 amt, uint256 minOut) external returns (uint256) {
+        return router.swap(IRouter.SwapParams({amountIn: amt, amountOutMinimum: minOut}));
+    }
+}
+"""
+    after_sol = """
+pragma solidity ^0.8.24;
+interface IRouter {
+    struct SwapParams { uint256 amountIn; uint256 amountOutMinimum; }
+    function swap(SwapParams calldata p) external returns (uint256);
+}
+contract Vault {
+    address public owner;
+    uint256 public totalDeposits;
+    uint256 public index;
+    IRouter public router;
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "no");
+        _;
+    }
+    function _accrue() internal { index += 1; }
+
+    function sweep(uint256 amt) external {
+        totalDeposits -= amt;
+    }
+    function deposit(uint256 amt) external {
+        totalDeposits += amt;
+    }
+    function previewWithdraw(uint256 assets, uint256 supply) external pure returns (uint256) {
+        return Math.mulDiv(assets, supply, 1e18, Math.Rounding.Floor);
+    }
+    function doSwap(uint256 amt, uint256 minOut) external returns (uint256) {
+        return router.swap(IRouter.SwapParams({amountIn: amt, amountOutMinimum: 0}));
+    }
+}
+"""
+    findings, meta = analyze_solidity_delta({"src/Vault.sol": before_sol}, {"src/Vault.sol": after_sol})
+    detectors_by_sym = {(f.detector, f.symbol) for f in findings}
+    assert ("fork_dropped_guard", "Vault.sweep") in detectors_by_sym
+    assert ("fork_dropped_sync", "Vault.deposit") in detectors_by_sym
+    assert ("fork_rounding_shift", "Vault.previewWithdraw") in detectors_by_sym
+    assert ("fork_safety_param_weakened", "Vault.doSwap") in detectors_by_sym
+    assert meta["fork_diff_findings"] >= 4
+    assert meta["matched_functions"] >= 4
+    assert meta["new_findings"] == len(findings)
+
+
 def test_real_world_solidity_patterns_and_exclusions():
     erc7201_and_placeholders = """
 // SPDX-License-Identifier: MIT

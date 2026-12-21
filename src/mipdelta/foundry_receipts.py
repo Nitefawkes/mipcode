@@ -40,6 +40,50 @@ def load_forge_artifacts(out_dir: Path, contracts: Sequence[str]) -> dict[str, d
     return bindings
 
 
+def discover_forge_artifacts(out_dir: Path) -> dict[str, dict[str, Any]]:
+    """Discover deployable Forge artifacts under `out_dir` deterministically, skipping build-info/abstracts."""
+    if not out_dir.is_dir():
+        raise ValueError(f"Forge output directory does not exist: {out_dir}")
+    bindings: dict[str, dict[str, Any]] = {}
+    for artifact_path in sorted(out_dir.rglob("*.json"), key=lambda p: p.relative_to(out_dir).as_posix()):
+        rel_parts = artifact_path.relative_to(out_dir).parts
+        if "build-info" in rel_parts:
+            continue
+        try:
+            artifact = json.loads(artifact_path.read_bytes())
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        if not isinstance(artifact, Mapping):
+            continue
+        bytecode = artifact.get("bytecode")
+        method_ids = artifact.get("methodIdentifiers")
+        if not isinstance(bytecode, Mapping) or not isinstance(method_ids, Mapping):
+            continue
+        raw_obj = bytecode.get("object")
+        if not isinstance(raw_obj, str):
+            continue
+        cleaned = raw_obj.strip().removeprefix("0x").removeprefix("0X")
+        if not cleaned or len(cleaned) % 2 != 0 or "__$" in cleaned:
+            continue
+        try:
+            code = bytes.fromhex(cleaned)
+        except ValueError:
+            continue
+        if not code:
+            continue
+        stem = artifact_path.stem
+        if stem in bindings:
+            continue
+        bindings[stem] = {
+            "creation_sha256": _sha256_hex(code),
+            "creation_bytes": len(code),
+            "methods": {str(sig): str(sel).lower().removeprefix("0x") for sig, sel in method_ids.items()},
+        }
+    if not bindings:
+        raise ValueError(f"no deployable Forge artifacts found under {out_dir}")
+    return bindings
+
+
 _CREATE_KINDS = frozenset({"CREATE", "CREATE2"})
 
 
@@ -112,12 +156,18 @@ def read_forge_test(
     bindings: Mapping[str, Mapping[str, Any]],
     *,
     allowed_call_kinds: frozenset[str] = frozenset({"STATICCALL"}),
+    predeployed_addresses: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Extract normalized runtime call edges and unresolved frames from a passing Forge test trace."""
     if result.get("status") != "Success":
         raise ValueError("fixture test did not succeed")
     batches = result["traces"]
     addresses = extract_deployments(batches, bindings)
+    if predeployed_addresses:
+        for addr, contract_name in predeployed_addresses.items():
+            short_name = str(contract_name).split("/")[-1].split(":")[-1]
+            if short_name in bindings:
+                addresses[str(addr).lower()] = short_name
     executions = [arena["arena"] for phase, arena in batches if phase == "Execution"]
     if len(executions) != 1 or not executions[0]:
         raise ValueError("missing or ambiguous execution arena")
@@ -214,6 +264,7 @@ def summarize_forge_trace(
     *,
     suite: str | None = None,
     allowed_call_kinds: frozenset[str] = _OBSERVED_CALL_KINDS,
+    predeployed_addresses: Mapping[str, str] | None = None,
 ) -> dict[str, dict[str, dict[str, Any]]]:
     """Parse raw `forge test -vvvv --json` bytes into normalized per-suite, per-test receipts."""
     suites = json.loads(raw_trace_bytes)
@@ -227,7 +278,12 @@ def summarize_forge_trace(
         raise ValueError("no Forge test suites present in trace")
     return {
         suite_name: {
-            test_name: read_forge_test(test_data, bindings, allowed_call_kinds=allowed_call_kinds)
+            test_name: read_forge_test(
+                test_data,
+                bindings,
+                allowed_call_kinds=allowed_call_kinds,
+                predeployed_addresses=predeployed_addresses,
+            )
             for test_name, test_data in sorted(suite_data["test_results"].items())
         }
         for suite_name, suite_data in sorted(selected.items())
@@ -241,6 +297,7 @@ def build_qualification_receipt(
     source_pin: str,
     suite: str | None = None,
     allowed_call_kinds: frozenset[str] = _OBSERVED_CALL_KINDS,
+    predeployed_addresses: Mapping[str, str] | None = None,
 ) -> tuple[dict[str, dict[str, dict[str, Any]]], ReceiptAttachment]:
     """Validate a raw Forge trace and wrap it as a hash-pinned `ReceiptAttachment` for `qualify()`."""
     summary = summarize_forge_trace(
@@ -248,6 +305,7 @@ def build_qualification_receipt(
         bindings,
         suite=suite,
         allowed_call_kinds=allowed_call_kinds,
+        predeployed_addresses=predeployed_addresses,
     )
     receipt = ReceiptAttachment(
         source_pin=source_pin,
@@ -360,6 +418,7 @@ def qualify_with_foundry_trace(
     allowed_call_kinds: frozenset[str] = _OBSERVED_CALL_KINDS,
     admitted_runner: AdmittedRunnerAttestation | None = None,
     require_strict_edge: bool = False,
+    predeployed_addresses: Mapping[str, str] | None = None,
 ) -> Qualification:
     """Attach verified Foundry trace attribution to `qualify()` with strict runner-gated promotion.
 
@@ -373,6 +432,7 @@ def qualify_with_foundry_trace(
         source_pin=source_pin,
         suite=suite,
         allowed_call_kinds=allowed_call_kinds,
+        predeployed_addresses=predeployed_addresses,
     )
     base = qualify(finding, review, receipt=receipt)
     evidence, trace_holds = extract_finding_execution_evidence(

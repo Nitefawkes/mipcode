@@ -4474,11 +4474,24 @@ def analyze_solidity_delta(
     before_files: Mapping[str, str],
     after_files: Mapping[str, str],
 ) -> tuple[list[Finding], dict[str, object]]:
-    """Compare before/after Solidity trees, returning newly introduced findings plus structural guard deltas."""
+    """Compare before/after Solidity trees, returning newly introduced findings plus invariant and guard deltas."""
     before_findings = audit_solidity_workspace(before_files)
     after_findings = audit_solidity_workspace(after_files)
     before_keys = {(f.path, f.detector, f.symbol, f.evidence) for f in before_findings}
     new_findings = [f for f in after_findings if (f.path, f.detector, f.symbol, f.evidence) not in before_keys]
+
+    from .delta import rank_findings
+    from .solidity_fork import analyze_solidity_fork_diff
+
+    fork_findings, fork_summary = analyze_solidity_fork_diff(before_files, after_files)
+    seen_keys = {(f.path, f.detector, f.symbol, f.evidence) for f in new_findings}
+    combined_findings = list(new_findings)
+    for finding in fork_findings:
+        key = (finding.path, finding.detector, finding.symbol, finding.evidence)
+        if key not in seen_keys:
+            seen_keys.add(key)
+            combined_findings.append(finding)
+    ranked_combined = list(rank_findings(combined_findings))
 
     before_parsed = {p: parse_solidity_file(p, t) for p, t in before_files.items()}
     after_parsed = {p: parse_solidity_file(p, t) for p, t in after_files.items()}
@@ -4513,8 +4526,10 @@ def analyze_solidity_delta(
     summary: dict[str, object] = {
         "before_findings": len(before_findings),
         "after_findings": len(after_findings),
-        "new_findings": len(new_findings),
+        "new_findings": len(ranked_combined),
+        "fork_diff_findings": len(fork_findings),
+        "matched_functions": fork_summary["matched_functions"],
         "added_state_vars": sorted(after_vars - before_vars),
         "added_guards": added_guards,
     }
-    return new_findings, summary
+    return ranked_combined, summary
