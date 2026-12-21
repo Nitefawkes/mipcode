@@ -2,11 +2,11 @@
 
 **Subject:** End-to-end synthesis of MipCode (`Semantic LOD` $\rightarrow$ `mip-delta` $\rightarrow$ `Ailchemy Context Memory` $\rightarrow$ `coherion-web` Public Ledger $\rightarrow$ `21-Target Research Portfolio, Mission Control Layer 4 & Contract-First v0.7.2`)
 
-**Repository:** `https://github.com/Nitefawkes/mipcode` (`v0.7.2` live on `main`, `origin/main`, and PyPI `coherion-mipcode` @ `f317ec3` + post-release `6cb675a`; GitHub Marketplace `mipcode-action v1.0.3` @ `ee1cd9f`; `coherion-web` live @ `403cb58`; Mission Control Layer 4 live @ `6a8f816` with Docker worker `0.7.1` / `ef6724a`; preserved research archives on `codex/mipcode-1b-campaign` @ `8d93489`, `codex/contract-qualification` @ `c179e45`, and `codex/anchor-history-072` @ `f978183`; Apache-2.0)
+**Repository:** `https://github.com/Nitefawkes/mipcode` (`v0.7.3` live on `main` / `origin/main` via Sprint #8 `7cf4ef8`; PyPI `coherion-mipcode` remains `0.7.2` @ `f317ec3` pending explicit release approval; GitHub Marketplace `mipcode-action v1.0.3` @ `ee1cd9f`; `coherion-web` live @ `403cb58`; Mission Control Layer 4 upgrading to `v0.7.3` Python `3.14-slim` worker; preserved research archives on `codex/mipcode-1b-campaign` @ `8d93489`, `codex/contract-qualification` @ `c179e45`, and `codex/anchor-history-072` @ `f978183`; Apache-2.0)
 
 **Public Surfaces:** `coherion.net/mipcode`, `/mipcode/ledger`, `/mipcode/results`, `/mipcode/llms.txt`, and `/mipcode/skill.md`
 
-**Last Updated:** December 13, 2026
+**Last Updated:** December 21, 2026
 
 ## Part 1: Chronological Progression & What Improved at Each Stage
 
@@ -234,6 +234,27 @@
 
   * Published `coherion-mipcode 0.7.2` (`784 passed, 52 skipped` locally; GitHub CI green on Python 3.10, 3.11, and 3.12; `34/34` tests passed against the downloaded public PyPI wheel with byte-for-byte SHA-256 verification, identical historical replay digest, and `0` research files in the distribution; `24`-file research archive retained cleanly on `codex/anchor-history-072` @ `f978183`).
 
+### Phase 13: Daily Autonomous Verification, Target 10 Closure, Python 3.14 Worker Hardening & Precision Sprint #8 (`v0.7.3`, Dec 14–21, 2026)
+
+* **Live Daily Sweeps & Telemetry Hardening (`ef6724a55fca`, Dec 15–20):**
+
+  * Landed **6/6 consecutive days of verified OSS bugs** (`9` verified / `48` FPs = **`15.79%`** reconciled precision excluding `12` duplicates; Python `25.0%` [9/36], Solidity `0.0%` [0/21], all-time Solidity `0.30%` [1/335]), including the first live risk-gated low-risk auto-file (`karmab/kcli#914`).
+  * Fixed sidecar telemetry accuracy and latency: excluded `duplicate`/`held` from `precision_pct` denominators, added `confidence` logging + `--lookback-days 7` auto-catchup + source-pair guard on `shadow-observations.sqlite3` in `mipcode_daily_client.py`, fixed nested `outcome_id` parsing in `mipcode_auto_executor.py` (`19/19` self-tests), filtered superseded `incomplete` parent runs in `mipcode_triage_summary.py`, switched sidecars to `http://127.0.0.1:8001` (eliminating Windows IPv6 `::1` ~2s/req overhead), and backfilled missing Dec 18–19 reviews (`484` ledger rows total).
+
+* **Target 10 Prospective Shadow Study Closed (`Dec 13–20`, `60` Pairs, `finished=true, gate=true`):**
+
+  * Materialized and adjudicated both silent candidates on `panxxpan/tela-h3-studio@0b3a7acb8612`: `callback_binding_review` (`studio/services/comfy_llm.py:1242`, `_compose_six_section`) and `parameter_truthiness_review` (`studio/services/completion_notify.py:188`, `ensure_windows_aumid`) were both `false_positive` (`0/1` verified each).
+  * **Final verdicts:** `state_field_review` archived (`archive_zero_hits`, `0/60`, legacy key retained for replay compatibility); `callback_binding_review` & `parameter_truthiness_review` kept opt-in/parked (`1/60`, `0/1` verified); `api_path_binding` stayed `0/60` unevaluated (prospective collector lacked OpenAPI artifacts). Closure unblocks consolidated `v0.7.3` and the Docker worker upgrade.
+
+* **Mission Control Worker Python `3.14-slim` Upgrade & Recall-Coupling Fix (`worker.py` + `Dockerfile`):**
+
+  * Fixed a hidden recall bug where harmless non-source symlinks (`LICENSE`, `CLAUDE.md`, `docs/*`, `tests/*`) and test parse errors set `incomplete_coverage=True`, disabling `parameter_sink_review` across whole repositories. Restricted `is_incomplete`/`reasons` to `SOURCE_LIMITATIONS` keys, added PEP 263 `_decode_source`, deprioritized generated SDKs ahead of tests, and pinned `docker.io/library/python:3.14-slim` (`sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76`, Debian `trixie` snapshot `20261218T000000Z`).
+
+* **Fix-It Sprint #8 (`7cf4ef8`, `v0.7.3`, Dec 21):**
+
+  * Eliminated the triggered `delegating_wrapper_review / unexercised_dead_param` cluster (`12` FPs, `465s`) and tightened Python `delta.py`, Solidity `solidity.py` (`Permit2`, `staticcall`, 1-hop `msg.sender` aliases, time-liveness maturity, `onlyunpauser`, `executeSync*`, `wake`/`weird`/`example` dirs), and Anchor `anchor.py` (`_is_annotated_nested_helper`).
+  * **Verification:** Full suite **`797 passed, 52 skipped`**; Golden Corpus expanded from `73` to **`95` cases (`40/40 = 100.0%` Must-Fire recall, `13/55 -> 0/55` Must-Not-Fire FPs fired, `mutation_controls.all_passed=true`)**; projected `ef6724a55fca` precision **`15.79% -> 36.0%` (`+20.21 pp`)**, eliminating **`32/48` FPs (`1,335s` review drag saved)**.
+
 ## Part 2: Discovered Use Cases (Inside & Outside Software Repositories)
 
 1. **Zero-Overhead Post-Edit & Pre-Commit Seam Guard (`mip-delta --check-git` / `--check-merge`):**
@@ -280,7 +301,7 @@
 
 ### Current Status Across All 21 Research Targets
 
-| Target | Capability / Study | Status (Dec 13, 2026) | Key Evidence / Next Measurement |
+| Target | Capability / Study | Status (Dec 21, 2026) | Key Evidence / Next Measurement |
 | ---: | --- | --- | --- |
 | 01 | ABI & Anchor IDL client argument drift | **`G5` — Bounded (`v0.7.2`, `argument_role` advisory)** | `abi_roles.py` (`10/10` ERC-20 `allowance`) + `anchor_arguments.py` (`compare_anchor_calls`, `818e11e`): `238/469` SDK agreements (`0` false alerts), `41/41` seeded swaps, `1,583`-rev mining catching `11/11` shape repairs (`7/11` `drift` $\rightarrow$ `matches`, `0` post-fix alerts, `0/176` control FPs). Fresh 4-repo screen (`marginfi`, `jito`, `phoenix`, `Squads v4`: `433` paired calls, `18` changed) found `0` natural two-slot swaps; Codama/Kinobi/Solita generated-only layouts ruled unsupported rather than passing. |
 | 02 | TS/Rust wrapper forwarding | **`G3` — Split: Rust Shipped / TS Parked** | Path A Rust option/delegation rules shipped (`cfa858f`); open-ended TS dynamic option inference **parked at `G3`** (`c7603d3`) after `4` consecutive fresh cohorts scored `0/6`. |
@@ -291,7 +312,7 @@
 | 07 | OpenAPI/FastAPI schema vs. handler | **`G6` — OpenAPI Shipped / Static Mounts Parked** | Exported OpenAPI comparator `api_contract.py` shipped (`92/92` routes bound, `TiTiler` `81`, `4` discrepancies). Pure-static mount/middleware inference **parked** (`boundary-07.md`) after 8-app blind panel (`1,385` routes) recovered `16/1,385` (`2/207` `Dispatch`) with `0/4` actionable alerts (`Dispatch` middleware path consumption). |
 | 08 | Infrastructure overlay differences | **`G3` — Sibling Rule Parked** | Relative-path check (`12/12` Kustomize repairs, `36/36` mutations, `0` FPs) beat sibling consensus (`8` FPs on intentional splits); `8`-repo fresh sweep (`124` edges) yielded `0/1` actionable (`Helm`-generated `all.yaml`). |
 | 09 | Peer forwarding & top-3 ranking | **`G3` — Parked (Negative Holdout)** | Frozen `402`-row chronological ledger (`26` repos): Beta peer-surprise & graph rankers moved `P@1` `11.54%` $\rightarrow$ `15.38%`, tied `P@3` (`14.10%`), saved `0 s` of `1,930 s` FP drag, and hit `0/41` historical diffs. |
-| 10 | Shadow evaluation of opt-in rules | **`G5` — Shipped (`v0.7.1`) & Collecting** | Paired shadow engine + atomic GitHub pair cache (`ef6724a`); frozen 14-day prospective collector (`prospective/collect.py` @ `cddda31`, `Dec 13–27`) live with `12/12` Day-0 pairs collected toward `>=50` pairs / `>=85%` gate. |
+| 10 | Shadow evaluation of opt-in rules | **`G5` — Closed (`Dec 20`, `60` pairs)** | Frozen collector (`cddda31`) reached `finished=true, gate=true` (`60` pairs, `136` eligible, `Dec 15–19`): `state_field_review` archived (`archive_zero_hits`, `0/60`); `callback_binding_review` & `parameter_truthiness_review` kept opt-in/parked (`1/60`, `0/1` verified each on `panxxpan/tela-h3-studio`); `api_path_binding` `0/60` unevaluated (no OpenAPI artifacts supplied). Unblocked `v0.7.3` + Python `3.14` worker. |
 | 11 | Forwarding threshold calibration | **`G3` — Parked (Failed Drag/Recall Gate)** | Calibration-fit probability threshold (`0.493`) lost `pyserde` (`4/5` recall) and cut holdout FP drag by only `23.83%` (`1,930 s` $\rightarrow$ `1,470 s`, missing `50%` gate). |
 | 12 | Signer roles & nested helpers | **`G6` — Shipped (`v0.7.1`)** | `--auth-obligations` generalized to `impl<'info> Struct::process` + 1-hop token delegates (`bd87e64`), resolving `3/3` positive obligations on `Marinade` (`3/3` withheld + `3/3` negative mutants `unknown`) alongside `Orca`. |
 | 13 | Counterfactual repair & localization | **`G5` Harness / Auto-Inject Parked** | One-shot repair tied `32/32` (`+1.104 s` overhead); 16-repo blinded localization unaided beat assisted `27/32` vs. `26/32` (`+1.79 s`); 10-project external setting-chain holdout scored **`0/10`** (`20/20 unknown`, `f8f7b7e`). Harness retained at `G5`; auto-injection parked. |
@@ -301,12 +322,13 @@
 | 20 | Portable snapshots and action receipts | **Local `G4` Approved (SQLite/WAL) · `G2` Card Pending** | [In-memory `G3` study](../experiments/portable_receipts/README.md) (`12/12`, `0` dup/missing/stale) + [durable SQLite/WAL `G4` study](../experiments/portable_receipts/durable/README.md) (`6cb675a`): real abrupt subprocess `os._exit(73)`/`74` before & after commit recovered `0/0` $\rightarrow$ `1/1` and `1/1` $\rightarrow$ `replayed` with persisted `revision`/frame and `12/12` G3 parity (`38` tests, byte-identical replay). Power loss, Redis, and remote filing remain separate. |
 | 21 | Non-blocking CI telemetry & flywheel | **Hosted Shadow CI Live (`a2e61de` / Action `v1.0.3`) · `G2` Card Pending** | `mipcode-action v1.0.3` (`ee1cd9f`, `coherion-mipcode 0.7.2`) published & verified live on PR #2 + `coherion.net` (`403cb58`); [mipcode-shadow.yml](../.github/workflows/mipcode-shadow.yml) (`a2e61de`) fixed hidden-file `.mipdelta-telemetry.json` upload and passed hosted run `49213408111`. |
 
-### Immediate Engineering Priorities (Next Up After `v0.7.2` / `6cb675a`)
+### Next High-Value Research & Development Tracks (Post-`v0.7.3`)
 
-1. **Let the Target 10 Prospective Shadow Study Accumulate Field Evidence (`Dec 13–27`, `prospective/collect.py` @ `cddda31`):** Leave the frozen daily collector and analyzer untouched through December 27 (`>= 7` collection days, `>= 50` paired Python revisions up to `100`) so real daily diffs and operator review labels decide `>= 85%` promotion vs. retirement for `parameter_truthiness_review`, `callback_binding_review`, `state_field_review`, and local `api_path_binding`; defer Gate 2 ("Two-Tier Audit Mode") and consolidated `v0.7.3` (plus Mission Control Docker worker bump) until Target 10 closes.
-2. **Sync Mission Control Cards (`:8001`):** Lock Target 01 at bounded `G5`, advance Target 15 (`G4` $\rightarrow$ `G5`/`G6` on `e7efe71` + `4/4` real Solady/Solmate proof), advance Target 20 (`G2` $\rightarrow$ `G4` on `6cb675a`), and advance Target 21 (`G2` $\rightarrow$ `G5` with the hosted `.mipdelta-telemetry.json` artifact digest from run `49213408111`).
-3. **Keep Falsified Pure-Static Inference Paths Closed:** Hold historical `9318cf7` (rejected; `89dc921` 67-commit replay verified `92/92` known omissions, `0/30` silent controls, and `6/6` dispatch tests in [detector_inventory_roi.md](detector_inventory_roi.md)) and `Targets 02-TS, 04, 05, 07-static-mounts, 08-sibling, 09, 11, 13-auto-inject` closed at `G3`.
-4. **Advance Next Substantive Lanes (While Target 10 Runs):** Build the **Target 16 (`W3C PROV-DM`)** synthetic prerequisite-read airlock (`G2` $\rightarrow$ `G3`), expand **Ailchemy's citation carry-forward canary** beyond `N = 2` (following Dec 13's cleared live Docker/AOF Redis restart gate `66/66` + `22/22` real admission checks and `30/32` vs. `25/32` blinded synthesis pilot where carry-forward + stable labels drove the win while `legacy` stayed default), and exercise `v0.7.2` + `qualify_with_foundry_trace()` on an active live contest/bounty scope.
+1. **Track R1 — Automated Two-Stage Micro-Triage (`Stage 1 AST + Stage 2 Bounded Micro-Model`):** Wire Experiment 1's proven `92.3%–100%` precision (`\$0.002–\$0.009/repo`) sieve into the daily pipeline ahead of expensive `pro` subagent triage/drafting, cutting manual and agent review drag by >80%.
+2. **Track R2 — Differential Web3 Auditing (`--fork-diff` + Commit-Delta Bounty Sentinel + Foundry `qualify_with_foundry_trace()`):** Shift Web3 from cold single-snapshot Solidity (`0.30%` all-time precision) to automated fork-pair discovery, commit-delta PR/release scanning, and `forge test -vvvv --json` L2 runtime proof qualification.
+3. **Track R3 — Contract-Artifact Cohort Discovery (`openapi.json`/`yaml` + Anchor `idl.json` in Git):** Targeted GitHub discovery for repos committing OpenAPI specs or Anchor IDLs directly in git (zero app boot), unlocking `api_contract.py` (`92/92` routes) and `compare_anchor_calls` (`11/11` historical shape repairs) after Target 10's `0/60` OpenAPI coverage gap.
+4. **Track R4 — Layer 2 Confidence Calibration & Two-Tier Audit Mode (`High` vs. `Candidate`):** Unblocked now that Target 10 closed and `fp-ledger.jsonl` records `confidence`; measure empirical precision lift of `confidence="high"` vs. `candidate` across live scans to enable noise-suppressed default mode and CI gating.
+5. **Track R5 — Crash-Safe Autonomous Filing (Target 20 Durable SQLite/WAL Receipts) & Target 16 (`W3C PROV-DM` Prerequisite-Read Airlock):** Wire Target 20's `G4`-verified SQLite/WAL idempotent action-intent receipts into `mipcode_auto_executor.py` before scaling past the 3/day auto-file cap, run Target 16's synthetic prerequisite-read study (`G2` $\rightarrow$ `G3`), and sync Mission Control target cards (`01, 10, 15, 20, 21`).
 
 ## Part 4: Overall Engineering Lessons Learned
 
