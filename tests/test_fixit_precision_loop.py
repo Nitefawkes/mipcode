@@ -2504,6 +2504,549 @@ contract AgentFactoryV7 is Initializable {
 """
         },
     ),
+    # ------------------------------------------------------------------
+    # Sprint #8 (2026-12-21, v0.7.3) Must-Fire Positive Controls
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="tp_sprint8_dynamiq_pgvector_keyword_retrieval",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="PGVectorStore._keyword_retrieval",
+        cluster="verified_tp",
+        files={
+            "dynamiq/pgvector.py": """
+class PGVectorStore:
+    def _convert_query_result_to_documents(self, records, content_key=None, embedding_key=None, include_embeddings=False):
+        return (records, content_key, embedding_key, include_embeddings)
+
+    def get_documents_by_id(self, ids, content_key=None, embedding_key=None, include_embeddings=False):
+        return self._convert_query_result_to_documents(
+            ids, content_key=content_key, embedding_key=embedding_key, include_embeddings=include_embeddings
+        )
+
+    def _keyword_retrieval(self, query, content_key=None, embedding_key=None, include_embeddings=False):
+        return self._convert_query_result_to_documents(query, include_embeddings=include_embeddings)
+
+    def _hybrid_retrieval(self, query, content_key="c", embedding_key="e"):
+        return self._keyword_retrieval(query, content_key=content_key, embedding_key=embedding_key)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_sprint8_powertools_schema_validation_outbound",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="SchemaValidationMiddleware.__init__",
+        cluster="verified_tp",
+        files={
+            "aws_lambda_powertools/schema_validation.py": """
+def validate(event, schema=None, formats=None):
+    return (event, schema, formats)
+
+class SchemaValidationMiddleware:
+    def __init__(self, inbound_schema=None, outbound_schema=None, inbound_formats=None, outbound_formats=None):
+        self.inbound_schema = inbound_schema
+        self.outbound_schema = outbound_schema
+        self.inbound_formats = inbound_formats
+        self.outbound_formats = outbound_formats
+
+    def handler(self, result):
+        validate(event=result, schema=self.inbound_schema, formats=self.inbound_formats)
+        if self.outbound_formats is not None:
+            validate(event=result, schema=self.inbound_schema, formats=self.inbound_formats)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_sprint8_creatorhub_fetch_xhs_note_detail",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="fetch_xhs_note_detail",
+        cluster="verified_tp",
+        files={
+            "app/browser/xhs_fetcher.py": """
+def _visible_page_scope(mgr, identity, keep_context, *, block_media: bool = False):
+    return (mgr, identity, keep_context, block_media)
+
+def fetch_xhs_note_detail(mgr, identity, keep_context=False, *, block_media: bool = True):
+    return _visible_page_scope(mgr, identity, keep_context)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_sprint8_openfoodfacts_update_listener",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="UpdateListener.__init__",
+        cluster="verified_tp",
+        files={
+            "src/openfoodfacts/redis.py": """
+def get_new_updates_multistream(client, product_updates_stream_name="product_updates", ocr_ready_stream_name="ocr_ready"):
+    return (client, product_updates_stream_name, ocr_ready_stream_name)
+
+class UpdateListener:
+    def __init__(self, redis_client, product_updates_stream_name="product_updates", ocr_ready_stream_name="ocr_ready"):
+        self.redis_client = redis_client
+        self.product_updates_stream_name = product_updates_stream_name
+        self.ocr_ready_stream_name = ocr_ready_stream_name
+
+    def run(self):
+        return get_new_updates_multistream(self.redis_client)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_sprint8_pyinfra_launchd_service_command",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="service",
+        cluster="verified_tp",
+        files={
+            "src/pyinfra/operations/launchd.py": """
+def handle_service_control(host, name, statuses, formatter, running=True, command=None):
+    return (host, name, statuses, formatter, running, command)
+
+def service(host, name, running=True, command=None):
+    return handle_service_control(host, name, None, "launchctl {1} {0}", running)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="tp_sprint8_kcli_kazure_update_network",
+        kind="must_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="Kazure.update_network",
+        cluster="verified_tp",
+        files={
+            "kvirt/providers/azure/__init__.py": """
+class Kazure:
+    def create_network(self, name, cidr=None, nat=False, plan="kvirt"):
+        return (name, cidr, nat, plan)
+
+    def update_network(self, name, cidr=None, nat=False, plan="kvirt"):
+        return self.create_network(name, cidr=cidr)
+"""
+        },
+    ),
+    # ------------------------------------------------------------------
+    # Sprint #8 (2026-12-21, v0.7.3) Must-Not-Fire FP Controls
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="fp_sprint8_kcli_sdk_leaf_ignoring_param",
+        kind="must_not_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="Kazure.create_network_outer",
+        cluster="unexercised_dead_param",
+        files={
+            "kvirt/providers/azure/__init__.py": """
+class Kazure:
+    def __init__(self, client):
+        self.network_client = client
+
+    def create_network(self, name, dhcp=True, domain=None):
+        return self.network_client.virtual_networks.begin_create_or_update(name)
+
+    def create_network_outer(self, name, dhcp=True, domain=None):
+        return self.create_network(name)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_beartype_unexercised_private_pkg_helper",
+        kind="must_not_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="get_frame_name",
+        cluster="unexercised_dead_param",
+        files={
+            "beartype/_util/func/frame.py": """
+def _inner(frame, exception_cls=ValueError, exception_prefix=""):
+    return (frame, exception_cls, exception_prefix)
+
+def get_frame_name(frame, exception_cls=ValueError, exception_prefix=""):
+    return _inner(frame)
+""",
+            "beartype/_util/a.py": "X = 1\n",
+            "beartype/_util/b.py": "Y = 2\n",
+            "beartype/_util/c.py": "Z = 3\n",
+            "beartype/_util/d.py": "W = 4\n",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_gpt_register_del_param",
+        kind="must_not_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="send_gmail_message",
+        cluster="intentional_policy_wrapper",
+        files={
+            "sms_tool/providers/mailbox_gmail.py": """
+def _post_gmail(token, payload, proxy=None):
+    return (token, payload, proxy)
+
+def send_gmail_message(token, payload, proxy=None):
+    del proxy
+    return _post_gmail(token, payload)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_creatorhub_missing_param_fallback_guard",
+        kind="must_not_fire",
+        language="python",
+        detector="delegating_wrapper_review",
+        expected_symbol="collect_comments",
+        cluster="intentional_policy_wrapper",
+        files={
+            "app/channels.py": """
+def fetch_feed_detail(oid, object_nonce_id=""):
+    return (oid, object_nonce_id)
+
+def collect_comments(oid, object_nonce_id=""):
+    if not oid or not object_nonce_id:
+        return fetch_feed_detail(oid)
+    return (oid, object_nonce_id)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_powertools_cross_file_dunder_dict",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="LambdaContextModel.__init__",
+        cluster="dynamic_read_or_reflection",
+        files={
+            "pkg/context.py": """
+def _emit(function_memory_size=128):
+    return function_memory_size
+
+class LambdaContextModel:
+    def __init__(self, function_memory_size=128, function_arn=""):
+        self.function_memory_size = function_memory_size
+        self.function_arn = function_arn
+    def info(self):
+        return _emit(function_memory_size=self.function_memory_size)
+""",
+            "pkg/logger.py": """
+from pkg.context import LambdaContextModel
+
+def inject(ctx: LambdaContextModel):
+    return dict(**ctx.__dict__)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_ffmpeg_pure_data_export_container",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="MetricsData.__init__",
+        cluster="unexercised_dead_param",
+        files={
+            "pkg/metrics.py": """
+def _helper(input_file_ref="", input_file_dist=""):
+    return (input_file_ref, input_file_dist)
+
+class MetricsData:
+    def __init__(self, input_file_ref="", input_file_dist=""):
+        self.input_file_ref = input_file_ref
+        self.input_file_dist = input_file_dist
+    def to_dict(self):
+        return {"dist": self.input_file_dist}
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_overlock_dead_unreferenced_class",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="AlignResize.__init__",
+        cluster="unexercised_dead_param",
+        files={
+            "pkg/ade20k.py": """
+class AlignResize:
+    def __init__(self, size=512, interpolation="bilinear"):
+        self.size = size
+        self.interpolation = interpolation
+    def apply(self):
+        return self.size
+""",
+            "pkg/a.py": "A = 1\n",
+            "pkg/b.py": "B = 2\n",
+            "pkg/c.py": "C = 3\n",
+            "pkg/d.py": "D = 4\n",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_repobrain_parts_append_in_memory",
+        kind="must_not_fire",
+        language="python",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="build_ctx",
+        cluster="other",
+        files={
+            "pkg/ctx.py": """
+async def build_ctx(parts, path):
+    try:
+        parts.append(path.read_text())
+    except OSError:
+        pass
+    await path.sync()
+    parts.append("done")
+    return parts
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_authlib_jwks_single_retry_tail",
+        kind="must_not_fire",
+        language="python",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="parse_token",
+        cluster="other",
+        files={
+            "pkg/openid.py": """
+async def parse_token(jwt, client, token):
+    try:
+        return jwt.decode(token)
+    except ValueError:
+        await client.fetch_jwk_set(force=True)
+    return jwt.decode(token)
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_graphprotocol_user_balances_self_scoped",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Billing.remove",
+        cluster="alt_auth_barrier",
+        files={
+            "src/Billing.sol": """
+pragma solidity ^0.8.28;
+contract Billing {
+    address public owner;
+    mapping(address => uint256) public userBalances;
+
+    function adminAdd(address user, uint256 amt) external {
+        require(msg.sender == owner, "no");
+        userBalances[user] += amt;
+    }
+    function adminSet(address user, uint256 amt) external {
+        require(msg.sender == owner, "no");
+        userBalances[user] = amt;
+    }
+    function remove(uint256 amt) external {
+        userBalances[msg.sender] -= amt;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_eigenlayer_sender_alias_and_mark_matured",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Rewards.setClaimerFor",
+        cluster="alt_auth_barrier",
+        files={
+            "src/Rewards.sol": """
+pragma solidity ^0.8.28;
+contract Rewards {
+    address public admin;
+    mapping(address => address) public claimerOf;
+
+    function _setClaimer(address earner, address claimer) internal {
+        claimerOf[earner] = claimer;
+    }
+    function setClaimerForAdmin(address earner, address claimer) external {
+        require(msg.sender == admin, "no");
+        _setClaimer(earner, claimer);
+    }
+    function setClaimerForBatch(address earner, address claimer) external {
+        require(msg.sender == admin, "no");
+        _setClaimer(earner, claimer);
+    }
+    function setClaimerFor(address claimer) external {
+        address earner = msg.sender;
+        _setClaimer(earner, claimer);
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_eigenlayer_mark_matured_time_liveness",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Vault.markMatured",
+        cluster="alt_auth_barrier",
+        files={
+            "src/Vault.sol": """
+pragma solidity ^0.8.28;
+contract Vault {
+    address public admin;
+    uint256 public unlockAt;
+    bool public matured;
+
+    function setUnlock(uint256 ts) external {
+        require(msg.sender == admin, "no");
+        unlockAt = ts;
+        matured = false;
+    }
+    function forceMature() external {
+        require(msg.sender == admin, "no");
+        matured = true;
+    }
+    function markMatured() external {
+        require(block.timestamp >= unlockAt, "early");
+        matured = true;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_across_permit2_witness_auth",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Periphery.depositWithPermit2",
+        cluster="alt_auth_barrier",
+        files={
+            "src/Periphery.sol": """
+pragma solidity ^0.8.28;
+interface IPermit2 {
+    function permitWitnessTransferFrom(address token, uint256 amt, address to) external;
+}
+contract Periphery {
+    address public owner;
+    IPermit2 public permit2;
+    uint256 public total;
+
+    function adminDeposit(uint256 amt) external {
+        require(msg.sender == owner, "no");
+        total += amt;
+    }
+    function adminAdjust(uint256 amt) external {
+        require(msg.sender == owner, "no");
+        total = amt;
+    }
+    function depositWithPermit2(address token, uint256 amt, address to) external {
+        permit2.permitWitnessTransferFrom(token, amt, to);
+        total += amt;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_flap_staticcall_no_reentrancy",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="Vault.readOnlySync",
+        cluster="other",
+        files={
+            "src/Vault.sol": """
+pragma solidity ^0.8.28;
+contract Vault {
+    uint256 private _status;
+    uint256 public lastVal;
+    modifier nonReentrant() {
+        require(_status == 0, "reent");
+        _status = 1;
+        _;
+        _status = 0;
+    }
+    function a(address t) external nonReentrant {
+        (bool ok,) = t.call("");
+        require(ok);
+        lastVal = 1;
+    }
+    function b(address t) external nonReentrant {
+        (bool ok,) = t.call("");
+        require(ok);
+        lastVal = 2;
+    }
+    function readOnlySync(address t) external {
+        (bool ok, bytes memory d) = t.staticcall("");
+        require(ok);
+        lastVal = d.length;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_solady_ext_wake_weird_excluded",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="ProxiedToken.mint",
+        cluster="other",
+        files={
+            "ext/wake/weird/Proxied.sol": """
+pragma solidity ^0.8.28;
+contract ProxiedToken {
+    address public owner;
+    uint256 public supply;
+    function burn(uint256 amt) external {
+        require(msg.sender == owner, "no");
+        supply -= amt;
+    }
+    function burnAll() external {
+        require(msg.sender == owner, "no");
+        supply = 0;
+    }
+    function mint(uint256 amt) external {
+        supply += amt;
+    }
+}
+"""
+        },
+    ),
+    GoldenCase(
+        case_id="fp_sprint8_aave_execute_sync_rates_exempt",
+        kind="must_not_fire",
+        language="solidity",
+        detector="sibling_guard_asymmetry",
+        expected_symbol="PoolLogic.executeSyncRatesState",
+        cluster="intentional_state_sync_deferral",
+        files={
+            "src/PoolLogic.sol": """
+pragma solidity ^0.8.28;
+contract PoolLogic {
+    uint256 public totalSupply;
+    uint256 public rate;
+    function _updateState() internal { rate += 1; }
+    function executeSupply(uint256 amt) external {
+        _updateState();
+        totalSupply += amt;
+    }
+    function executeWithdraw(uint256 amt) external {
+        _updateState();
+        totalSupply -= amt;
+    }
+    function executeSyncRatesState(uint256 amt) external {
+        totalSupply = amt;
+    }
+}
+"""
+        },
+    ),
 )
 
 
@@ -2805,3 +3348,15 @@ def test_sprint7_target14_deprecation_and_upgradeable_slots():
         case = next(c for c in GOLDEN_CASES if c.case_id == cid)
         res = evaluate_case(case)
         assert res["passed"], f"Sprint 7 Target 14 case failed: {res}"
+
+
+def test_sprint8_python_and_solidity_precision_controls():
+    sprint8_ids = [c.case_id for c in GOLDEN_CASES if "sprint8" in c.case_id]
+    assert len(sprint8_ids) >= 20
+    failures = []
+    for cid in sprint8_ids:
+        case = next(c for c in GOLDEN_CASES if c.case_id == cid)
+        res = evaluate_case(case)
+        if not res["passed"]:
+            failures.append(res)
+    assert not failures, f"Sprint 8 Golden Corpus failures: {failures}"

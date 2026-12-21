@@ -909,6 +909,14 @@ _SOL_EXCLUDED_DIRS = frozenset(
         "test_harness",
         "solidity-flatten",
         "flattened",
+        "weird",
+        "wake",
+        "example",
+        "examples",
+        "reference",
+        "references",
+        "demo",
+        "demos",
     }
 )
 
@@ -1490,6 +1498,7 @@ _CALLER_AUTH_MODIFIERS = frozenset(
         "onlytimelock",
         "onlyrelayer",
         "onlypauser",
+        "onlyunpauser",
         "onlyexecutor",
         "onlystrategist",
         "onlycurator",
@@ -1750,6 +1759,9 @@ _ALLOWANCE_AUTH_RE = re.compile(r"\b(?:_spendAllowance|_checkApproved|isApproved
 _SIG_AUTH_RE = re.compile(
     r"\b(?:ecrecover|isValidSignatureNow)\s*\(|\bECDSA\s*\.\s*(?:recover|tryRecover)\s*\("
 )
+_PERMIT2_AUTH_RE = re.compile(
+    r"\b(?:permitWitnessTransferFrom|permitTransferFrom|permitBatchWitnessTransferFrom|permitBatchTransferFrom)\s*\("
+)
 _TIMELOCK_MOD_RE = re.compile(r"(?:aftertimelock|timelock|afterdelay)", re.IGNORECASE)
 _TIMELOCK_DATA_RE = re.compile(
     r"\b(?:executableAt|queuedTransactions|pendingOperations|timelockQueue|operationTimestamp)\s*\[|\bmsg\.data\b"
@@ -1858,7 +1870,10 @@ _ETH_SEND_RE = re.compile(
 _REENTRANT_ETH_SEND_RE = re.compile(
     r"(?:\.call\s*\{[^}]*\bvalue\s*:|\bsafeTransferETH\s*\(|\bsendValue\s*\()"
 )
-_LOW_LEVEL_EXT_CALL_RE = re.compile(r"\.(?:call|delegatecall|staticcall)\s*(?:\{|\()")
+_LOW_LEVEL_EXT_CALL_RE = re.compile(r"\.(?:call|delegatecall)\s*(?:\{|\()")
+_READONLY_EXT_CALL_RE = re.compile(
+    r"^(?:get[A-Z]|is[A-Z]|preview[A-Z]|quote[A-Z]|latestRoundData$|decimals$|balanceOf$|totalSupply$|allowance$|owner$|paused$)"
+)
 
 
 def _collect_ancestor_state_vars(
@@ -2184,10 +2199,54 @@ def _strip_inline_existence_guards(body_masked: str) -> str:
     return "".join(chars)
 
 
+def _extract_sender_aliases(body_masked: str) -> set[str]:
+    """Extract 1-hop local address variables bound unconditionally to `msg.sender` or `_msgSender()`."""
+    aliases: set[str] = set()
+    for m in re.finditer(
+        r"\baddress\s+(?:payable\s+)?([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:msg\.sender\b|_msgSender\s*\(\s*\))\s*;",
+        body_masked,
+    ):
+        aliases.add(m.group(1))
+    return aliases
+
+
+def _is_user_scoped_body(
+    fn: SolFunctionFact,
+    mutable_vars: Mapping[str, SolStateVarFact],
+) -> bool:
+    """True when `fn` scopes state mutations/bindings to `msg.sender` / `_msgSender()` or a 1-hop alias."""
+    if _USER_SCOPED_RE.search(fn.body_masked):
+        return True
+    aliases = _extract_sender_aliases(fn.body_masked)
+    sender_exprs = [r"msg\.sender\b", r"_msgSender\s*\(\s*\)", *(rf"{re.escape(a)}\b" for a in sorted(aliases))]
+    sender_alt = "(?:" + "|".join(sender_exprs) + ")"
+    # Any state mapping indexed directly by msg.sender / _msgSender() / 1-hop alias
+    for var_name, sv in mutable_vars.items():
+        if "mapping" not in sv.type_str.lower():
+            continue
+        if re.search(rf"\b{re.escape(var_name)}\s*\[\s*{sender_alt}\s*\]", fn.body_masked):
+            return True
+    # Direct self-scoped internal helper binding (e.g., `_delegate(msg.sender, msg.sender)`
+    # or `address earner = msg.sender; _setClaimer(earner, claimer)`).
+    addr_params = [p.name for p in fn.params if p.name and p.type_str.strip().startswith("address")]
+    if not addr_params:
+        for c in fn.calls:
+            if c.target_expr is None and c.callee_name.startswith("_") and c.arg_exprs:
+                if any(re.fullmatch(sender_alt, a.strip()) for a in c.arg_exprs):
+                    return True
+    elif len(addr_params) == 1 and re.search(r"(?:claimer|delegatee|recipient|to|target)", addr_params[0], re.IGNORECASE):
+        for c in fn.calls:
+            if c.target_expr is None and c.callee_name.startswith("_") and len(c.arg_exprs) >= 2:
+                if re.fullmatch(sender_alt, c.arg_exprs[0].strip()):
+                    return True
+    return False
+
+
 def _is_external_call_in_fn(
     fn: SolFunctionFact,
     state_vars: Mapping[str, SolStateVarFact],
     workspace_libraries: frozenset[str],
+    all_readonly_lib_methods: frozenset[str] = frozenset(),
 ) -> bool:
     if _REENTRANT_ETH_SEND_RE.search(fn.body_masked) or _LOW_LEVEL_EXT_CALL_RE.search(fn.body_masked):
         return True
@@ -2206,8 +2265,10 @@ def _is_external_call_in_fn(
             tlow = sv.type_str.lower()
             if any(tok in tlow for tok in _NON_EXTERNAL_STATE_TYPES):
                 continue
-        # Skip value-type method helpers like `.push()`, `.pop()`, `.length`, `.add()`, `.remove()`
-        if c.callee_name in {"push", "pop", "add", "remove", "contains", "length", "at", "values", "encode", "decode"}:
+        # Skip value-type method helpers and known read-only view getters
+        if c.callee_name in {"push", "pop", "add", "remove", "contains", "length", "at", "values", "encode", "decode", "staticcall"}:
+            continue
+        if c.callee_name in _GENERIC_VIEW_HELPERS or c.callee_name in all_readonly_lib_methods or _READONLY_EXT_CALL_RE.match(c.callee_name):
             continue
         return True
     return False
@@ -2248,7 +2309,7 @@ def _classify_modifier_guard(
                 if "timestamp" in cond_idents and (cond_idents & _DEADLINE_IDENTS):
                     return ("deadline", mod_name, frozenset())
             if re.match(r"^only[A-Z_]", mod_name) and re.search(
-                r"\b(?:msg\.sender|_msgSender|hasRole|owner|admin|authority|authorized|operator|governance|guardian|curator|keeper|controller|minter|pauser|role)\b",
+                r"\b(?:msg\.sender|_msgSender|hasRole|owner|admin|authority|authorized|operator|governance|guardian|curator|keeper|controller|minter|pauser|unpauser|registry|manager|arbitrator|strategy|pod|vault|role)\b",
                 mbody,
             ):
                 return ("caller_auth", mod_name, frozenset())
@@ -2509,14 +2570,16 @@ def _extract_direct_guards(
                             out_param_helper_deps.setdefault(gkey, set()).update(matched_params)
 
     # Also recognize `x = helper(); ... if (x ...) revert` local-variable aliasing of 0-arg view helpers
-    if all_cond_idents and zero_arg_view_helpers:
+    # and typed local contract/interface bindings (`ISubgraphService s = _getSubgraphService(); s.fn(...)`).
+    if zero_arg_view_helpers:
         for bm in re.finditer(
             r"\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*[^;]*\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(\s*\)",
             fn.body_masked,
         ):
             var_name, hname = bm.group(1), bm.group(2)
-            if var_name in all_cond_idents and hname in zero_arg_view_helpers and hname not in _GENERIC_VIEW_HELPERS:
-                guards.setdefault(f"helper:{hname}", f"{hname}() check")
+            if hname in zero_arg_view_helpers and hname not in _GENERIC_VIEW_HELPERS:
+                if var_name in all_cond_idents or re.search(rf"\b{re.escape(var_name)}\s*\.\s*[A-Za-z_$]", fn.body_masked):
+                    guards.setdefault(f"helper:{hname}", f"{hname}() check")
 
     # EIP-2612 permit calls (`permit(..., deadline, ...)` / `safePermit`) enforce deadline inside the token contract
     deadline_param_names = {
@@ -2535,10 +2598,10 @@ def _extract_direct_guards(
         guards.setdefault("caller_auth", "allowance/operator auth")
 
     # Cryptographic signature recovery authorization (e.g., EIP-712 ecrecover / ECDSA.recover + require/revert)
-    if (
-        "caller_auth" not in guards
-        and _SIG_AUTH_RE.search(fn.body_masked)
-        and _REQUIRE_RE.search(fn.body_masked)
+    # and canonical Permit2 witness/transfer calls (which revert internally on invalid signature/nonce).
+    if "caller_auth" not in guards and (
+        (_SIG_AUTH_RE.search(fn.body_masked) and _REQUIRE_RE.search(fn.body_masked))
+        or _PERMIT2_AUTH_RE.search(fn.body_masked)
     ):
         guards.setdefault("caller_auth", "signature auth")
 
@@ -3257,7 +3320,14 @@ def _has_direct_privileged_role_auth(
 
 
 _LIFECYCLE_STATUS_COND_RE = re.compile(r"(?:^|\.)(?:status|state|phase|stage)\b[^;&|]*(?:==|!=)|(?:==|!=)[^;&|]*(?:^|\.)(?:status|state|phase|stage)\b")
-_LIFECYCLE_STATUS_WRITE_RE = re.compile(r"\.(?:status|state|phase|stage)\s*=")
+_LIFECYCLE_TIME_LIVENESS_RE = re.compile(
+    r"\bblock\.timestamp\s*(?:>=|>)\s*(?:[A-Za-z_$][A-Za-z0-9_$.]*)?(?:unlock|matur|vest|cliff|release|end|expire)\w*",
+    re.IGNORECASE,
+)
+_LIFECYCLE_STATUS_WRITE_RE = re.compile(r"(?:\.(?:status|state|phase|stage)|(?:matured|isMatured|finalized|settled|unlocked))\s*=")
+_SINGLE_PURPOSE_SYNC_EXEMPT_RE = re.compile(
+    r"^(?:execute)?(?:[Ss]ync[A-Z]|[Mm]intToTreasury$|[Uu]seReserveAsCollateral$)",
+)
 _PRIVILEGED_ADMIN_ACTION_RE = re.compile(
     r"\b(?:setAdmin|setOwner|transferOwnership|grantRole|revokeRole|upgradeTo|selfdestruct)\b",
     re.IGNORECASE,
@@ -3268,7 +3338,7 @@ def _is_permissionless_lifecycle_transition(
     fn: SolFunctionFact,
     reach_fns: Sequence[SolFunctionFact],
 ) -> bool:
-    """Return True if `fn` is a state-machine transition (e.g. Locked -> Graduated) with no caller/token payout."""
+    """Return True if `fn` is a state-machine or timestamp-gated maturity transition with no caller/token payout."""
     if _CONFIG_SETTER_RE.match(fn.name) or _PRIVILEGED_ADMIN_ACTION_RE.search(fn.name):
         return False
     for r in reach_fns:
@@ -3276,11 +3346,10 @@ def _is_permissionless_lifecycle_transition(
             return False
         if any(c.callee_name in _TOKEN_OUT_METHODS for c in r.calls):
             return False
-    has_status_guard = any(
-        _LIFECYCLE_STATUS_COND_RE.search(cond)
-        for cond in _extract_inline_guard_conditions(fn.body_masked)
-    )
-    if not has_status_guard:
+    conds = _extract_inline_guard_conditions(fn.body_masked)
+    has_status_guard = any(_LIFECYCLE_STATUS_COND_RE.search(cond) for cond in conds)
+    has_time_liveness = any(_LIFECYCLE_TIME_LIVENESS_RE.search(cond) for cond in conds)
+    if not (has_status_guard or has_time_liveness):
         return False
     return any(_LIFECYCLE_STATUS_WRITE_RE.search(r.body_masked) for r in reach_fns)
 
@@ -3430,8 +3499,8 @@ def _detect_sibling_guard_asymmetry(
         if is_library:
             prim |= _storage_mutated_surfaces(fn, svars)
         direct_surfaces_cache[fid] = (prim, reent)
-        direct_ext_cache[fid] = _is_external_call_in_fn(fn, all_vars, workspace_libraries)
-        direct_user_scoped_cache[fid] = bool(_USER_SCOPED_RE.search(fn.body_masked))
+        direct_ext_cache[fid] = _is_external_call_in_fn(fn, all_vars, workspace_libraries, all_readonly_lib_methods)
+        direct_user_scoped_cache[fid] = _is_user_scoped_body(fn, mutable_vars)
         uncond_calls = _extract_unconditional_calls(fn.body_masked)
         direct_uncond_sync_cache[fid] = _extract_sync_steps(
             uncond_calls,
@@ -3912,6 +3981,8 @@ def _detect_sibling_guard_asymmetry(
                         return True
             if _INIT_OR_CONFIG_EXEMPT_RE.match(fn.name.lstrip("_")):
                 return True
+            if _SINGLE_PURPOSE_SYNC_EXEMPT_RE.match(fn.name.lstrip("_")):
+                return True
             if surface and surface.startswith("state:"):
                 svar = surface.removeprefix("state:")
                 # Record-creation entrypoints asserting uninitialized state (`== 0` / `!state`) have no prior accrual history.
@@ -4077,7 +4148,7 @@ def _detect_sibling_guard_asymmetry(
         if n < 3:
             return
         guard_members: dict[str, list[SolFunctionFact]] = {}
-        guard_labels: dict[str, str] = {}
+        guard_label_sets: dict[str, set[str]] = {}
         for fn in group:
             for gkey, glabel in eff_guards[id(fn)].items():
                 if allowed_guards is not None and gkey not in allowed_guards:
@@ -4085,7 +4156,7 @@ def _detect_sibling_guard_asymmetry(
                 if is_library and not (gkey.startswith("sync:") or gkey in {"caller_auth", "not_paused", "deadline"}):
                     continue
                 guard_members.setdefault(gkey, []).append(fn)
-                guard_labels.setdefault(gkey, glabel)
+                guard_label_sets.setdefault(gkey, set()).add(glabel)
         for gkey, guarded in guard_members.items():
             if len(guarded) < 2:
                 continue
@@ -4101,8 +4172,10 @@ def _detect_sibling_guard_asymmetry(
                     continue
                 targets = [f for f in group if id(f) not in guarded_ids and not _is_exempt(f, gkey, guarded, surface=surface)]
             peer_names = sorted({f.name for f in guarded})
+            labels_sorted = sorted(guard_label_sets[gkey])
+            glabel_disp = " / ".join(labels_sorted[:2]) + (f" (+{len(labels_sorted) - 2})" if len(labels_sorted) > 2 else "")
             for fn in targets:
-                _record_hit(fn, gkey, guard_labels[gkey], surface, peer_names)
+                _record_hit(fn, gkey, glabel_disp, surface, peer_names)
 
     for surf, grp in sorted(surface_groups.items()):
         _eval_consensus_group(surf, grp, allowed_guards=None)

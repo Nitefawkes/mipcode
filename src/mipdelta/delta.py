@@ -44,12 +44,13 @@ _DETECTOR_PRIORITY = {
 }
 
 # Detectors that report only when a caller names them.
-# - parameter_truthiness_review: upstream code routinely tests a None-default parameter
-#   by truth value on purpose.
-# - callback_binding_review: across two held-out rounds 22 of its 23 reports were false.
-#   A callable passed as a value is unaffected when its target gains an optional parameter.
-# - state_field_review: 0 of 4 kept reports in the 10-repo regression check were useful;
-#   demoted to opt-in (raising default commit precision from 48.6% to 50.0% at zero recall cost).
+# Target 10 frozen prospective shadow study (Dec 13-20, 2026; 60 paired revisions, finished=true, gate=true):
+# - state_field_review: verdict `archive_zero_hits` (0/60 hits). Formally archived; retained only as a
+#   legacy opt-in key for historical replay compatibility.
+# - callback_binding_review: 1/60 hit (adjudicated false_positive on panxxpan/tela-h3-studio).
+#   Across earlier held-out rounds 22 of 23 reports were false. Kept opt-in/parked.
+# - parameter_truthiness_review: 1/60 hit (adjudicated false_positive on panxxpan/tela-h3-studio).
+#   Upstream code routinely tests a None-default parameter by truth value on purpose. Kept opt-in/parked.
 # removed_callable_review was opt-in for one round and is on again: its false reports were
 # names still bound in the same scope, which it now recognizes.
 OPT_IN_DETECTORS = frozenset({"parameter_truthiness_review", "callback_binding_review", "state_field_review"})
@@ -751,8 +752,26 @@ def _sibling_forwards_param(
     )
 
 
+def _fn_deletes_param(fn: FunctionFact, param: str) -> bool:
+    """True when `fn` explicitly executes `del <param>` (intentional suppression)."""
+    fn_node = fn._ast_node
+    if not isinstance(fn_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return False
+    for node in _iter_own_body_nodes(fn_node):
+        if isinstance(node, ast.Delete):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == param:
+                    return True
+    return False
+
+
 def _fn_ignores_param(fn: FunctionFact, param: str) -> bool:
-    return param in fn.ignored_params or _docstring_marks_ignored(fn, param) or _param_comment_marks_ignored(fn, param)
+    return (
+        param in fn.ignored_params
+        or _fn_deletes_param(fn, param)
+        or _docstring_marks_ignored(fn, param)
+        or _param_comment_marks_ignored(fn, param)
+    )
 
 
 def _is_not_implemented_override_stub(fn: FunctionFact) -> bool:
@@ -839,25 +858,16 @@ def _callee_is_leaf_ignoring_param(
     fn_node = target._ast_node
     if not isinstance(fn_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         return False
-    if any(call.callee_name in {"locals", "vars"} for call in target.own_calls):
+    if any(call.callee_name in {"locals", "vars", "eval", "exec"} for call in target.own_calls):
         return False
 
-    self_derived_locals: set[str] = set()
-    calls_in_body: list[ast.Call] = []
-    for node in _iter_own_body_nodes(fn_node):
-        if isinstance(node, ast.Call):
-            calls_in_body.append(node)
-        elif isinstance(node, ast.Assign):
-            if _expr_rooted_at_self_or_cls(node.value):
-                for lhs in node.targets:
-                    if isinstance(lhs, ast.Name):
-                        self_derived_locals.add(lhs.id)
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            if isinstance(node.target, ast.Name) and _expr_rooted_at_self_or_cls(node.value):
-                self_derived_locals.add(node.target.id)
+    calls_in_body: list[ast.Call] = [
+        node for node in _iter_own_body_nodes(fn_node) if isinstance(node, ast.Call)
+    ]
 
     for call_node in calls_in_body:
         func = call_node.func
+        has_kwarg_splat = any(kw.arg is None for kw in call_node.keywords)
         if isinstance(func, ast.Attribute):
             if isinstance(func.value, ast.Call):
                 super_head = func.value.func
@@ -865,13 +875,17 @@ def _callee_is_leaf_ignoring_param(
                     isinstance(super_head, ast.Attribute) and super_head.attr == "super"
                 ):
                     return False
-                if _expr_rooted_at_self_or_cls(func.value):
+                if _expr_rooted_at_self_or_cls(func.value) and (
+                    func.attr == target.name or has_kwarg_splat
+                ):
                     return False
             if func.attr == target.name:
                 return False
-            if isinstance(func.value, ast.Attribute) and _root_name(func.value) in {"self", "cls"}:
-                return False
-            if isinstance(func.value, ast.Name) and func.value.id in self_derived_locals:
+            if (
+                has_kwarg_splat
+                and isinstance(func.value, ast.Attribute)
+                and _root_name(func.value) in {"self", "cls"}
+            ):
                 return False
         elif isinstance(func, ast.Name):
             if func.id == target.name:
@@ -2227,6 +2241,116 @@ def _is_closed_intraclass_unexercised_wrapper_param(
     return intraclass_calls > 0
 
 
+def _test_checks_missing_param(expr: ast.AST, param: str) -> bool:
+    """True when a boolean test checks that `param` is missing/falsy (`not p`, `p is None`, `not x or not p`)."""
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
+        if isinstance(expr.operand, ast.Name) and expr.operand.id == param:
+            return True
+    elif isinstance(expr, ast.Compare) and len(expr.ops) == 1 and len(expr.comparators) == 1:
+        op, rhs = expr.ops[0], expr.comparators[0]
+        if (
+            isinstance(op, ast.Is)
+            and isinstance(expr.left, ast.Name)
+            and expr.left.id == param
+            and isinstance(rhs, ast.Constant)
+            and rhs.value is None
+        ):
+            return True
+    elif isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.Or):
+        return any(_test_checks_missing_param(v, param) for v in expr.values)
+    return False
+
+
+def _call_inside_missing_param_guard(fn: FunctionFact, call: CallFact, param: str) -> bool:
+    """True when `call` runs inside an `if not <param>:` / `if <param> is None:` fallback branch."""
+    fn_node = fn._ast_node
+    if not isinstance(fn_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return False
+    for node in _iter_own_body_nodes(fn_node):
+        if not isinstance(node, ast.If) or not node.body:
+            continue
+        if not _test_checks_missing_param(node.test, param):
+            continue
+        body_start = node.body[0].lineno
+        body_end = max(getattr(s, "end_lineno", s.lineno) or s.lineno for s in node.body)
+        if body_start <= call.line <= body_end:
+            return True
+    return False
+
+
+def _is_unexercised_internal_wrapper_param(
+    fn: FunctionFact,
+    ff: FileFacts,
+    param: str,
+    owner_params: Mapping[str, ParameterFact],
+    target_params: Mapping[str, ParameterFact],
+    index: MutableResolutionIndex,
+    *,
+    incomplete_coverage: bool,
+    config_proofs: Mapping[str, Sequence[str]] | None,
+) -> bool:
+    """Suppress unexercised default-matching wrapper params on internal helpers or unexercised non-exported funcs."""
+    if incomplete_coverage or fn.name == "__init__" or fn.is_property or len(index.files) < 5:
+        return False
+    if owner_params[param].default != target_params[param].default:
+        return False
+    if config_proofs and param in config_proofs:
+        return False
+    if any("*" in other_ff.imports for other_ff in index.files.values()):
+        return False
+
+    path_dirs = ff.path.replace("\\", "/").split("/")[:-1]
+    in_private_pkg = any(seg.startswith("_") for seg in path_dirs)
+    is_private_or_internal = fn.name.startswith("_") or in_private_pkg
+
+    # Bail out if listed in any `__all__` export in the workspace.
+    if not fn.name.startswith("_"):
+        for other_ff in index.files.values():
+            all_node = other_ff.module_all if hasattr(other_ff, "module_all") else None
+            if all_node and fn.name in all_node:
+                return False
+
+    fn_pos_params = [
+        p.name
+        for p in fn.parameters
+        if p.name not in {"self", "cls"} and p.kind in {"posonly", "positional"}
+    ]
+    param_pos_idx = fn_pos_params.index(param) if param in fn_pos_params else None
+    owner_cls_short = fn.class_qualname.split(".")[-1] if fn.class_qualname else None
+
+    call_count = 0
+    for other_path, other_ff in index.files.items():
+        if _is_audit_excluded_path(other_path):
+            continue
+        for c in other_ff.calls:
+            if c.callee_name != fn.name:
+                continue
+            if other_path == ff.path and c.owner_function == fn.qualname:
+                continue
+            if c.has_kwargs or c.has_varargs or param in c.keyword_names:
+                return False
+            pos_count = c.positional_count
+            if (
+                owner_cls_short
+                and c.receiver_name == owner_cls_short
+                and fn.parameters
+                and fn.parameters[0].name in {"self", "cls"}
+                and "staticmethod" not in fn.decorator_names
+            ):
+                pos_count = max(0, pos_count - 1)
+            if param_pos_idx is not None and pos_count > param_pos_idx:
+                return False
+            call_count += 1
+        # Bail if referenced as a first-class value in another file (only for non-underscore funcs)
+        if not is_private_or_internal and other_path != ff.path:
+            if fn.name in other_ff.attr_loads and not any(c.callee_name == fn.name for c in other_ff.calls):
+                return False
+
+    if in_private_pkg:
+        return True
+    return call_count >= 1
+
+
 def _cold_wrapper_findings(
     index: MutableResolutionIndex,
     forwarded_to_target: Mapping[tuple[str, str], set[str]],
@@ -2299,6 +2423,19 @@ def _cold_wrapper_findings(
                     if _is_polymorphic_interface_parity_param(fn, target, p, ff, index):
                         continue
                     if _is_closed_intraclass_unexercised_wrapper_param(
+                        fn,
+                        ff,
+                        p,
+                        owner_params,
+                        target_params,
+                        index,
+                        incomplete_coverage=incomplete_coverage,
+                        config_proofs=config_proofs,
+                    ):
+                        continue
+                    if _call_inside_missing_param_guard(fn, call, p):
+                        continue
+                    if _is_unexercised_internal_wrapper_param(
                         fn,
                         ff,
                         p,
@@ -2417,6 +2554,64 @@ def _is_unexercised_optional_init_param(
     return True
 
 
+_DATA_EXPORT_METHODS = frozenset(
+    {"to_dict", "as_dict", "to_json", "from_dict", "from_json", "keys", "items", "values", "copy"}
+)
+
+
+def _is_pure_data_export_container(cls: ClassFact) -> bool:
+    """True when `cls` has only `__init__` (pure attribute stores) and optional dict/json helpers."""
+    init_fn = cls.methods.get("__init__")
+    if init_fn is None or init_fn.own_calls:
+        return False
+    for mname, method in cls.methods.items():
+        if mname.startswith("__") and mname.endswith("__"):
+            continue
+        if mname not in _DATA_EXPORT_METHODS:
+            return False
+    return True
+
+
+def _class_referenced_outside_file(cls: ClassFact, ff: FileFacts, index: MutableResolutionIndex) -> bool:
+    short = cls.name
+    for other_path, other_ff in index.files.items():
+        if other_path == ff.path or _is_audit_excluded_path(other_path):
+            continue
+        if short in other_ff.imports or any(
+            imp[0].endswith(f".{short}") or imp[1] == short for imp in other_ff.imports.values()
+        ):
+            return True
+        if short in other_ff.attr_loads or any(
+            c.callee_name == short or c.receiver_name == short for c in other_ff.calls
+        ):
+            return True
+    # Also check same-file references outside the class definition itself.
+    for other_fn in ff.functions.values():
+        if other_fn.class_qualname == cls.qualname:
+            continue
+        if any(c.callee_name == short or c.receiver_name == short for c in other_fn.own_calls):
+            return True
+    return False
+
+
+def _class_consumed_via_cross_file_dict(
+    cls: ClassFact,
+    dict_reflection_files: Sequence[FileFacts],
+) -> bool:
+    """True when another file uses `.__dict__` / `vars(...)` and imports or references `cls`."""
+    short = cls.name
+    for other_ff in dict_reflection_files:
+        if short in other_ff.imports or any(
+            imp[0].endswith(f".{short}") or imp[1] == short for imp in other_ff.imports.values()
+        ):
+            return True
+        if short in other_ff.attr_loads or any(
+            c.callee_name == short or c.receiver_name == short for c in other_ff.calls
+        ):
+            return True
+    return False
+
+
 def _cold_dead_store_findings(
     index: MutableResolutionIndex,
     all_attr_loads: set[str],
@@ -2431,6 +2626,12 @@ def _cold_dead_store_findings(
     findings: list[Finding] = []
     callee_params_by_class: dict[tuple[str, str], set[str]] = {}
     calls_by_callee = _collect_calls_by_callee(index)
+    dict_reflection_files = [
+        other_ff
+        for other_path, other_ff in index.files.items()
+        if not _is_audit_excluded_path(other_path)
+        and ("__dict__" in other_ff.attr_loads or any(c.callee_name == "vars" for c in other_ff.calls))
+    ]
     for path, ff in sorted(index.files.items()):
         if _is_audit_excluded_path(path) or "__dict__" in ff.attr_loads:
             continue
@@ -2459,6 +2660,7 @@ def _cold_dead_store_findings(
                 or _class_defines_custom_setattr(cls, index)
                 or _class_has_dynamic_self_attr_read(cls, index)
                 or _is_data_model_class(cls, index)
+                or _class_consumed_via_cross_file_dict(cls, dict_reflection_files)
             ):
                 continue
             filtered_names = [
@@ -2507,6 +2709,16 @@ def _cold_dead_store_findings(
                     callee_param_names or set(),
                     confidence,
                     calls_by_callee,
+                ):
+                    continue
+                if (
+                    cls is not None
+                    and confidence != "high"
+                    and name not in (callee_param_names or set())
+                    and (
+                        _is_pure_data_export_container(cls)
+                        or (len(index.files) >= 5 and not _class_referenced_outside_file(cls, ff, index))
+                    )
                 ):
                     continue
                 findings.append(
@@ -2753,7 +2965,13 @@ def _except_handler_names(handler: ast.ExceptHandler) -> tuple[str, ...]:
 
 
 _SAFE_ACCESSOR_METHODS = frozenset(
-    {"get", "items", "keys", "values", "copy", "strip", "lstrip", "rstrip", "split", "lower", "upper", "format"}
+    {
+        "get", "items", "keys", "values", "copy", "strip", "lstrip", "rstrip",
+        "split", "lower", "upper", "format", "join",
+        "append", "extend", "add", "update", "pop", "remove", "discard", "clear", "insert", "setdefault",
+        "monotonic", "perf_counter", "time",
+        "debug", "info", "warning", "error", "exception", "critical",
+    }
 )
 
 
@@ -2763,6 +2981,8 @@ def _post_await_uncaught_recheck_findings(fn: FunctionFact, ff: FileFacts) -> li
         return []
     # Track dotted call -> (first_try_line, required_exceptions, await_seen_since_try)
     caught_calls: dict[str, tuple[int, set[str], bool]] = {}
+    retry_exempt_calls: set[str] = set()
+    model_dump_vars: set[str] = set()
     findings: list[Finding] = []
     seen_lines: set[int] = set()
 
@@ -2770,7 +2990,20 @@ def _post_await_uncaught_recheck_findings(fn: FunctionFact, ff: FileFacts) -> li
         for key, (tline, excs, _) in list(caught_calls.items()):
             caught_calls[key] = (tline, excs, True)
 
-    def _visit_expr_calls(expr: ast.AST, active_caught: set[str], *, allow_record: bool = False) -> None:
+    def _is_model_dump_call(expr: ast.AST) -> bool:
+        if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute):
+            if expr.func.attr in {"model_dump", "dict"}:
+                return True
+        return False
+
+    def _visit_expr_calls(
+        expr: ast.AST,
+        active_caught: set[str],
+        *,
+        allow_record: bool = False,
+        is_tail_return: bool = False,
+    ) -> list[str]:
+        seen_dotted: list[str] = []
         for node in _iter_non_nested_nodes(expr):
             if isinstance(node, ast.Await):
                 _mark_await_seen()
@@ -2778,6 +3011,17 @@ def _post_await_uncaught_recheck_findings(fn: FunctionFact, ff: FileFacts) -> li
                 chain = _dotted_expr_chain(node.func)
                 if len(chain) >= 2 and chain[0] not in {"self", "cls"} and chain[-1] not in _SAFE_ACCESSOR_METHODS:
                     dotted = ".".join(chain)
+                    # Suppress json.dumps(data) when `data` came from `.model_dump(...)` / `.dict()`.
+                    if (
+                        dotted == "json.dumps"
+                        and node.args
+                        and (
+                            _is_model_dump_call(node.args[0])
+                            or (isinstance(node.args[0], ast.Name) and node.args[0].id in model_dump_vars)
+                        )
+                    ):
+                        continue
+                    seen_dotted.append(dotted)
                     specific_caught = active_caught - _BROAD_EXCEPT_NAMES
                     if specific_caught and allow_record:
                         prev = caught_calls.get(dotted)
@@ -2786,6 +3030,8 @@ def _post_await_uncaught_recheck_findings(fn: FunctionFact, ff: FileFacts) -> li
                         else:
                             caught_calls[dotted] = (prev[0], prev[1] | specific_caught, False)
                     elif dotted in caught_calls:
+                        if is_tail_return and dotted in retry_exempt_calls:
+                            continue
                         tline, req_exc, seen_await = caught_calls[dotted]
                         if seen_await and not (active_caught & (req_exc | _BROAD_EXCEPT_NAMES)):
                             if node.lineno not in seen_lines:
@@ -2804,9 +3050,32 @@ def _post_await_uncaught_recheck_findings(fn: FunctionFact, ff: FileFacts) -> li
                                         "static_ast",
                                     )
                                 )
+        return seen_dotted
+
+    def _handler_refreshes_and_falls_through(handlers: Sequence[ast.ExceptHandler]) -> bool:
+        for h in handlers:
+            if not h.body:
+                continue
+            last_stmt = h.body[-1]
+            if isinstance(last_stmt, (ast.Raise, ast.Return)):
+                continue
+            has_refresh = any(
+                isinstance(sub, (ast.Await, ast.Call))
+                for hs in h.body
+                for sub in _iter_non_nested_nodes(hs)
+            )
+            if has_refresh:
+                return True
+        return False
 
     def _walk_stmts(stmts: Sequence[ast.stmt], active_caught: set[str], *, allow_record: bool = False) -> None:
-        for stmt in stmts:
+        for idx, stmt in enumerate(stmts):
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                if _is_model_dump_call(stmt.value):
+                    model_dump_vars.add(stmt.targets[0].id)
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                if _is_model_dump_call(stmt.value):
+                    model_dump_vars.add(stmt.target.id)
             if isinstance(stmt, ast.Try):
                 try_exc = set(active_caught)
                 for h in stmt.handlers:
@@ -2817,8 +3086,17 @@ def _post_await_uncaught_recheck_findings(fn: FunctionFact, ff: FileFacts) -> li
                     for sub in _iter_non_nested_nodes(body_s)
                 )
                 small_sync_try = len(stmt.body) <= 2 and not try_has_await
+                before_keys = set(caught_calls)
                 _walk_stmts(stmt.body, try_exc, allow_record=(allow_record or small_sync_try))
                 # Exclude `except` handler bodies so error-recovery retries (e.g. cleanup-and-retry) never flag.
+                if _handler_refreshes_and_falls_through(stmt.handlers):
+                    for bs in stmt.body:
+                        for sub in _iter_non_nested_nodes(bs):
+                            if isinstance(sub, ast.Call):
+                                chain = _dotted_expr_chain(sub.func)
+                                if len(chain) >= 2 and chain[0] not in {"self", "cls"}:
+                                    retry_exempt_calls.add(".".join(chain))
+                    retry_exempt_calls.update(set(caught_calls) - before_keys)
                 _walk_stmts(stmt.orelse, active_caught, allow_record=allow_record)
                 continue
             if isinstance(stmt, ast.If):
@@ -2839,7 +3117,8 @@ def _post_await_uncaught_recheck_findings(fn: FunctionFact, ff: FileFacts) -> li
                 continue
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
-            _visit_expr_calls(stmt, active_caught, allow_record=allow_record)
+            is_tail_ret = isinstance(stmt, ast.Return) and idx == len(stmts) - 1
+            _visit_expr_calls(stmt, active_caught, allow_record=allow_record, is_tail_return=is_tail_ret)
 
     _walk_stmts(fn_node.body, set())
     return findings

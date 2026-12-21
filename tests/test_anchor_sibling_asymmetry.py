@@ -919,3 +919,43 @@ pub fn deposit_e(_ctx: Context<DepositE>) -> Result<()> {
         for f in findings_unsafe
     )
 
+
+def test_nested_accounts_helper_substruct_skipped_when_annotated():
+    nested = """
+#[derive(Accounts)]
+/// CHECK: Verified in each ix handler
+pub struct SharedBorrowAccounts<'info> {
+    pub lending_market: Account<'info, Market>,
+    #[account(mut)]
+    pub reserve: Account<'info, Reserve>,
+}
+"""
+    outer = """
+#[derive(Accounts)]
+pub struct OuterA<'info> {
+    pub nested: SharedBorrowAccounts<'info>,
+}
+pub fn outer_a(_ctx: Context<OuterA>) -> Result<()> { Ok(()) }
+
+#[derive(Accounts)]
+pub struct DirectA<'info> {
+    pub lending_market: Account<'info, Market>,
+    #[account(mut, has_one = lending_market)]
+    pub reserve: Account<'info, Reserve>,
+}
+pub fn direct_a(_ctx: Context<DirectA>) -> Result<()> { Ok(()) }
+
+#[derive(Accounts)]
+pub struct DirectB<'info> {
+    pub lending_market: Account<'info, Market>,
+    #[account(mut, has_one = lending_market)]
+    pub reserve: Account<'info, Reserve>,
+}
+pub fn direct_b(_ctx: Context<DirectB>) -> Result<()> { Ok(()) }
+"""
+    findings = audit_anchor_workspace({
+        "programs/klend/src/state/nested_accounts.rs": nested,
+        "programs/klend/src/handlers/borrow.rs": outer,
+    })
+    assert not any(f.symbol == "SharedBorrowAccounts" for f in findings)
+

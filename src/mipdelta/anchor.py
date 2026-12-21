@@ -1043,8 +1043,33 @@ def _audit_program_structs(
     handler_by_struct = {id(s): _resolve_handler_text(s, parsed_files, prog_free_fns) for s in structs}
 
     # Skip composite wrapper structs (containing a field whose type is another parsed Accounts struct)
+    # and embedded helper sub-structs in `nested_accounts.rs` or carrying `/// CHECK: Verified in...`.
+    embedded_substructs = {
+        f.inner_type
+        for s in structs
+        for f in s.fields
+        if f.wrapper_kind == "Other" and f.inner_type in struct_names
+    }
+
+    def _is_annotated_nested_helper(s: AnchorAccountsStruct) -> bool:
+        if s.name not in embedded_substructs or handler_by_struct[id(s)]:
+            return False
+        norm_p = s.path.replace("\\", "/").lower()
+        if "nested_accounts" in norm_p:
+            return True
+        pf = parsed_files.get(s.path)
+        if pf is not None:
+            raw_lines = pf.source.splitlines()
+            window = "\n".join(raw_lines[max(0, s.start_line - 6) : s.start_line])
+            if re.search(r"///\s*CHECK\s*:[^\n]*(?:verified\s+in|checked\s+in)", window, re.IGNORECASE):
+                return True
+        return False
+
     non_composite = [
-        s for s in structs if not any(f.wrapper_kind == "Other" and f.inner_type in struct_names for f in s.fields)
+        s
+        for s in structs
+        if not any(f.wrapper_kind == "Other" and f.inner_type in struct_names for f in s.fields)
+        and not _is_annotated_nested_helper(s)
     ]
     if len(non_composite) < 2:
         return []
