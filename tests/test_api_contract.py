@@ -202,3 +202,89 @@ def test_ambiguous_or_unsupported_patterns_stay_visible():
     assert len(result["registrations"]) == 1 and not result["findings"] and "GET /one" in result["unscored"]
     result = compare(app, doc, Path(__file__).parent, {"l1_blueprints": {}})
     assert result["registrations"]["GET /one"][0]["binding"]["error"] == "Missing L1 module"
+
+
+def test_zero_boot_openapi_static_comparator_and_cli(tmp_path, capsys):
+    import json
+    from mipdelta import cli
+    from mipdelta.api_contract import compare_openapi_to_python_sources
+
+    spec = {
+        "openapi": "3.1.0",
+        "info": {"title": "Test", "version": "1.0"},
+        "paths": {
+            "/v1/items/{item_id}": {
+                "get": {
+                    "parameters": [
+                        {"in": "path", "name": "item_id", "required": True, "schema": {"type": "string"}},
+                        {"in": "query", "name": "limit", "required": True, "schema": {"type": "integer"}},
+                        {"in": "query", "name": "cursor", "required": False, "schema": {"type": "string"}},
+                    ]
+                }
+            },
+            "/v1/health": {
+                "get": {
+                    "parameters": [
+                        {"in": "query", "name": "verbose", "required": True, "schema": {"type": "boolean"}},
+                    ]
+                }
+            },
+            "/v1/opaque": {
+                "get": {
+                    "parameters": [
+                        {"in": "query", "name": "token", "required": True, "schema": {"type": "string"}},
+                    ]
+                }
+            },
+        },
+    }
+    py_files = {
+        "main.py": "from routes import router\napp.include_router(router, prefix='/v1')\n",
+        "routes.py": (
+            "router = APIRouter(prefix='/items')\n"
+            "@router.get('/{item_id}')\n"
+            "def get_item(wrong_id: str, limit: int = 10):\n"
+            "    return wrong_id, limit\n"
+        ),
+        "health.py": (
+            "@app.get('/v1/health')\n"
+            "def health(verbose: bool = Query(True, alias='verbose')):\n"
+            "    return verbose\n"
+            "@app.get('/v1/opaque')\n"
+            "def opaque(**kwargs):\n"
+            "    return kwargs\n"
+        ),
+    }
+    res = compare_openapi_to_python_sources(spec, py_files)
+    assert res["static_routes"] == 3
+    assert len(res["aligned_operations"]) == 3
+    by_pair = {(f["detector"], f["symbol"]) for f in res["findings"]}
+    assert ("api_path_binding", "get_item") in by_pair
+    assert ("api_required", "get_item") in by_pair
+    assert ("api_required", "health") in by_pair
+    # Opaque **kwargs handler abstains cleanly
+    assert not any(f["symbol"] == "opaque" for f in res["findings"])
+    assert "GET /v1/opaque" in res["unscored"]
+
+    # CLI --check-openapi roundtrip
+    spec_file = tmp_path / "openapi.json"
+    spec_file.write_text(json.dumps(spec), encoding="utf-8")
+    for name, src in py_files.items():
+        (tmp_path / name).write_text(src, encoding="utf-8")
+    capsys.readouterr()
+    rc = cli.main_cli(["--check-openapi", str(spec_file), "--root", str(tmp_path), "--fail-on-findings", "--json"])
+    assert rc == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["mode"] == "check-openapi"
+    assert payload["aligned_count"] == 3
+    assert len(payload["findings"]) >= 3
+
+
+def test_zero_boot_openapi_abstains_on_non_literal_prefix():
+    from mipdelta.api_contract import extract_python_route_handlers
+
+    extracted = extract_python_route_handlers(
+        {"app.py": "r = APIRouter(prefix=SETTINGS_PREFIX)\n@r.get('/x')\ndef fx(): return 1\n"}
+    )
+    assert len(extracted["opaque_prefixes"]) == 1
+    assert extracted["opaque_prefixes"][0]["router"] == "r"

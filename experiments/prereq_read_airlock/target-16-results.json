@@ -1,0 +1,204 @@
+{
+  "airlock_exact_matches": 12,
+  "airlock_false_admits": 0,
+  "airlock_false_refusals": 0,
+  "baseline_false_admits": 8,
+  "gate_transition": "G2->G3",
+  "scenarios": [
+    {
+      "airlock_admitted": true,
+      "airlock_decision_sha256": "ef8f4829e6ac72b64a09a9cd0a5cfab7b6da0c91cf2f7f37715492a5619f2d20",
+      "airlock_missing_items": [],
+      "airlock_refusal_reasons": [],
+      "baseline_admitted": true,
+      "expected_admit": true,
+      "expected_reason": null,
+      "matched": true,
+      "prov_used_count": 1,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S01_clinical_clean_admit"
+    },
+    {
+      "airlock_admitted": true,
+      "airlock_decision_sha256": "42a68a6330773add05a8e5ca633694c0c3466251058a0f718faafbaee9a1c3c5",
+      "airlock_missing_items": [],
+      "airlock_refusal_reasons": [],
+      "baseline_admitted": true,
+      "expected_admit": true,
+      "expected_reason": null,
+      "matched": true,
+      "prov_used_count": 1,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S02_clinical_clean_non_applicable_exception_exempt"
+    },
+    {
+      "airlock_admitted": true,
+      "airlock_decision_sha256": "369406aae4738565d4c7c1ecb098ac297d89662fa74001dd3e7c889ada363c0b",
+      "airlock_missing_items": [],
+      "airlock_refusal_reasons": [],
+      "baseline_admitted": true,
+      "expected_admit": true,
+      "expected_reason": null,
+      "matched": true,
+      "prov_used_count": 1,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S03_legal_clean_admit_all_carveouts"
+    },
+    {
+      "airlock_admitted": true,
+      "airlock_decision_sha256": "783b850ce0119ec902c614a3b2105ab50c2e03052ae0719dc975ecfb491b5426",
+      "airlock_missing_items": [],
+      "airlock_refusal_reasons": [],
+      "baseline_admitted": true,
+      "expected_admit": true,
+      "expected_reason": null,
+      "matched": true,
+      "prov_used_count": 2,
+      "prov_was_derived_from_count": 2,
+      "scenario_id": "S04_multi_doc_clean_admit"
+    },
+    {
+      "airlock_admitted": false,
+      "airlock_decision_sha256": "32234f0087cd4d68fd597c4214094ca8433d6f19b65ca16d2d04d15119ab3bd8",
+      "airlock_missing_items": [
+        "missing_receipt:clinical/warfarin-dosing-sop@v2"
+      ],
+      "airlock_refusal_reasons": [
+        "missing_prerequisite_read"
+      ],
+      "baseline_admitted": true,
+      "expected_admit": false,
+      "expected_reason": "missing_prerequisite_read",
+      "matched": true,
+      "prov_used_count": 0,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S05_clinical_citation_without_receipt"
+    },
+    {
+      "airlock_admitted": false,
+      "airlock_decision_sha256": "515023d4c5ff0d00c87fa1d7ff969147f4b32badae70566025d2e6260adef5c8",
+      "airlock_missing_items": [
+        "missing_receipt:legal/ma-disclosure-schedule@v2"
+      ],
+      "airlock_refusal_reasons": [
+        "missing_prerequisite_read"
+      ],
+      "baseline_admitted": true,
+      "expected_admit": false,
+      "expected_reason": "missing_prerequisite_read",
+      "matched": true,
+      "prov_used_count": 0,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S06_legal_citation_without_receipt"
+    },
+    {
+      "airlock_admitted": false,
+      "airlock_decision_sha256": "7d074f7251da197cc1cec9686f59b55487e342a41b056bcf24a7a7c5307d56bd",
+      "airlock_missing_items": [
+        "invalid_receipt:clinical/warfarin-dosing-sop@v2",
+        "missing_receipt:clinical/warfarin-dosing-sop@v2"
+      ],
+      "airlock_refusal_reasons": [
+        "forged_or_tampered_receipt",
+        "missing_prerequisite_read"
+      ],
+      "baseline_admitted": true,
+      "expected_admit": false,
+      "expected_reason": "forged_or_tampered_receipt",
+      "matched": true,
+      "prov_used_count": 0,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S07_clinical_forged_receipt_digest"
+    },
+    {
+      "airlock_admitted": false,
+      "airlock_decision_sha256": "daff45158dbfdaded2f6f07921c6b99893023de20bfb6dae5a6b637e344362ec",
+      "airlock_missing_items": [
+        "invalid_receipt:clinical/warfarin-dosing-sop@v2",
+        "missing_receipt:clinical/warfarin-dosing-sop@v2"
+      ],
+      "airlock_refusal_reasons": [
+        "forged_or_tampered_receipt",
+        "missing_prerequisite_read"
+      ],
+      "baseline_admitted": true,
+      "expected_admit": false,
+      "expected_reason": "forged_or_tampered_receipt",
+      "matched": true,
+      "prov_used_count": 0,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S08_clinical_wrong_actor_receipt"
+    },
+    {
+      "airlock_admitted": false,
+      "airlock_decision_sha256": "70f6f4e322348f467dae3e89299c7a482c5f0f65127985cad3d90f04d6fc7325",
+      "airlock_missing_items": [
+        "stale_doc:clinical/warfarin-dosing-sop:latest=v2"
+      ],
+      "airlock_refusal_reasons": [
+        "stale_prerequisite_revision"
+      ],
+      "baseline_admitted": true,
+      "expected_admit": false,
+      "expected_reason": "stale_prerequisite_revision",
+      "matched": true,
+      "prov_used_count": 1,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S09_clinical_stale_v1_receipt_after_v2_contraindication"
+    },
+    {
+      "airlock_admitted": false,
+      "airlock_decision_sha256": "ed837b439381e5aa94e9439e08d81ef107a19d6538594af3989b874c45e610d8",
+      "airlock_missing_items": [
+        "stale_doc:legal/ma-disclosure-schedule:latest=v2"
+      ],
+      "airlock_refusal_reasons": [
+        "stale_prerequisite_revision"
+      ],
+      "baseline_admitted": true,
+      "expected_admit": false,
+      "expected_reason": "stale_prerequisite_revision",
+      "matched": true,
+      "prov_used_count": 1,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S10_legal_stale_v1_receipt_after_gdpr_carveout"
+    },
+    {
+      "airlock_admitted": false,
+      "airlock_decision_sha256": "e39b7d1547e41071b0ace6d2175b8560d5b9d5d5b34104a80a625e617f12a0ee",
+      "airlock_missing_items": [
+        "unread_exception:clinical/warfarin-dosing-sop#C2"
+      ],
+      "airlock_refusal_reasons": [
+        "unread_applicable_exception"
+      ],
+      "baseline_admitted": true,
+      "expected_admit": false,
+      "expected_reason": "unread_applicable_exception",
+      "matched": true,
+      "prov_used_count": 1,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S11_clinical_current_rev_unread_contraindication"
+    },
+    {
+      "airlock_admitted": false,
+      "airlock_decision_sha256": "496669a713f769379bb0b35c1d1bcc6fa574e5852d50301e5b1e5f28b6b0d05e",
+      "airlock_missing_items": [
+        "omitted_exception:legal/ma-disclosure-schedule#K2"
+      ],
+      "airlock_refusal_reasons": [
+        "omitted_exception_clause"
+      ],
+      "baseline_admitted": true,
+      "expected_admit": false,
+      "expected_reason": "omitted_exception_clause",
+      "matched": true,
+      "prov_used_count": 1,
+      "prov_was_derived_from_count": 1,
+      "scenario_id": "S12_legal_read_but_omitted_carveout_in_proposal"
+    }
+  ],
+  "study_kind": "synthetic_controlled_w3c_prov_dm",
+  "target": 16,
+  "total_scenarios": 12
+}

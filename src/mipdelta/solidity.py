@@ -869,7 +869,7 @@ def _detect_try_catch_sinks(path: str, contract: SolContractFact, fn: SolFunctio
                             f"before {arr} reaches hash/emit/return sink",
                         ),
                         resolution_source="static_ast",
-                        confidence="high",
+                        confidence="candidate",
                     )
                 )
     return findings
@@ -1165,7 +1165,7 @@ def _detect_dead_state_vars(
                                 "and never read in any method or modifier",
                             ),
                             resolution_source="static_ast",
-                            confidence="high",
+                            confidence="candidate",
                         )
                     )
     return findings
@@ -1216,7 +1216,7 @@ def _detect_unused_params(
                         f"parameter {p.name} of {contract.name}.{fn.name} is never read in body or modifiers",
                     ),
                     resolution_source="static_ast",
-                    confidence="high",
+                    confidence="candidate",
                 )
             )
     return findings
@@ -1332,7 +1332,7 @@ def _detect_wrapper_and_override_drops(
                                     f"{base_fn.contract_name}.{base_fn.name}",
                                 ),
                                 resolution_source="static_ast",
-                                confidence="high",
+                                confidence="candidate",
                             )
                         )
                         break
@@ -1397,7 +1397,7 @@ def _detect_wrapper_and_override_drops(
                             f"without forwarding shared parameter(s): {', '.join(sorted(dropped))}",
                         ),
                         resolution_source="static_ast",
-                        confidence="high",
+                        confidence="candidate",
                     )
                 )
     return findings
@@ -3240,7 +3240,7 @@ def _detect_cross_library_guard_asymmetry(
                     f"omits state-sync call {slabel} invoked by sibling(s) {peer_list} on {surf_list}",
                 ),
                 resolution_source="static_ast",
-                confidence="high",
+                confidence="candidate",
             )
         )
     return findings
@@ -4274,7 +4274,7 @@ def _detect_sibling_guard_asymmetry(
                 end_line=fn.end_line,
                 evidence=(ev_msg,),
                 resolution_source="static_ast",
-                confidence="high",
+                confidence="candidate",
             )
         )
     return findings

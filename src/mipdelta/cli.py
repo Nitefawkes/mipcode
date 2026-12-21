@@ -38,6 +38,8 @@ from .delta import (
     analyze_changed_only,
     analyze_delta,
     audit_index,
+    confidence_tier_counts,
+    filter_findings_by_confidence,
     format_advisory,
     is_vendored_path,
     rank_findings,
@@ -685,10 +687,12 @@ def _run_git_check(
     source: str = "check-git",
     review: bool = False,
     review_model: str | None = None,
+    min_confidence: str = "candidate",
 ) -> int:
     t0 = time.perf_counter()
     check = _collect_git_findings(root, baseline, runtime_dir, enable=enable)
-    ranked = tuple(rank_findings(check.findings))
+    ranked, filtered_out = filter_findings_by_confidence(rank_findings(check.findings), min_confidence)
+    ranked = tuple(ranked)
     advisory_budget = 250 if max_bytes is None else max_bytes
     reported = ranked
     ledger_rows: dict[str, list[dict[str, Any]]] = {}
@@ -760,6 +764,9 @@ def _run_git_check(
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),
         "wall_ms": wall_ms,
+        "min_confidence": min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(ranked),
         "findings": [_finding_json(f) for f in ranked],
         "actual_delta": actual_delta,
         **ledger_rows,
@@ -811,6 +818,7 @@ def _run_audit_repo(
     *,
     review: bool = False,
     review_model: str | None = None,
+    min_confidence: str = "candidate",
 ) -> int:
     t0 = time.perf_counter()
     files = _load_snapshot_sources(root)
@@ -835,7 +843,8 @@ def _run_audit_repo(
         config_files=config_files,
         template_files=template_files,
     )
-    ranked = tuple(rank_findings(findings))
+    ranked_list, filtered_out = filter_findings_by_confidence(rank_findings(findings), min_confidence)
+    ranked = tuple(ranked_list)
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     failing = bool(ranked)
@@ -875,6 +884,9 @@ def _run_audit_repo(
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),
         "wall_ms": wall_ms,
+        "min_confidence": min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(ranked),
         "findings": [_finding_json(f) for f in ranked],
     }
     if review_result is not None:
@@ -1007,13 +1019,15 @@ def _run_audit_solidity(
     output_format: str,
     fail_on_findings: bool,
     auth_obligations: Path | None = None,
+    min_confidence: str = "candidate",
 ) -> int:
     t0 = time.perf_counter()
     sol_files = _load_solidity_sources(root)
     errors = _source_diagnostics(sol_files, strip_comments_and_strings)
     findings = audit_solidity_workspace({p: s for p, s in sol_files.items() if p not in errors})
     checks = _named_authorizations(auth_obligations, sol_files, "solidity", findings)
-    ranked = tuple(rank_findings(findings))
+    ranked_list, filtered_out = filter_findings_by_confidence(rank_findings(findings), min_confidence)
+    ranked = tuple(ranked_list)
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
@@ -1027,6 +1041,9 @@ def _run_audit_solidity(
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),
         "wall_ms": wall_ms,
+        "min_confidence": min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(ranked),
         "findings": [_finding_json(f) for f in ranked],
     }
     _emit_cli_output(output_format, payload, advisory, [])
@@ -1041,6 +1058,7 @@ def _run_fork_diff(
     max_bytes: int | None,
     output_format: str,
     fail_on_findings: bool,
+    min_confidence: str = "candidate",
 ) -> int:
     t0 = time.perf_counter()
     upstream_files = _load_solidity_sources(upstream_path)
@@ -1053,7 +1071,8 @@ def _run_fork_diff(
         {p: s for p, s in fork_files.items() if p not in fork_errors},
         include_non_prod=include_non_prod,
     )
-    ranked = tuple(rank_findings(findings))
+    ranked_list, filtered_out = filter_findings_by_confidence(rank_findings(findings), min_confidence)
+    ranked = tuple(ranked_list)
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
@@ -1064,6 +1083,9 @@ def _run_fork_diff(
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),
         "wall_ms": wall_ms,
+        "min_confidence": min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(ranked),
         "findings": [_finding_json(f) for f in ranked],
         **summary,
         **_parse_coverage(
@@ -1192,19 +1214,154 @@ def _load_rust_sources(root: Path) -> dict[str, str]:
     return files
 
 
+def _load_client_sources(root: Path) -> dict[str, str]:
+    exts = (".ts", ".tsx", ".js", ".mjs", ".cjs", ".rs")
+    if root.is_file():
+        return {root.name: _decode_source(root.name, root.read_bytes())}
+    skip_dirs = _SKIP_DIRS | {"target", "vendor", "third_party", "dist", "build", "node_modules"}
+    files: dict[str, str] = {}
+    for p in sorted(root.rglob("*")):
+        if not p.is_file() or not p.name.lower().endswith(exts):
+            continue
+        rel = p.relative_to(root).as_posix()
+        parts = rel.split("/")
+        if any(part.startswith(".") or part in skip_dirs for part in parts[:-1]):
+            continue
+        try:
+            files[rel] = _decode_source(rel, p.read_bytes())
+        except AnalysisError:
+            continue
+    return files
+
+
+def _run_check_openapi(
+    spec_path: Path,
+    root: Path,
+    max_bytes: int | None,
+    output_format: str,
+    fail_on_findings: bool,
+    min_confidence: str = "candidate",
+) -> int:
+    from .api_contract import Unsupported, compare_openapi_to_python_sources, load_openapi_document
+
+    t0 = time.perf_counter()
+    if not spec_path.is_file():
+        raise AnalysisError(f"OpenAPI spec does not exist: {spec_path}")
+    if not root.exists():
+        raise AnalysisError(f"Python root does not exist: {root}")
+    try:
+        document = load_openapi_document(spec_path)
+    except (Unsupported, json.JSONDecodeError, OSError) as exc:
+        raise AnalysisError(f"Failed to load OpenAPI spec: {exc}") from exc
+    py_files = _load_python_tree(root) if root.is_dir() else {root.name: _decode_source(root.name, root.read_bytes())}
+    result = compare_openapi_to_python_sources(document, py_files)
+    raw_findings = [
+        Finding(
+            detector=str(f["detector"]),
+            symbol=str(f["symbol"]),
+            path=str(f["path"]),
+            start_line=int(f["start_line"]),
+            end_line=int(f["end_line"]),
+            confidence=str(f["confidence"]),
+            evidence=tuple(str(e) for e in (f.get("evidence") or ())),
+            resolution_source=str(f.get("resolution_source", "openapi_static_ast")),
+        )
+        for f in result["findings"]
+    ]
+    ranked_list, filtered_out = filter_findings_by_confidence(rank_findings(raw_findings), min_confidence)
+    ranked = tuple(ranked_list)
+    advisory_budget = 250 if max_bytes is None else max_bytes
+    advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
+    wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+    payload: dict[str, Any] = {
+        "mode": "check-openapi",
+        "spec_path": str(spec_path),
+        "python_files_scanned": len(py_files),
+        "contract_operation_count": len(result["contract_operations"]),
+        "static_routes": result["static_routes"],
+        "aligned_count": len(result["aligned_operations"]),
+        "unmatched_contract_operations": result["unmatched_contract_operations"],
+        "opaque_prefixes": result["opaque_prefixes"],
+        "unscored": result["unscored"],
+        "advisory_text": advisory,
+        "advisory_utf8_bytes": len(advisory.encode("utf-8")),
+        "wall_ms": wall_ms,
+        "min_confidence": min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(ranked),
+        "findings": [_finding_json(f) for f in ranked],
+    }
+    _emit_cli_output(output_format, payload, advisory, [])
+    if fail_on_findings and ranked:
+        return 1
+    return 0
+
+
+def _run_check_anchor_idl(
+    idl_path: Path,
+    root: Path,
+    max_bytes: int | None,
+    output_format: str,
+    fail_on_findings: bool,
+    min_confidence: str = "candidate",
+) -> int:
+    from .anchor_arguments import audit_anchor_idl_workspace
+
+    t0 = time.perf_counter()
+    if not idl_path.is_file():
+        raise AnalysisError(f"Anchor IDL does not exist: {idl_path}")
+    if not root.exists():
+        raise AnalysisError(f"Client root does not exist: {root}")
+    try:
+        idl_doc = json.loads(idl_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        raise AnalysisError(f"Failed to load Anchor IDL: {exc}") from exc
+    client_files = _load_client_sources(root)
+    result = audit_anchor_idl_workspace(idl_doc, client_files)
+    ranked_list, filtered_out = filter_findings_by_confidence(rank_findings(result["findings"]), min_confidence)
+    ranked = tuple(ranked_list)
+    advisory_budget = 250 if max_bytes is None else max_bytes
+    advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
+    wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+    payload: dict[str, Any] = {
+        "mode": "check-anchor-idl",
+        "idl_path": str(idl_path),
+        "producer_rev": result["producer_rev"],
+        "client_files_scanned": len(client_files),
+        "instructions_checked": result["instructions_checked"],
+        "sites_checked": result["sites_checked"],
+        "matches": result["matches"],
+        "drift": result["drift"],
+        "unknown": result["unknown"],
+        "advisory_text": advisory,
+        "advisory_utf8_bytes": len(advisory.encode("utf-8")),
+        "wall_ms": wall_ms,
+        "min_confidence": min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(ranked),
+        "findings": [_finding_json(f) for f in ranked],
+    }
+    _emit_cli_output(output_format, payload, advisory, [])
+    if fail_on_findings and ranked:
+        return 1
+    return 0
+
+
 def _run_audit_anchor(
     root: Path,
     max_bytes: int | None,
     output_format: str,
     fail_on_findings: bool,
     auth_obligations: Path | None = None,
+    min_confidence: str = "candidate",
 ) -> int:
     t0 = time.perf_counter()
     rs_files = _load_rust_sources(root)
     errors = _source_diagnostics(rs_files, strip_rust_comments_and_strings)
     findings = audit_anchor_workspace({p: s for p, s in rs_files.items() if p not in errors})
     checks = _named_authorizations(auth_obligations, rs_files, "anchor", findings)
-    ranked = tuple(rank_findings(findings))
+    ranked_list, filtered_out = filter_findings_by_confidence(rank_findings(findings), min_confidence)
+    ranked = tuple(ranked_list)
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
@@ -1216,6 +1373,9 @@ def _run_audit_anchor(
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),
         "wall_ms": wall_ms,
+        "min_confidence": min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(ranked),
         "findings": [_finding_json(f) for f in ranked],
     }
     _emit_cli_output(output_format, payload, advisory, [])
@@ -1229,6 +1389,7 @@ def _run_audit_rust(
     max_bytes: int | None,
     output_format: str,
     fail_on_findings: bool,
+    min_confidence: str = "candidate",
 ) -> int:
     t0 = time.perf_counter()
     rs_files = _load_rust_sources(root)
@@ -1240,7 +1401,8 @@ def _run_audit_rust(
         else:
             print(str(exc), file=sys.stderr)
         return 2
-    ranked = tuple(rank_findings(findings))
+    ranked_list, filtered_out = filter_findings_by_confidence(rank_findings(findings), min_confidence)
+    ranked = tuple(ranked_list)
     advisory_budget = 250 if max_bytes is None else max_bytes
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
@@ -1253,6 +1415,9 @@ def _run_audit_rust(
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),
         "wall_ms": wall_ms,
+        "min_confidence": min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(ranked),
         "findings": [_finding_json(f) for f in ranked],
     }
     _emit_cli_output(output_format, payload, advisory, [])
@@ -1268,6 +1433,7 @@ def _run_pair_delta(
     output_format: str,
     fail_on_findings: bool,
     enable: Iterable[str] = (),
+    min_confidence: str = "candidate",
 ) -> int:
     if before_path.is_dir() != after_path.is_dir():
         raise AnalysisError("--before and --after must either both be files or both be directories.")
@@ -1278,6 +1444,7 @@ def _run_pair_delta(
             max_bytes=max_bytes,
             output_format=output_format,
             fail_on_findings=fail_on_findings,
+            min_confidence=min_confidence,
         )
     t0 = time.perf_counter()
     rel = after_path.name
@@ -1299,7 +1466,8 @@ def _run_pair_delta(
             {rel: pair_cache.load(rel, after_text)},
             findings=findings,
         )
-    ranked = tuple(rank_findings(findings))
+    ranked_list, filtered_out = filter_findings_by_confidence(rank_findings(findings), min_confidence)
+    ranked = tuple(ranked_list)
     advisory = format_advisory(ranked, max_bytes=advisory_budget) if ranked else ""
     wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
     payload: dict[str, Any] = {
@@ -1309,6 +1477,9 @@ def _run_pair_delta(
         "advisory_text": advisory,
         "advisory_utf8_bytes": len(advisory.encode("utf-8")),
         "wall_ms": wall_ms,
+        "min_confidence": min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(ranked),
         "findings": [_finding_json(f) for f in ranked],
         **delta_meta,
     }
@@ -1443,6 +1614,7 @@ def _run_monitored_pytest(
     enable: Iterable[str] = (),
     review: bool = False,
     review_model: str | None = None,
+    min_confidence: str = "candidate",
 ) -> int:
     shard_dir = runtime_dir.resolve()
     shard_dir.mkdir(parents=True, exist_ok=True)
@@ -1503,6 +1675,7 @@ def _run_monitored_pytest(
             source="run-pytest",
             review=review,
             review_model=review_model,
+            min_confidence=min_confidence,
         )
     except (AnalysisError, ReviewError, OSError) as exc:
         check_rc = _report_error(exc, output_format == "json")
@@ -1619,6 +1792,12 @@ def main_cli(argv: list[str] | None = None) -> int:
         help="Run Stage-2 LLM micro-triage (ANTHROPIC_API_KEY or claude CLI) only when Stage 1 emits findings",
     )
     parser.add_argument(
+        "--min-confidence",
+        choices=("candidate", "high"),
+        default="candidate",
+        help="Minimum confidence tier to emit (Two-Tier Audit Mode: 'candidate' default or 'high')",
+    )
+    parser.add_argument(
         "--review-model",
         type=str,
         default=None,
@@ -1636,6 +1815,20 @@ def main_cli(argv: list[str] | None = None) -> int:
         type=Path,
         metavar="JSON",
         help="Check named signer/role obligations during an Anchor or Solidity audit",
+    )
+    parser.add_argument(
+        "--check-openapi",
+        type=Path,
+        default=None,
+        metavar="SPEC",
+        help="Zero-boot static comparison of a committed OpenAPI JSON/YAML spec against Python routes under --root",
+    )
+    parser.add_argument(
+        "--check-anchor-idl",
+        type=Path,
+        default=None,
+        metavar="IDL",
+        help="Zero-boot static comparison of a committed Anchor idl.json against TS/JS/Rust clients under --root",
     )
     parser.add_argument(
         "--qualify-foundry",
@@ -1713,6 +1906,8 @@ def main_cli(argv: list[str] | None = None) -> int:
         or args.fork_diff
         or args.audit_anchor
         or args.audit_rust
+        or args.check_openapi is not None
+        or args.check_anchor_idl is not None
         or args.qualify_foundry
         or (args.before is not None and args.after is not None)
         or (args.write_path and args.candidate_file is not None)
@@ -1746,6 +1941,7 @@ def main_cli(argv: list[str] | None = None) -> int:
                 output_format=output_format,
                 fail_on_findings=args.fail_on_findings,
                 enable=args.enable,
+                min_confidence=args.min_confidence,
             )
 
         root = args.root.resolve()
@@ -1761,6 +1957,7 @@ def main_cli(argv: list[str] | None = None) -> int:
                 max_bytes=args.max_bytes,
                 output_format=output_format,
                 fail_on_findings=args.fail_on_findings,
+                min_confidence=args.min_confidence,
             )
         if args.audit_solidity:
             if not root.exists():
@@ -1771,6 +1968,25 @@ def main_cli(argv: list[str] | None = None) -> int:
                 max_bytes=args.max_bytes,
                 output_format=output_format,
                 fail_on_findings=args.fail_on_findings,
+                min_confidence=args.min_confidence,
+            )
+        if args.check_openapi is not None:
+            return _run_check_openapi(
+                spec_path=args.check_openapi.resolve(),
+                root=root,
+                max_bytes=args.max_bytes,
+                output_format=output_format,
+                fail_on_findings=args.fail_on_findings,
+                min_confidence=args.min_confidence,
+            )
+        if args.check_anchor_idl is not None:
+            return _run_check_anchor_idl(
+                idl_path=args.check_anchor_idl.resolve(),
+                root=root,
+                max_bytes=args.max_bytes,
+                output_format=output_format,
+                fail_on_findings=args.fail_on_findings,
+                min_confidence=args.min_confidence,
             )
         if args.audit_anchor:
             if not root.exists():
@@ -1781,6 +1997,7 @@ def main_cli(argv: list[str] | None = None) -> int:
                 max_bytes=args.max_bytes,
                 output_format=output_format,
                 fail_on_findings=args.fail_on_findings,
+                min_confidence=args.min_confidence,
             )
         if args.audit_rust:
             if not root.exists():
@@ -1790,6 +2007,7 @@ def main_cli(argv: list[str] | None = None) -> int:
                 max_bytes=args.max_bytes,
                 output_format=output_format,
                 fail_on_findings=args.fail_on_findings,
+                min_confidence=args.min_confidence,
             )
         if not root.is_dir():
             raise AnalysisError(f"Workspace root is not a directory: {root}")
@@ -1804,6 +2022,7 @@ def main_cli(argv: list[str] | None = None) -> int:
                 fail_on_findings=args.fail_on_findings,
                 review=args.review,
                 review_model=args.review_model,
+                min_confidence=args.min_confidence,
             )
 
         if args.run_pytest or args.check_git or args.check_merge:
@@ -1828,6 +2047,7 @@ def main_cli(argv: list[str] | None = None) -> int:
                 "enable": args.enable,
                 "review": args.review,
                 "review_model": args.review_model,
+                "min_confidence": args.min_confidence,
             }
             if args.run_pytest:
                 return _run_monitored_pytest(pytest_args=args.pytest_args, **kwargs)
@@ -1851,10 +2071,17 @@ def main_cli(argv: list[str] | None = None) -> int:
             opened=session.open_obligations(),
             discharged=(),
         )
+        filtered_ranked_list, filtered_out = filter_findings_by_confidence(
+            res.ranked_findings, args.min_confidence
+        )
+        filtered_ranked = tuple(filtered_ranked_list)
         review_result: ReviewResult | None = None
-        advisory_text = res.advisory_text
-        failing = bool(res.ranked_findings)
-        if args.review and res.ranked_findings:
+        advisory_budget = 250 if args.max_bytes is None else args.max_bytes
+        advisory_text = (
+            format_advisory(filtered_ranked, max_bytes=advisory_budget) if filtered_ranked else ""
+        )
+        failing = bool(filtered_ranked)
+        if args.review and filtered_ranked:
             after_sources = {**files, args.write_path: new_text}
 
             def _candidate_anchor(finding: Finding) -> str:
@@ -1863,7 +2090,7 @@ def main_cli(argv: list[str] | None = None) -> int:
                 return enclosing_function(facts, finding.start_line)
 
             review_result = review_findings(
-                findings=res.ranked_findings,
+                findings=filtered_ranked,
                 anchor_for=_candidate_anchor,
                 after_sources=after_sources,
                 diff_text=unified_diff_for_pair(args.write_path, files.get(args.write_path), new_text),
@@ -1888,7 +2115,10 @@ def main_cli(argv: list[str] | None = None) -> int:
         "advisory_text": advisory_text,
         "advisory_utf8_bytes": len(advisory_text.encode("utf-8")),
         "wall_ms": round(res.wall_seconds * 1000.0, 3),
-        "findings": [_finding_json(f) for f in res.ranked_findings],
+        "min_confidence": args.min_confidence,
+        "filtered_out_findings_count": filtered_out,
+        "confidence_counts": confidence_tier_counts(filtered_ranked),
+        "findings": [_finding_json(f) for f in filtered_ranked],
         "actual_delta": actual_delta,
     }
     if review_result is not None:

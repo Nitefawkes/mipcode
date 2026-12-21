@@ -668,3 +668,430 @@ def format_review_advisory(advisory: str, review: ReviewResult) -> str:
     if not advisory:
         return f"[mip-delta:review {review.verdict}] {review.reason}"
     return f"{advisory}\n[mip-delta:review {review.verdict}] {review.reason}"
+
+
+# ---------------------------------------------------------------------------
+# Track R1: Cold-Audit Bounded Two-Stage Micro-Triage
+# ---------------------------------------------------------------------------
+
+FP_ROOT_CAUSE_TAGS: tuple[str, ...] = (
+    "alt_auth_barrier",
+    "solidity_constant_or_immutable",
+    "inline_assembly_or_delegatecall",
+    "intentional_state_sync_deferral",
+    "external_base_consumer",
+    "unexercised_dead_param",
+    "interface_parity_param",
+    "intentional_policy_wrapper",
+    "dynamic_read_or_reflection",
+    "snapshot_truncation",
+    "parser_or_ast_misresolution",
+    "other",
+)
+
+MAX_COLD_SNIPPETS = 12
+MAX_COLD_PROMPT_CHARS = 18_000
+
+COLD_TRIAGE_SYSTEM_PROMPT = """You are a strict Stage-2 micro-triage reviewer for cold-snapshot static audit findings from `mipcode` (Python, Solidity, Rust/Anchor).
+Given a single Stage-1 finding and bounded localized code snippets around the flagged site (plus optional callee/sibling context), decide whether the finding should be prioritized for deep verification/drafting or suppressed as a false alarm:
+- `confirm_omission`: Concrete evidence in the provided source shows a real bug (e.g., parameter accepted and silently dropped before calling the callee, dead `self.<param>` store with clear broken behavior, missing security guard/modifier with real unauthorized path, or wrong rounding polarity).
+- `review_worthy`: Plausible bug or insufficient context in the bounded snippet to prove benignness; needs full repository / cross-file verification before drafting or dismissing.
+- `suppress_false_alarm`: Code in the provided snippet clearly proves the finding is benign/intentional/false (e.g., parameter read dynamically via `locals()`/`getattr`/`**kwargs`, deliberate fixed-policy wrapper with documented intent, interface/ABC parity signature, alternative authorization guard on the same path, Solidity constant/immutable used by assembly/inheritance, or intentional state-sync deferral).
+
+When returning `suppress_false_alarm`, set `fp_root_cause_hint` to the best-matching controlled tag; otherwise set `fp_root_cause_hint` to `""`.
+Keep `reason` concise (<= 280 chars), grounded strictly in the provided lines."""
+
+COLD_TRIAGE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "verdict": {
+            "type": "string",
+            "enum": ["confirm_omission", "review_worthy", "suppress_false_alarm"],
+        },
+        "fp_root_cause_hint": {
+            "type": "string",
+            "enum": ["", *FP_ROOT_CAUSE_TAGS],
+        },
+        "reason": {
+            "type": "string",
+            "description": "Concise factual justification grounded in the provided code (<= 280 chars).",
+        },
+    },
+    "required": ["verdict", "fp_root_cause_hint", "reason"],
+    "additionalProperties": False,
+}
+
+_VERDICT_PRIORITY = {
+    "confirm_omission": 0,
+    "review_worthy": 1,
+    "suppress_false_alarm": 2,
+}
+_CONFIDENCE_PRIORITY = {"high": 0, "medium": 1, "candidate": 2, "low": 3}
+
+
+@dataclass(frozen=True)
+class MicroTriageItem:
+    """Single candidate verdict from bounded Stage-2 cold-audit micro-triage."""
+
+    candidate_id: str
+    detector: str
+    symbol: str
+    path: str
+    confidence: str
+    verdict: str
+    fp_root_cause_hint: str
+    reason: str
+    backend: str
+    model: str
+    wall_ms: float
+    cost_usd: float | None = None
+    error: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "candidate_id": self.candidate_id,
+            "detector": self.detector,
+            "symbol": self.symbol,
+            "path": self.path,
+            "confidence": self.confidence,
+            "verdict": self.verdict,
+            "fp_root_cause_hint": self.fp_root_cause_hint,
+            "reason": self.reason,
+            "backend": self.backend,
+            "model": self.model,
+            "wall_ms": self.wall_ms,
+        }
+        if self.cost_usd is not None:
+            out["cost_usd"] = self.cost_usd
+        if self.error:
+            out["error"] = self.error
+        return out
+
+
+@dataclass(frozen=True)
+class MicroTriageBatchResult:
+    """Prioritized batch outcome across cold-audit candidates."""
+
+    items: tuple[MicroTriageItem, ...]
+    counts_by_verdict: dict[str, int]
+    total_cost_usd: float
+    total_wall_ms: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "items": [it.to_dict() for it in self.items],
+            "counts_by_verdict": dict(self.counts_by_verdict),
+            "total_cost_usd": round(self.total_cost_usd, 6),
+            "total_wall_ms": round(self.total_wall_ms, 3),
+        }
+
+
+def format_cold_triage_prompt(
+    *,
+    detector: str,
+    symbol: str,
+    path: str,
+    start_line: int,
+    confidence: str,
+    evidence: str,
+    snippets: Iterable[Mapping[str, Any]] = (),
+    repository: str = "",
+) -> str:
+    """Format a strictly bounded prompt (`<= 12` snippets, `<= 3200` chars each, `<= 18000` chars total)."""
+    parts = [
+        f"Repository: {repository or '(local)'}",
+        f"Finding: [{detector}] confidence={confidence} symbol={symbol} location={path}:{start_line}",
+        f"Evidence: {evidence[:1200]}",
+        "",
+        "=== BOUNDED SOURCE SNIPPETS ===",
+    ]
+    used = sum(len(p) + 1 for p in parts)
+    count = 0
+    for snip in snippets:
+        if count >= MAX_COLD_SNIPPETS:
+            break
+        label = str(snip.get("label") or snip.get("path") or f"snippet_{count + 1}")
+        code = str(snip.get("code") or "")
+        if len(code) > MAX_SNIPPET_CHARS:
+            code = code[:MAX_SNIPPET_CHARS] + "\n... [snippet truncated]"
+        block = f"--- {label} ---\n{code}"
+        remaining = MAX_COLD_PROMPT_CHARS - used
+        if remaining <= 120:
+            break
+        if len(block) > remaining:
+            block = block[: remaining - 24] + "\n... [prompt capped]"
+        parts.append(block)
+        used += len(block) + 1
+        count += 1
+    if count == 0:
+        parts.append("(no source snippets available — mark review_worthy)")
+    return "\n".join(parts)[:MAX_COLD_PROMPT_CHARS]
+
+
+def _validate_cold_structured(data: Any) -> tuple[str, str, str]:
+    if not isinstance(data, dict):
+        raise ReviewError(f"Expected JSON object from cold triage, got {type(data).__name__}")
+    verdict = str(data.get("verdict") or "")
+    if verdict not in _VERDICT_PRIORITY:
+        raise ReviewError(f"Invalid cold triage verdict: {verdict!r}")
+    hint = str(data.get("fp_root_cause_hint") or "").strip()
+    if verdict != "suppress_false_alarm":
+        hint = ""
+    elif hint not in FP_ROOT_CAUSE_TAGS:
+        hint = "other"
+    reason = str(data.get("reason") or "").strip()
+    if not reason:
+        raise ReviewError("Cold triage response missing non-empty 'reason'")
+    return verdict, hint, reason[:280]
+
+
+def _call_cold_anthropic_api(
+    prompt: str, *, api_key: str, model: str, timeout_s: float
+) -> tuple[dict[str, Any], str, str, float | None]:
+    body = json.dumps(
+        {
+            "model": model,
+            "max_tokens": 350,
+            "system": COLD_TRIAGE_SYSTEM_PROMPT,
+            "messages": [{"role": "user", "content": prompt}],
+            "tools": [
+                {
+                    "name": "submit_cold_triage",
+                    "description": "Record bounded cold-audit micro-triage verdict.",
+                    "input_schema": COLD_TRIAGE_SCHEMA,
+                }
+            ],
+            "tool_choice": {"type": "tool", "name": "submit_cold_triage"},
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        os.environ.get("MIPDELTA_ANTHROPIC_URL", "https://api.anthropic.com/v1/messages"),
+        data=body,
+        method="POST",
+        headers={
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        raise ReviewError(f"Anthropic cold-triage API HTTP {exc.code}: {detail}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ReviewError(f"Anthropic cold-triage API request failed: {exc}") from exc
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ReviewError(f"Invalid JSON from Anthropic cold-triage API: {exc}") from exc
+    tool_input = None
+    for block in payload.get("content") or []:
+        if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "submit_cold_triage":
+            tool_input = block.get("input")
+            break
+    if not isinstance(tool_input, dict):
+        raise ReviewError("Anthropic cold-triage response missing submit_cold_triage tool output")
+    cost = _estimate_haiku_cost(payload.get("usage") or {})
+    return tool_input, "anthropic_api", str(payload.get("model") or model), cost
+
+
+def _call_cold_claude_cli(
+    prompt: str, *, claude_exe: str, model: str, timeout_s: float
+) -> tuple[dict[str, Any], str, str, float | None]:
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            proc = subprocess.run(
+                [
+                    claude_exe,
+                    "-p",
+                    "--model",
+                    model,
+                    "--tools",
+                    "",
+                    "--disable-slash-commands",
+                    "--no-session-persistence",
+                    "--setting-sources",
+                    "",
+                    "--system-prompt",
+                    COLD_TRIAGE_SYSTEM_PROMPT,
+                    "--output-format",
+                    "json",
+                    "--json-schema",
+                    json.dumps(COLD_TRIAGE_SCHEMA),
+                ],
+                input=prompt,
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+                cwd=td,
+                timeout=timeout_s,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ReviewError(f"claude CLI cold triage failed: {exc}") from exc
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()[:300]
+        raise ReviewError(f"claude CLI exited with status {proc.returncode}: {detail}")
+    try:
+        payload = json.loads(proc.stdout)
+        structured = payload.get("structured_output")
+        if not isinstance(structured, dict):
+            structured = json.loads(payload["result"])
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise ReviewError(f"Cannot parse claude CLI cold-triage output: {exc}") from exc
+    cost_val = payload.get("total_cost_usd")
+    cost = round(float(cost_val), 6) if isinstance(cost_val, (int, float)) else None
+    used_model = next(iter((payload.get("modelUsage") or {}).keys()), model)
+    return structured, "claude_cli", used_model, cost
+
+
+def micro_triage_candidate(
+    *,
+    candidate_id: str,
+    detector: str,
+    symbol: str,
+    path: str,
+    start_line: int,
+    confidence: str,
+    evidence: str,
+    snippets: Iterable[Mapping[str, Any]] = (),
+    repository: str = "",
+    model: str | None = None,
+    timeout_s: float = 45.0,
+    transport: Callable[[str, str, str], dict[str, Any]] | None = None,
+) -> MicroTriageItem:
+    """Evaluate one cold-audit candidate with a bounded micro-model call."""
+    t0 = time.perf_counter()
+    prompt = format_cold_triage_prompt(
+        detector=detector,
+        symbol=symbol,
+        path=path,
+        start_line=start_line,
+        confidence=confidence,
+        evidence=evidence,
+        snippets=snippets,
+        repository=repository,
+    )
+    chosen_model = model or os.environ.get("MIPDELTA_REVIEW_MODEL")
+    if transport is not None:
+        eff_model = chosen_model or DEFAULT_CLI_MODEL
+        raw = transport(COLD_TRIAGE_SYSTEM_PROMPT, prompt, eff_model)
+        backend = str(raw.get("_backend") or "transport")
+        used_model = str(raw.get("_model") or eff_model)
+        cost_raw = raw.get("_cost_usd")
+        cost = round(float(cost_raw), 6) if isinstance(cost_raw, (int, float)) else None
+        structured = raw
+    else:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        if api_key:
+            structured, backend, used_model, cost = _call_cold_anthropic_api(
+                prompt,
+                api_key=api_key,
+                model=chosen_model or DEFAULT_API_MODEL,
+                timeout_s=timeout_s,
+            )
+        else:
+            claude_exe = shutil.which("claude")
+            if not claude_exe:
+                raise ReviewError(
+                    "micro_triage_candidate requires ANTHROPIC_API_KEY or an authenticated `claude` CLI on PATH."
+                )
+            structured, backend, used_model, cost = _call_cold_claude_cli(
+                prompt,
+                claude_exe=claude_exe,
+                model=chosen_model or DEFAULT_CLI_MODEL,
+                timeout_s=timeout_s,
+            )
+    verdict, hint, reason = _validate_cold_structured(structured)
+    return MicroTriageItem(
+        candidate_id=candidate_id,
+        detector=detector,
+        symbol=symbol,
+        path=path,
+        confidence=confidence,
+        verdict=verdict,
+        fp_root_cause_hint=hint,
+        reason=reason,
+        backend=backend,
+        model=used_model,
+        wall_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+        cost_usd=cost,
+    )
+
+
+def micro_triage_batch(
+    candidates: Iterable[Mapping[str, Any]],
+    *,
+    model: str | None = None,
+    timeout_s: float = 45.0,
+    transport: Callable[[str, str, str], dict[str, Any]] | None = None,
+) -> MicroTriageBatchResult:
+    """Run bounded Stage-2 micro-triage across candidates, fail-open per item, prioritized by verdict."""
+    items: list[MicroTriageItem] = []
+    counts = {"confirm_omission": 0, "review_worthy": 0, "suppress_false_alarm": 0}
+    total_cost = 0.0
+    t_batch = time.perf_counter()
+    for cand in candidates:
+        cid = str(cand.get("candidate_id") or "")
+        detector = str(cand.get("detector") or "unknown")
+        symbol = str(cand.get("symbol") or "")
+        path = str(cand.get("path") or "")
+        confidence = str(cand.get("confidence") or "candidate")
+        start_line = int(cand.get("start_line") or 1)
+        evidence = str(cand.get("evidence") or "")
+        if isinstance(cand.get("evidence"), (list, tuple)):
+            evidence = "; ".join(str(x) for x in cand["evidence"])
+        snippets = cand.get("snippets") or ()
+        repository = str(cand.get("repository") or "")
+        t_item = time.perf_counter()
+        try:
+            item = micro_triage_candidate(
+                candidate_id=cid,
+                detector=detector,
+                symbol=symbol,
+                path=path,
+                start_line=start_line,
+                confidence=confidence,
+                evidence=evidence,
+                snippets=snippets,
+                repository=repository,
+                model=model,
+                timeout_s=timeout_s,
+                transport=transport,
+            )
+        except Exception as exc:  # noqa: BLE001 - fail-open per candidate
+            item = MicroTriageItem(
+                candidate_id=cid,
+                detector=detector,
+                symbol=symbol,
+                path=path,
+                confidence=confidence,
+                verdict="review_worthy",
+                fp_root_cause_hint="",
+                reason=f"Micro-triage failed open; manual source review required ({str(exc)[:180]})",
+                backend="error_fail_open",
+                model=model or DEFAULT_CLI_MODEL,
+                wall_ms=round((time.perf_counter() - t_item) * 1000.0, 3),
+                cost_usd=None,
+                error=str(exc)[:300],
+            )
+        items.append(item)
+        counts[item.verdict] = counts.get(item.verdict, 0) + 1
+        if item.cost_usd is not None:
+            total_cost += item.cost_usd
+    items.sort(
+        key=lambda it: (
+            _VERDICT_PRIORITY.get(it.verdict, 9),
+            _CONFIDENCE_PRIORITY.get(it.confidence, 9),
+            it.detector,
+            it.candidate_id,
+        )
+    )
+    return MicroTriageBatchResult(
+        items=tuple(items),
+        counts_by_verdict=counts,
+        total_cost_usd=round(total_cost, 6),
+        total_wall_ms=round((time.perf_counter() - t_batch) * 1000.0, 3),
+    )

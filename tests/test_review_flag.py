@@ -203,3 +203,139 @@ def test_format_review_prompt_bounds_and_includes_snippet():
 def test_review_empty_findings_rejected():
     with pytest.raises(ValueError, match="non-empty"):
         review_findings(findings=[], anchor_for=lambda _f: "", after_sources={}, diff_text="")
+
+
+def test_cold_triage_prompt_enforces_snippet_and_char_caps():
+    from mipdelta.review import (
+        MAX_COLD_PROMPT_CHARS,
+        MAX_COLD_SNIPPETS,
+        format_cold_triage_prompt,
+    )
+
+    snippets = [
+        {"label": f"pkg/f{i}.py:1-200", "code": "x = 1\n" * 900}
+        for i in range(MAX_COLD_SNIPPETS + 5)
+    ]
+    prompt = format_cold_triage_prompt(
+        detector="delegating_wrapper_review",
+        symbol="wrap",
+        path="pkg/f0.py",
+        start_line=10,
+        confidence="high",
+        evidence="wrap drops timeout",
+        snippets=snippets,
+        repository="org/repo",
+    )
+    assert len(prompt) <= MAX_COLD_PROMPT_CHARS
+    assert prompt.count("--- pkg/f") <= MAX_COLD_SNIPPETS
+
+
+def test_micro_triage_candidate_suppress_and_hint_normalization():
+    from mipdelta.review import micro_triage_candidate
+
+    def fake_transport(_sys, prompt, model):
+        assert "delegating_wrapper_review" in prompt
+        assert model == "haiku"
+        return {
+            "verdict": "suppress_false_alarm",
+            "fp_root_cause_hint": "not_a_real_tag",
+            "reason": "Fixed-policy helper intentionally pins timeout=30.",
+            "_cost_usd": 0.0021,
+        }
+
+    item = micro_triage_candidate(
+        candidate_id="cand_1",
+        detector="delegating_wrapper_review",
+        symbol="fast_get",
+        path="client.py",
+        start_line=12,
+        confidence="candidate",
+        evidence="drops timeout",
+        snippets=[{"label": "client.py:1-20", "code": "def fast_get(url): return get(url, timeout=30)"}],
+        model="haiku",
+        transport=fake_transport,
+    )
+    assert item.verdict == "suppress_false_alarm"
+    assert item.fp_root_cause_hint == "other"
+    assert item.cost_usd == pytest.approx(0.0021)
+
+
+def test_micro_triage_candidate_clears_hint_when_not_suppressing():
+    from mipdelta.review import micro_triage_candidate
+
+    item = micro_triage_candidate(
+        candidate_id="cand_2",
+        detector="delegating_wrapper_review",
+        symbol="send",
+        path="client.py",
+        start_line=4,
+        confidence="high",
+        evidence="drops retries",
+        snippets=[{"label": "client.py:1-10", "code": "def send(x, retries=3): return _send(x)"}],
+        transport=lambda _s, _p, _m: {
+            "verdict": "confirm_omission",
+            "fp_root_cause_hint": "interface_parity_param",
+            "reason": "retries parameter silently dropped.",
+        },
+    )
+    assert item.verdict == "confirm_omission"
+    assert item.fp_root_cause_hint == ""
+
+
+def test_micro_triage_batch_prioritizes_and_fails_open():
+    from mipdelta.review import micro_triage_batch
+
+    responses = {
+        "cand_sup": {"verdict": "suppress_false_alarm", "fp_root_cause_hint": "alt_auth_barrier", "reason": "Inline auth check.", "_cost_usd": 0.001},
+        "cand_rw_cand": {"verdict": "review_worthy", "fp_root_cause_hint": "", "reason": "Needs callee file.", "_cost_usd": 0.002},
+        "cand_rw_high": {"verdict": "review_worthy", "fp_root_cause_hint": "", "reason": "High tier check.", "_cost_usd": 0.003},
+        "cand_tp": {"verdict": "confirm_omission", "fp_root_cause_hint": "", "reason": "Real drop.", "_cost_usd": 0.004},
+    }
+
+    def fake_transport(_sys, prompt, _model):
+        if "cand_boom_marker" in prompt:
+            raise RuntimeError("simulated timeout")
+        for key, resp in responses.items():
+            if key in prompt:
+                return resp
+        raise AssertionError(prompt)
+
+    batch = micro_triage_batch(
+        [
+            {"candidate_id": "cand_sup", "detector": "sibling_guard_asymmetry", "symbol": "f1", "path": "a.py", "confidence": "candidate", "evidence": "cand_sup"},
+            {"candidate_id": "cand_rw_cand", "detector": "parameter_sink_review", "symbol": "f2", "path": "b.py", "confidence": "candidate", "evidence": "cand_rw_cand"},
+            {"candidate_id": "cand_boom", "detector": "parameter_sink_review", "symbol": "f3", "path": "c.py", "confidence": "high", "evidence": "cand_boom_marker"},
+            {"candidate_id": "cand_rw_high", "detector": "delegating_wrapper_review", "symbol": "f4", "path": "d.py", "confidence": "high", "evidence": "cand_rw_high"},
+            {"candidate_id": "cand_tp", "detector": "delegating_wrapper_review", "symbol": "f5", "path": "e.py", "confidence": "high", "evidence": "cand_tp"},
+        ],
+        transport=fake_transport,
+    )
+    assert [it.candidate_id for it in batch.items] == [
+        "cand_tp",
+        "cand_rw_high",
+        "cand_boom",
+        "cand_rw_cand",
+        "cand_sup",
+    ]
+    assert batch.counts_by_verdict == {"confirm_omission": 1, "review_worthy": 3, "suppress_false_alarm": 1}
+    assert batch.total_cost_usd == pytest.approx(0.01)
+    boom_item = next(it for it in batch.items if it.candidate_id == "cand_boom")
+    assert boom_item.backend == "error_fail_open"
+    assert boom_item.error and "simulated timeout" in boom_item.error
+    d = batch.to_dict()
+    assert len(d["items"]) == 5
+
+
+def test_micro_triage_empty_snippets_still_builds_valid_prompt():
+    from mipdelta.review import format_cold_triage_prompt
+
+    prompt = format_cold_triage_prompt(
+        detector="state_sink_review",
+        symbol="Vault._X",
+        path="Vault.sol",
+        start_line=5,
+        confidence="candidate",
+        evidence="unused",
+        snippets=[],
+    )
+    assert "no source snippets available" in prompt

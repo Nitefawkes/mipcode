@@ -3360,3 +3360,56 @@ def test_sprint8_python_and_solidity_precision_controls():
         if not res["passed"]:
             failures.append(res)
     assert not failures, f"Sprint 8 Golden Corpus failures: {failures}"
+
+
+def test_track_r4_confidence_calibration_and_two_tier_audit_mode(tmp_path, capsys):
+    from mipdelta.cli import main_cli
+    from mipdelta.delta import confidence_tier_counts, filter_findings_by_confidence
+    from mipdelta.solidity import audit_solidity_workspace
+    from mipdelta.solidity_fork import analyze_solidity_fork_diff
+
+    # Cold single-snapshot Solidity rules are calibrated to `candidate`, while vault_rounding stays `high`
+    cold_sol = (
+        "pragma solidity ^0.8.20;\n"
+        "contract Vault {\n"
+        "    uint256 private constant _DEAD = 1;\n"
+        "    function convertToShares(uint256 a, uint256 s) external pure returns (uint256) {\n"
+        "        return mulDiv(a, s, 1e18, Rounding.Ceil);\n"
+        "    }\n"
+        "    function previewDeposit(uint256 a, uint256 s) external pure returns (uint256) {\n"
+        "        return mulDiv(a, s, 1e18, Rounding.Ceil);\n"
+        "    }\n"
+        "}\n"
+    )
+    sol_hits = audit_solidity_workspace({"Vault.sol": cold_sol})
+    by_det = {f.detector: f for f in sol_hits}
+    assert by_det["state_sink_review"].confidence == "candidate"
+    assert by_det["vault_rounding_asymmetry"].confidence == "high"
+
+    kept_high, filtered_out = filter_findings_by_confidence(sol_hits, "high")
+    assert filtered_out == 1
+    assert len(kept_high) == 2
+    assert all(f.detector == "vault_rounding_asymmetry" and f.confidence == "high" for f in kept_high)
+    assert confidence_tier_counts(sol_hits) == {"high": 2, "medium": 0, "candidate": 1, "low": 0}
+
+    # Differential fork-diff findings remain `high`
+    up = "pragma solidity ^0.8.20;\ncontract C { uint256 public total; modifier onlyOwner() { require(msg.sender == address(1)); _; } function sweep(uint256 a) external onlyOwner { total -= a; } }\n"
+    fk = "pragma solidity ^0.8.20;\ncontract C { uint256 public total; modifier onlyOwner() { require(msg.sender == address(1)); _; } function sweep(uint256 a) external { total -= a; } }\n"
+    fork_hits, _ = analyze_solidity_fork_diff({"C.sol": up}, {"C.sol": fk}, include_non_prod=True)
+    assert fork_hits and all(f.confidence == "high" for f in fork_hits)
+
+    # CLI --min-confidence high exits 1 when a high-confidence finding exists
+    vpath = tmp_path / "Vault.sol"
+    vpath.write_text(cold_sol, encoding="utf-8")
+    capsys.readouterr()
+    rc = main_cli(
+        ["--audit-solidity", "--root", str(vpath), "--min-confidence", "high", "--fail-on-findings", "--json"]
+    )
+    assert rc == 1
+    import json
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["min_confidence"] == "high"
+    assert payload["filtered_out_findings_count"] == 1
+    assert len(payload["findings"]) == 2
+    assert all(f["detector"] == "vault_rounding_asymmetry" for f in payload["findings"])

@@ -455,6 +455,362 @@ def build_index(root, builder=None):
         return json.loads(out.read_bytes())
 
 
+# ---------------------------------------------------------------------------
+# Track R3: Zero-Boot Static OpenAPI-vs-Python Route Comparator
+# ---------------------------------------------------------------------------
+
+_FASTAPI_DECORATOR_METHODS = frozenset({"get", "post", "put", "delete", "patch", "options", "head", "trace"})
+_IGNORED_HANDLER_PARAM_TYPES = frozenset(
+    {"Request", "Response", "BackgroundTasks", "WebSocket", "HTTPConnection"}
+)
+
+
+def load_openapi_document(spec_path: Path) -> dict:
+    """Load an OpenAPI JSON or YAML document without booting FastAPI."""
+    raw = spec_path.read_bytes()
+    if spec_path.suffix.lower() == ".json":
+        doc = json.loads(raw.decode("utf-8"))
+    else:
+        doc = _load_spec_document(spec_path)
+    if not isinstance(doc, dict) or not isinstance(doc.get("paths"), dict):
+        raise Unsupported(f"Not a valid OpenAPI document (missing 'paths' object): {spec_path}")
+    return doc
+
+
+def _ast_annotation_name(node: ast.AST | None) -> str | None:
+    if node is None:
+        return None
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    if isinstance(node, ast.Subscript):
+        base = _ast_annotation_name(node.value)
+        if base == "Annotated" and isinstance(node.slice, ast.Tuple) and node.slice.elts:
+            return _ast_annotation_name(node.slice.elts[0])
+        if base == "Optional":
+            return _ast_annotation_name(node.slice)
+        return base
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        left = _ast_annotation_name(node.left)
+        right = _ast_annotation_name(node.right)
+        parts = [p for p in (left, right) if p and p != "None"]
+        return parts[0] if len(parts) == 1 else None
+    return None
+
+
+def _ast_is_depends_or_ignored_default(default_node: ast.AST | None) -> tuple[bool, str | None]:
+    if not isinstance(default_node, ast.Call):
+        return False, None
+    fn_name = _ast_annotation_name(default_node.func)
+    if fn_name in {"Depends", "Security", "Body", "Form", "File", "Header", "Cookie"}:
+        return True, None
+    if fn_name in {"Query", "Path"}:
+        alias: str | None = None
+        for kw in default_node.keywords:
+            if kw.arg == "alias" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                alias = kw.value.value
+                break
+        return False, alias
+    return False, None
+
+
+def _ast_default_is_required(default_node: ast.AST | None) -> bool:
+    if default_node is None:
+        return True
+    if isinstance(default_node, ast.Constant) and default_node.value is Ellipsis:
+        return True
+    if isinstance(default_node, ast.Call):
+        fn_name = _ast_annotation_name(default_node.func)
+        if fn_name in {"Query", "Path"}:
+            if not default_node.args:
+                return not any(kw.arg == "default" for kw in default_node.keywords)
+            return isinstance(default_node.args[0], ast.Constant) and default_node.args[0].value is Ellipsis
+    return False
+
+
+def _join_route_prefix(prefix: str, path: str) -> str:
+    p = (prefix or "").rstrip("/")
+    s = (path or "").strip()
+    if not s:
+        return p or "/"
+    if not s.startswith("/"):
+        s = "/" + s
+    joined = (p + s) if p else s
+    if len(joined) > 1:
+        joined = joined.rstrip("/")
+    return joined
+
+
+def _extract_handler_params(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> dict:
+    args = fn.args
+    pos_args = list(args.posonlyargs) + list(args.args)
+    pos_defaults = [None] * (len(pos_args) - len(args.defaults)) + list(args.defaults)
+    kw_args = list(args.kwonlyargs)
+    kw_defaults = list(args.kw_defaults)
+
+    params: dict[str, dict] = {}
+    has_opaque_container = args.kwarg is not None
+    for idx, (arg, default) in enumerate(zip(pos_args + kw_args, pos_defaults + kw_defaults)):
+        name = arg.arg
+        if idx == 0 and name in {"self", "cls"}:
+            continue
+        ann = _ast_annotation_name(arg.annotation)
+        if ann in _IGNORED_HANDLER_PARAM_TYPES:
+            if ann in {"Request", "HTTPConnection"}:
+                has_opaque_container = True
+            continue
+        is_non_query_dep, alias = _ast_is_depends_or_ignored_default(default)
+        if is_non_query_dep:
+            has_opaque_container = True
+            continue
+        wire_name = alias or name
+        py_type = {"str": "string", "int": "integer", "float": "number", "bool": "boolean"}.get(ann or "", None)
+        params[wire_name] = {
+            "python_name": name,
+            "required": _ast_default_is_required(default),
+            "type": py_type,
+        }
+    return {"params": params, "has_opaque_container": has_opaque_container}
+
+
+def extract_python_route_handlers(py_files: dict[str, str]) -> dict:
+    """Statically extract FastAPI/APIRouter/Flask route decorators using stdlib AST (zero app boot)."""
+    router_prefixes: dict[tuple[str, str], str] = {}
+    included_prefixes: dict[str, str] = {}
+    opaque_prefixes: list[dict] = []
+    routes: list[dict] = []
+
+    trees: dict[str, ast.Module] = {}
+    for path, src in sorted(py_files.items()):
+        try:
+            trees[path] = ast.parse(src, filename=path)
+        except SyntaxError:
+            continue
+
+    for path, tree in trees.items():
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                target = node.targets[0].id
+                if isinstance(node.value, ast.Call) and _ast_annotation_name(node.value.func) == "APIRouter":
+                    prefix_val = ""
+                    is_opaque = False
+                    for kw in node.value.keywords:
+                        if kw.arg == "prefix":
+                            if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                                prefix_val = kw.value.value
+                            else:
+                                is_opaque = True
+                                opaque_prefixes.append(
+                                    {"file": path, "line": node.lineno, "router": target, "reason": "non-literal APIRouter prefix"}
+                                )
+                    if not is_opaque:
+                        router_prefixes[(path, target)] = prefix_val
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "include_router":
+                if node.args:
+                    rname = _ast_annotation_name(node.args[0])
+                    if rname:
+                        for kw in node.keywords:
+                            if kw.arg == "prefix":
+                                if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                                    included_prefixes[rname] = kw.value.value
+                                else:
+                                    opaque_prefixes.append(
+                                        {"file": path, "line": node.lineno, "router": rname, "reason": "non-literal include_router prefix"}
+                                    )
+
+    for path, tree in trees.items():
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for dec in node.decorator_list:
+                if not isinstance(dec, ast.Call) or not isinstance(dec.func, ast.Attribute):
+                    continue
+                attr = dec.func.attr.lower()
+                if attr not in _FASTAPI_DECORATOR_METHODS and attr != "route":
+                    continue
+                if not dec.args or not isinstance(dec.args[0], ast.Constant) or not isinstance(dec.args[0].value, str):
+                    continue
+                sub_path = dec.args[0].value
+                router_var = _ast_annotation_name(dec.func.value) or ""
+                if attr == "route":
+                    methods = ["GET"]
+                    for kw in dec.keywords:
+                        if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple, ast.Set)):
+                            lits = [
+                                elt.value.upper()
+                                for elt in kw.value.elts
+                                if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                            ]
+                            if lits:
+                                methods = lits
+                else:
+                    methods = [attr.upper()]
+
+                include_in_schema = True
+                for kw in dec.keywords:
+                    if kw.arg == "include_in_schema" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
+                        include_in_schema = False
+
+                local_prefix = router_prefixes.get((path, router_var), "")
+                mount_prefix = included_prefixes.get(router_var, "")
+                full_path = _join_route_prefix(_join_route_prefix(mount_prefix, local_prefix), sub_path)
+                sig_info = _extract_handler_params(node)
+                for m in methods:
+                    routes.append(
+                        {
+                            "key": f"{m} {full_path}",
+                            "method": m,
+                            "path": full_path,
+                            "local_path": _join_route_prefix(local_prefix, sub_path),
+                            "router": router_var,
+                            "file": path,
+                            "symbol": node.name,
+                            "lines": [node.lineno, node.end_lineno or node.lineno],
+                            "include_in_schema": include_in_schema,
+                            "params": sig_info["params"],
+                            "has_opaque_container": sig_info["has_opaque_container"],
+                        }
+                    )
+    return {"routes": routes, "opaque_prefixes": opaque_prefixes}
+
+
+def _static_finding(detector_suffix: str, key: str, route: dict, message: str) -> dict:
+    detector = "api_" + detector_suffix
+    lines = route.get("lines") or [1, 1]
+    return asdict(
+        Finding(
+            detector=detector,
+            symbol=route.get("symbol") or key,
+            path=route.get("file") or "<contract>",
+            start_line=int(lines[0]),
+            end_line=int(lines[1]),
+            confidence=_confidence_for(detector),
+            evidence=(key, message),
+            resolution_source="openapi_static_ast",
+        )
+    )
+
+
+def compare_openapi_to_python_sources(
+    document: dict,
+    py_files: dict[str, str],
+    *,
+    allow_partial_route_matching: bool = True,
+) -> dict:
+    """Zero-boot comparison between an OpenAPI document and static Python route handlers."""
+    contract, unknown_paths = contract_operations(document)
+    extracted = extract_python_route_handlers(py_files)
+    static_routes = [r for r in extracted["routes"] if r["include_in_schema"]]
+    opaque_prefixes = extracted["opaque_prefixes"]
+
+    registrations: dict[str, list[dict]] = defaultdict(list)
+    for r in static_routes:
+        registrations[r["key"]].append(r)
+
+    pairs, ambiguous = align_operations(contract, registrations)
+    if allow_partial_route_matching:
+        for c_key in sorted(contract.keys() - pairs.keys()):
+            if c_key in ambiguous:
+                continue
+            c_method, c_path = c_key.split(" ", 1)
+            c_norm = PATH_PARAMETER.sub("{}", c_path)
+            matches: list[dict] = []
+            for r in static_routes:
+                if r["method"] != c_method:
+                    continue
+                r_norm = PATH_PARAMETER.sub("{}", r["local_path"])
+                if r_norm != "/" and (c_norm == r_norm or c_norm.endswith(r_norm)):
+                    matches.append(r)
+            if len(matches) == 1:
+                pairs[c_key] = matches[0]["key"]
+
+    findings: list[dict] = []
+    unscored: dict[str, list[str]] = {}
+    unmatched: list[str] = []
+
+    for c_key in sorted(contract):
+        c_path = c_key.split(" ", 1)[1]
+        if c_path in unknown_paths:
+            unscored[c_key] = [f"Unsupported OpenAPI path: {unknown_paths[c_path]}"]
+            continue
+        if c_key in ambiguous:
+            unscored[c_key] = ["Ambiguous route match"]
+            continue
+        r_key = pairs.get(c_key)
+        if not r_key:
+            unmatched.append(c_key)
+            if not allow_partial_route_matching and not opaque_prefixes:
+                findings.append(
+                    _static_finding(
+                        "route_missing",
+                        c_key,
+                        {},
+                        "Documented OpenAPI operation has no static Python route handler",
+                    )
+                )
+            continue
+        cands = registrations.get(r_key, [])
+        if len(cands) != 1:
+            unscored[c_key] = ["Ambiguous duplicate static route registration"]
+            continue
+        route = cands[0]
+        c_fields = contract[c_key]["fields"]
+        c_gaps = contract[c_key]["gaps"]
+        if c_gaps:
+            unscored[c_key] = c_gaps
+            continue
+        params = route["params"]
+        if route["has_opaque_container"]:
+            unscored[c_key] = ["Handler uses **kwargs, Request, or Depends/Body container; parameter checks abstained"]
+            continue
+
+        for wire, spec in sorted(c_fields.items()):
+            if wire.startswith("path/"):
+                pname = wire[5:]
+                if pname not in params:
+                    findings.append(
+                        _static_finding(
+                            "path_binding",
+                            c_key,
+                            route,
+                            f"Contract path parameter '{pname}' is missing from handler signature '{route['symbol']}'",
+                        )
+                    )
+            elif wire.startswith("query/"):
+                qname = wire[6:]
+                if qname not in params:
+                    if spec["required"]:
+                        findings.append(
+                            _static_finding(
+                                "parameter_missing",
+                                c_key,
+                                route,
+                                f"Required contract query parameter '{qname}' missing from handler '{route['symbol']}'",
+                            )
+                        )
+                elif bool(spec["required"]) != bool(params[qname]["required"]):
+                    findings.append(
+                        _static_finding(
+                            "required",
+                            c_key,
+                            route,
+                            f"{wire}: contract required={bool(spec['required'])}, handler required={bool(params[qname]['required'])}",
+                        )
+                    )
+
+    return {
+        "contract_operations": sorted(contract),
+        "static_routes": len(static_routes),
+        "aligned_operations": dict(sorted(pairs.items())),
+        "unmatched_contract_operations": unmatched,
+        "opaque_prefixes": opaque_prefixes,
+        "unsupported_paths": unknown_paths,
+        "unscored": unscored,
+        "findings": findings,
+    }
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--app", required=True, help="Installed/importable module:app")

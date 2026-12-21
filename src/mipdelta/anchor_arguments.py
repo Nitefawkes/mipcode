@@ -349,3 +349,141 @@ def _compare_site(
         "argument_role": "displaced source argument roles",
     }[kind]
     return ArgumentCheck("drift", reason, expected, observed, line, request, offset)
+
+
+# ---------------------------------------------------------------------------
+# Track R3: Zero-Boot Anchor IDL Workspace Auditor
+# ---------------------------------------------------------------------------
+
+_TS_METHODS_CALL_RE = re.compile(r"\b([A-Za-z_$][A-Za-z0-9_$]*)\.methods\.([A-Za-z_$][A-Za-z0-9_$]*)\s*\(")
+_RS_IX_STRUCT_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)::instruction::([A-Za-z_][A-Za-z0-9_]*)\b")
+
+
+def _snake_to_camel(name: str) -> str:
+    parts = [p for p in name.split("_") if p]
+    if not parts:
+        return name
+    return parts[0].lower() + "".join(p[:1].upper() + p[1:] for p in parts[1:])
+
+
+def _snake_to_pascal(name: str) -> str:
+    return "".join(p[:1].upper() + p[1:] for p in name.split("_") if p)
+
+
+def audit_anchor_idl_workspace(
+    idl_document: dict,
+    client_files: dict[str, str],
+    *,
+    producer_rev: str | None = None,
+) -> dict:
+    """Audit TS/JS/Rust client files against a committed Anchor `idl.json` (zero app boot)."""
+    import hashlib
+    import json
+    from .model import Finding
+
+    if not isinstance(idl_document, dict) or not isinstance(idl_document.get("instructions"), list):
+        return {
+            "producer_rev": producer_rev or "",
+            "instructions_checked": 0,
+            "sites_checked": 0,
+            "matches": 0,
+            "drift": 0,
+            "unknown": 0,
+            "findings": [],
+            "checks": [],
+        }
+
+    rev = producer_rev or hashlib.sha256(
+        json.dumps(idl_document, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+
+    instructions = [
+        ix for ix in idl_document["instructions"]
+        if isinstance(ix, dict) and isinstance(ix.get("name"), str) and isinstance(ix.get("args"), list) and len(ix["args"]) >= 2
+    ]
+    ts_by_camel = {_snake_to_camel(ix["name"]): ix["name"] for ix in instructions}
+    rs_by_pascal = {_snake_to_pascal(ix["name"]): ix["name"] for ix in instructions}
+
+    matches = 0
+    drift = 0
+    unknown = 0
+    findings: list[Finding] = []
+    checks: list[dict] = []
+
+    for path, src in sorted(client_files.items()):
+        low = path.lower()
+        if low.endswith((".ts", ".tsx", ".js", ".mjs", ".cjs")):
+            lang = "typescript"
+            pairs = sorted({
+                (m.group(1), ts_by_camel[m.group(2)])
+                for m in _TS_METHODS_CALL_RE.finditer(src)
+                if m.group(2) in ts_by_camel
+            })
+        elif low.endswith(".rs"):
+            lang = "rust"
+            pairs = sorted({
+                (m.group(1), rs_by_pascal[m.group(2)])
+                for m in _RS_IX_STRUCT_RE.finditer(src)
+                if m.group(2) in rs_by_pascal
+            })
+        else:
+            continue
+
+        if not pairs:
+            continue
+        consumer = ConsumerSource(rev, hashlib.sha256(src.encode("utf-8")).hexdigest(), src)
+        for receiver, ix_name in pairs:
+            rows = compare_anchor_calls(
+                idl_document,
+                ix_name,
+                consumer,
+                producer_rev=rev,
+                language=lang,
+                receiver=receiver,
+            )
+            for row in rows:
+                checks.append(
+                    {
+                        "path": path,
+                        "language": lang,
+                        "receiver": receiver,
+                        "instruction": ix_name,
+                        "line": row.line,
+                        "status": row.status,
+                        "reason": row.reason,
+                        "expected": list(row.expected),
+                        "observed": list(row.observed),
+                    }
+                )
+                if row.status == "matches":
+                    matches += 1
+                elif row.status == "drift":
+                    drift += 1
+                    findings.append(
+                        Finding(
+                            detector="anchor_idl_argument_drift",
+                            symbol=f"{receiver}.{ix_name}",
+                            path=path,
+                            start_line=row.line,
+                            end_line=row.line,
+                            confidence="high",
+                            evidence=(
+                                f"{row.reason}: expected ({', '.join(row.expected)}), "
+                                f"observed ({', '.join(row.observed)})",
+                            ),
+                            resolution_source="anchor_idl_static",
+                        )
+                    )
+                else:
+                    unknown += 1
+
+    return {
+        "producer_rev": rev,
+        "instructions_checked": len(instructions),
+        "sites_checked": len(checks),
+        "matches": matches,
+        "drift": drift,
+        "unknown": unknown,
+        "findings": findings,
+        "checks": checks,
+    }

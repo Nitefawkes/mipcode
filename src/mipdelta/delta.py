@@ -192,6 +192,46 @@ def _is_private_symbol(symbol: str) -> bool:
     return _is_single_underscore_private(leaf)
 
 
+CONFIDENCE_RANK: dict[str, int] = {
+    "low": 0,
+    "candidate": 1,
+    "medium": 2,
+    "high": 3,
+}
+
+
+def filter_findings_by_confidence(
+    findings: Sequence[Finding],
+    min_confidence: str = "candidate",
+) -> tuple[list[Finding], int]:
+    """Filter findings to those at or above `min_confidence` tier.
+
+    Returns `(kept_findings, filtered_out_count)`.
+    """
+    if min_confidence not in CONFIDENCE_RANK:
+        valid = ", ".join(sorted(CONFIDENCE_RANK))
+        raise ValueError(f"Unknown min_confidence {min_confidence!r}; expected one of: {valid}")
+    threshold = CONFIDENCE_RANK[min_confidence]
+    kept: list[Finding] = []
+    filtered_out = 0
+    for finding in findings:
+        rank = CONFIDENCE_RANK.get(finding.confidence, CONFIDENCE_RANK["candidate"])
+        if rank >= threshold:
+            kept.append(finding)
+        else:
+            filtered_out += 1
+    return kept, filtered_out
+
+
+def confidence_tier_counts(findings: Sequence[Finding]) -> dict[str, int]:
+    """Count findings across canonical confidence tiers."""
+    counts = {"high": 0, "medium": 0, "candidate": 0, "low": 0}
+    for finding in findings:
+        tier = finding.confidence if finding.confidence in counts else "candidate"
+        counts[tier] += 1
+    return counts
+
+
 def finding_rank_key(finding: Finding) -> tuple:
     """Deterministic risk-stratified sort key preventing low-leverage tail clipping."""
     return (

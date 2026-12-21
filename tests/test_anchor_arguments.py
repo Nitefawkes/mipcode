@@ -216,3 +216,39 @@ def test_generated_args_and_instruction_alias():
         ).request.comparison
         == "argument_fields"
     )
+
+
+def test_audit_anchor_idl_workspace_and_cli(tmp_path, capsys):
+    from mipdelta import cli
+    from mipdelta.anchor_arguments import audit_anchor_idl_workspace
+
+    client_files = {
+        "sdk/client.ts": (
+            "export function ok() { return program.methods.setLimits(minSize, maxSize).rpc(); }\n"
+            "export function bad() { return program.methods.setLimits(maxSize, minSize).rpc(); }\n"
+        ),
+        "cli/src/main.rs": (
+            "fn run() { let _ = client.request().args(program::instruction::SetLimits { max_size: min_size, min_size: max_size }); }\n"
+        ),
+    }
+    res = audit_anchor_idl_workspace(IDL, client_files)
+    assert res["instructions_checked"] == 1
+    assert res["sites_checked"] == 3
+    assert res["matches"] == 1
+    assert res["drift"] == 2
+    assert len(res["findings"]) == 2
+    assert all(f.detector == "anchor_idl_argument_drift" and f.confidence == "high" for f in res["findings"])
+
+    idl_path = tmp_path / "idl.json"
+    idl_path.write_text(json.dumps(IDL), encoding="utf-8")
+    for rel, src in client_files.items():
+        fp = tmp_path / rel
+        fp.parent.mkdir(parents=True, exist_ok=True)
+        fp.write_text(src, encoding="utf-8")
+    capsys.readouterr()
+    rc = cli.main_cli(["--check-anchor-idl", str(idl_path), "--root", str(tmp_path), "--fail-on-findings", "--json"])
+    assert rc == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["mode"] == "check-anchor-idl"
+    assert payload["drift"] == 2
+    assert payload["matches"] == 1

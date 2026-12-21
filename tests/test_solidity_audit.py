@@ -185,6 +185,18 @@ contract Vault {
     assert out["mode"] == "solidity-delta"
     assert len(out["findings"]) == 1
     assert out["findings"][0]["symbol"] == "Vault._VIRTUAL_SHARES"
+    assert out["findings"][0]["confidence"] == "candidate"
+
+    # Two-Tier Audit Mode: --min-confidence high suppresses cold candidate Solidity findings
+    rc_high = cli.main_cli(
+        ["--audit-solidity", "--root", str(after_p), "--min-confidence", "high", "--fail-on-findings", "--json"]
+    )
+    assert rc_high == 0
+    out_high = json.loads(capsys.readouterr().out)
+    assert out_high["min_confidence"] == "high"
+    assert out_high["findings"] == []
+    assert out_high["filtered_out_findings_count"] == 1
+    assert out_high["confidence_counts"] == {"high": 0, "medium": 0, "candidate": 0, "low": 0}
 
 
 def test_solidity_delta_surfaces_invariant_regressions():
