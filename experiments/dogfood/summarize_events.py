@@ -7,7 +7,7 @@ A directory argument is searched recursively for *.events.jsonl, including .mipd
 Each argument is reported as one repository; all arguments are also pooled.
 
 One event log belongs to one ledger, so it is counted as one session. A hook ledger
-holds one Claude Code session; a shared --check-git ledger is one long-running stream.
+holds one agent session; a shared --check-git ledger is one long-running stream.
 
 A discharge is classified from the discharging invocation's edited_path:
   site_file_edited   the edited file is the file that held the site
@@ -107,7 +107,7 @@ class Stats:
         for group in _invocations(rows):
             run = next((row for row in group if row["event"] == "run"), None)
             source = run.get("source") if run else ("waive" if group[0]["event"] == "waived" else None)
-            if source == "claude-post-edit":
+            if source == "agent-post-edit":
                 post_edits += 1
             for row in group:
                 if row.get("session"):

@@ -146,7 +146,7 @@ To suppress static false alarms on pull requests without giving up cross-file re
 mip-delta --check-git --base-ref "$(git merge-base "origin/$BASE" HEAD)" --review
 ```
 
-`mip-delta` stays zero-dependency: `--review` invokes an LLM **only** when deterministic Stage 1 emits findings, costing nothing when Stage 1 is silent. It checks `ANTHROPIC_API_KEY` first (calling the Anthropic Messages API over stdlib `urllib`) and falls back to an authenticated `claude` CLI on `PATH` (`--review-model` or `MIPDELTA_REVIEW_MODEL` overrides the default model).
+`mip-delta` stays zero-dependency: `--review` invokes an LLM **only** when deterministic Stage 1 emits findings, costing nothing when Stage 1 is silent. It checks `GEMINI_API_KEY` / `GOOGLE_API_KEY` first (calling the Gemini GenerateContent API over stdlib `urllib`) and falls back to `OPENAI_API_KEY` (calling the OpenAI Chat Completions API over stdlib `urllib`; `--review-model` or `MIPDELTA_REVIEW_MODEL` overrides the default model).
 
 - In text mode, a `suppress_false_alarm` verdict stays silent; `confirm_omission` and `review_worthy` append a `[mip-delta:review <verdict>]` summary line.
 - With `--fail-on-findings`, `suppress_false_alarm` exits cleanly with status 0 instead of blocking.
@@ -216,11 +216,11 @@ Snapshot mode inspects non-test, non-vendored production Python modules (`tests/
 
 When combined with `--review`, `mip-delta` injects `[callee contract]` snippets alongside each wrapper call so the Stage-2 model sees both the wrapper body and the target signature even without a git diff. See the [24-repository cold audit report](../results/cold_audit/README.md).
 
-## Run as Claude Code hooks
+## Run as agent hooks
 
 The hooks are experimental. In a [small pilot](../results/pilot/README.md), a current model given three tasks made none of the omissions the hooks would report, so their benefit during an agent's session is unproven.
 
-`--hook` reads a Claude Code hook event on standard input and answers in that hook's JSON format. Register both hooks in `.claude/settings.json`:
+`--hook` reads a JSON hook event on standard input and answers in hook JSON format. Register both hooks in your agent harness config (e.g., `.agents/settings.json`):
 
 ```json
 {
@@ -228,12 +228,12 @@ The hooks are experimental. In a [small pilot](../results/pilot/README.md), a cu
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{"type": "command", "command": "mip-delta --hook claude-post-edit", "timeout": 30}]
+        "hooks": [{"type": "command", "command": "mip-delta --hook agent-post-edit", "timeout": 30}]
       }
     ],
     "Stop": [
       {
-        "hooks": [{"type": "command", "command": "mip-delta --hook claude-stop", "timeout": 30}]
+        "hooks": [{"type": "command", "command": "mip-delta --hook agent-stop", "timeout": 30}]
       }
     ]
   }
@@ -242,7 +242,7 @@ The hooks are experimental. In a [small pilot](../results/pilot/README.md), a cu
 
 After an edit to a Python file, the first hook adds newly opened sites as context for the model. It prints nothing for other files, for local edits, and for sites it already reported. When the model tries to finish, the second hook blocks once and lists the sites still open. It does not block again for sites it has already listed, so the model can state that a remaining site is intentional and finish.
 
-The hooks use `CLAUDE_PROJECT_DIR` as the workspace and keep one ledger per session under `.mipdelta/` at the top of the repository. The comparison baseline is the commit that was current when the session's first site opened, so a commit made during the session does not hide open sites. A hook reads only the changed files unless one of them changes a contract that other files can depend on. A hook never fails the tool call: a file that does not parse yet, or a directory outside a Git repository, produces no output. Set `MIPDELTA_HOOK_DEBUG=1` to see the reason on stderr.
+The hooks use `MIPDELTA_PROJECT_DIR` (or `AGENT_PROJECT_DIR`) as the workspace and keep one ledger per session under `.mipdelta/` at the top of the repository. The comparison baseline is the commit that was current when the session's first site opened, so a commit made during the session does not hide open sites. A hook reads only the changed files unless one of them changes a contract that other files can depend on. A hook never fails the tool call: a file that does not parse yet, or a directory outside a Git repository, produces no output. Set `MIPDELTA_HOOK_DEBUG=1` to see the reason on stderr.
 
 Each ledger also has an append-only event log beside it: `ledger-<session>.json` writes `ledger-<session>.events.jsonl`. The hooks, `--check-git --ledger`, and `--waive` append one JSON line per opened, discharged, or waived site, per stop block, and per run, with its duration. The log holds names, paths, and line numbers, not source text. A failure to write it is ignored. A session that opens no site leaves no log. To summarize the logs across sessions, see the [dogfood experiment](../experiments/dogfood/README.md).
 

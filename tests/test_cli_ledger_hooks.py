@@ -35,7 +35,7 @@ def repo(tmp_path):
 
 def _run(repo: Path, *args: str, stdin: str = "", env: dict[str, str] | None = None):
     full_env = {**os.environ, "PYTHONPATH": SRC, **(env or {})}
-    full_env.pop("CLAUDE_PROJECT_DIR", None)
+    full_env.pop("MIPDELTA_PROJECT_DIR", None)
     full_env.update(env or {})
     return subprocess.run(
         [sys.executable, "-m", "mipdelta.cli", *args],
@@ -92,12 +92,12 @@ def _post_edit(repo: Path, file_path: Path, session: str = "s1"):
         "tool_input": {"file_path": str(file_path)},
         "cwd": str(repo),
     }
-    return _run(repo, "--hook", "claude-post-edit", stdin=json.dumps(event), env={"CLAUDE_PROJECT_DIR": str(repo)})
+    return _run(repo, "--hook", "agent-post-edit", stdin=json.dumps(event), env={"MIPDELTA_PROJECT_DIR": str(repo)})
 
 
 def _stop(repo: Path, active: bool = False, session: str = "s1"):
     event = {"session_id": session, "hook_event_name": "Stop", "stop_hook_active": active, "cwd": str(repo)}
-    return _run(repo, "--hook", "claude-stop", stdin=json.dumps(event), env={"CLAUDE_PROJECT_DIR": str(repo)})
+    return _run(repo, "--hook", "agent-stop", stdin=json.dumps(event), env={"MIPDELTA_PROJECT_DIR": str(repo)})
 
 
 def test_post_edit_hook_is_silent_for_local_and_non_python_edits(repo):
@@ -150,14 +150,14 @@ def test_hook_keeps_the_session_baseline_after_a_commit(repo):
 
 
 def test_hook_stays_quiet_on_unusable_input(repo, tmp_path):
-    assert _run(repo, "--hook", "claude-post-edit", stdin="not json").returncode == 0
+    assert _run(repo, "--hook", "agent-post-edit", stdin="not json").returncode == 0
     (repo / "lib.py").write_text("def load(p:\n", encoding="utf-8")
     broken = _post_edit(repo, repo / "lib.py")
     assert broken.returncode == 0 and broken.stdout == ""
     outside = tmp_path / "plain"
     outside.mkdir()
     event = json.dumps({"session_id": "s", "tool_input": {"file_path": str(outside / "a.py")}, "cwd": str(outside)})
-    not_a_repo = _run(outside, "--hook", "claude-post-edit", stdin=event, env={"CLAUDE_PROJECT_DIR": str(outside)})
+    not_a_repo = _run(outside, "--hook", "agent-post-edit", stdin=event, env={"MIPDELTA_PROJECT_DIR": str(outside)})
     assert not_a_repo.returncode == 0 and not_a_repo.stdout == ""
 
 

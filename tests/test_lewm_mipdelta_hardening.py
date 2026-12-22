@@ -47,7 +47,7 @@ def _make_repo(tmp_path: Path, files: dict[str, str]) -> Path:
 
 def _run_cli(repo: Path, *args: str, stdin: str = "", env: dict[str, str] | None = None):
     full_env = {**os.environ, "PYTHONPATH": SRC}
-    full_env.pop("CLAUDE_PROJECT_DIR", None)
+    full_env.pop("MIPDELTA_PROJECT_DIR", None)
     full_env.update(env or {})
     return subprocess.run(
         [sys.executable, "-m", "mipdelta.cli", *args],
@@ -437,7 +437,7 @@ def test_ledger_partial_obligation_reduction_resets_stall_counter():
     assert p3.advisory_text.startswith("[mip-delta:thrash] stalled (3 writes to app.py without reducing 1 open):")
 
 
-def test_claude_post_edit_hook_emits_thrash_advisory_on_oscillation_and_stall(tmp_path):
+def test_agent_post_edit_hook_emits_thrash_advisory_on_oscillation_and_stall(tmp_path):
     repo = _make_repo(tmp_path, {"lib.py": LIB, "app.py": APP})
 
     def post_edit(file_path: Path):
@@ -451,9 +451,9 @@ def test_claude_post_edit_hook_emits_thrash_advisory_on_oscillation_and_stall(tm
         return _run_cli(
             repo,
             "--hook",
-            "claude-post-edit",
+            "agent-post-edit",
             stdin=json.dumps(event),
-            env={"CLAUDE_PROJECT_DIR": str(repo)},
+            env={"MIPDELTA_PROJECT_DIR": str(repo)},
         )
 
     # Open obligation
@@ -495,7 +495,7 @@ def test_claude_post_edit_hook_emits_thrash_advisory_on_oscillation_and_stall(tm
 
 
 # ---------------------------------------------------------------------------
-# 3. Canonical actual_delta Ground-Truth Tuple (--json, claude-stop, --review)
+# 3. Canonical actual_delta Ground-Truth Tuple (--json, agent-stop, --review)
 # ---------------------------------------------------------------------------
 
 
@@ -534,7 +534,7 @@ def test_summarize_actual_delta_captures_mutated_signatures_and_new_raises():
     }
 
 
-def test_cli_json_and_claude_stop_emit_canonical_actual_delta(tmp_path):
+def test_cli_json_and_agent_stop_emit_canonical_actual_delta(tmp_path):
     before_lib = (
         "class BadLoad(Exception):\n    pass\n\n"
         "def load(p):\n    return p, 1\n"
@@ -555,14 +555,14 @@ def test_cli_json_and_claude_stop_emit_canonical_actual_delta(tmp_path):
     assert delta["new_raises"] == ["lib.py::load +BadLoad"]
     assert delta["open_count"] >= 1
 
-    # claude-stop hook includes actual_delta alongside decision=block for mechanical gating
+    # agent-stop hook includes actual_delta alongside decision=block for mechanical gating
     stop_event = {"session_id": "gate", "hook_event_name": "Stop", "stop_hook_active": False, "cwd": str(repo)}
     stopped = _run_cli(
         repo,
         "--hook",
-        "claude-stop",
+        "agent-stop",
         stdin=json.dumps(stop_event),
-        env={"CLAUDE_PROJECT_DIR": str(repo)},
+        env={"MIPDELTA_PROJECT_DIR": str(repo)},
     )
     assert stopped.returncode == 0
     stop_payload = json.loads(stopped.stdout)
@@ -602,8 +602,8 @@ def test_review_receives_canonical_actual_delta_in_prompt(tmp_path, monkeypatch,
         return ReviewResult(
             verdict="confirm_omission",
             reason="Missing required arg b.",
-            backend="anthropic_api",
-            model="claude-haiku-4-5",
+            backend="gemini_api",
+            model="gemini-2.5-flash",
             wall_ms=10.0,
         )
 

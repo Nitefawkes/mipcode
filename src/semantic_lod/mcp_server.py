@@ -1332,7 +1332,7 @@ def lod_verify_edit_eligibility(
     token_budget: int = 1500
 ) -> Dict[str, Any]:
     """
-    Host File-Edit Interception Hook (Claude Code PreToolUse / Git pre-commit / Harness Write Gate):
+    Host File-Edit Interception Hook (Agent PreToolUse / Git pre-commit / Harness Write Gate):
       1. Verifies that the agent hydrated `mod://<file_path>` L1 Blueprint in `session_id` before editing.
          If not, returns `eligible=False`, `exit_code=2`, and auto-hydrates the `L1` Blueprint.
       2. If modifying public signatures on a module with incoming dependents without running
@@ -1545,7 +1545,7 @@ def _save_persisted_sessions() -> None:
 
 def main_verify_edit_cli(argv: Optional[List[str]] = None) -> None:
     """
-    CLI entrypoint for Claude Code PreToolUse hooks and Git pre-commit hooks:
+    CLI entrypoint for Agent PreToolUse hooks and Git pre-commit hooks:
       python -m semantic_lod.mcp_server [path/to/.lod.json] --verify-edit <file_path> [session_id] [--intent=modify_signature]
     Exits with non-zero status (2 or 3) and prints the auto-hydrated L1 Blueprint if ineligible.
     """

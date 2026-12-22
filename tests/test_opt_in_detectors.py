@@ -126,7 +126,7 @@ def repo(tmp_path):
 
 
 def _run(repo: Path, *args: str, stdin: str = ""):
-    env = {**os.environ, "PYTHONPATH": SRC, "CLAUDE_PROJECT_DIR": str(repo)}
+    env = {**os.environ, "PYTHONPATH": SRC, "MIPDELTA_PROJECT_DIR": str(repo)}
     return subprocess.run(
         [sys.executable, "-m", "mipdelta.cli", *args],
         cwd=repo, input=stdin, capture_output=True, text=True, encoding="utf-8", env=env,
@@ -159,7 +159,7 @@ def test_post_edit_hook_needs_the_enable_flag(repo):
     event = json.dumps(
         {"session_id": "s1", "cwd": str(repo), "tool_input": {"file_path": str(repo / "serialize.py")}}
     )
-    assert _run(repo, "--hook", "claude-post-edit", stdin=event).stdout == ""
-    enabled = _run(repo, "--hook", "claude-post-edit", "--enable", TRUTHINESS, stdin=event)
+    assert _run(repo, "--hook", "agent-post-edit", stdin=event).stdout == ""
+    enabled = _run(repo, "--hook", "agent-post-edit", "--enable", TRUTHINESS, stdin=event)
     context = json.loads(enabled.stdout)["hookSpecificOutput"]["additionalContext"]
     assert TRUTHINESS in context

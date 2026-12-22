@@ -62,7 +62,7 @@ mip-delta --root crates/ --audit-rust
 These commands analyze source locally. Runtime observation with
 `--run-pytest` is opt-in and requires Python 3.12 or later and pytest.
 Model-assisted review with `--review` is also opt-in and uses configured
-Anthropic API credentials or an authenticated Claude CLI.
+Gemini (`GEMINI_API_KEY` / `GOOGLE_API_KEY`) or OpenAI/Codex (`OPENAI_API_KEY`) API credentials.
 
 For pull requests, use the [MipCode PR Caller Check on GitHub Marketplace](https://github.com/marketplace/actions/mipcode-pr-caller-check).
 See the [usage guide](https://github.com/Nitefawkes/mipcode/blob/main/docs/usage.md)

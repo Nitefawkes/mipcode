@@ -69,10 +69,10 @@ def test_review_suppresses_false_alarm_in_check_git(tmp_path, monkeypatch, capsy
         return ReviewResult(
             verdict="suppress_false_alarm",
             reason="Test false-alarm suppression.",
-            backend="claude_cli",
-            model="haiku",
+            backend="gemini_api",
+            model="gemini-2.5-flash",
             wall_ms=12.3,
-            cost_usd=0.002,
+            cost_usd=0.0002,
         )
 
     monkeypatch.setattr(cli, "review_findings", fake_review)
@@ -94,10 +94,10 @@ def test_review_confirms_omission_and_fails_on_findings(tmp_path, monkeypatch, c
         return ReviewResult(
             verdict="confirm_omission",
             reason="app.py:4 omits new required arg b.",
-            backend="anthropic_api",
-            model="claude-haiku-4-5",
+            backend="openai_api",
+            model="gpt-4.1-mini",
             wall_ms=42.0,
-            cost_usd=0.0018,
+            cost_usd=0.0008,
         )
 
     monkeypatch.setattr(cli, "review_findings", fake_review)
@@ -117,8 +117,8 @@ def test_review_works_in_candidate_mode(tmp_path, monkeypatch, capsys):
         return ReviewResult(
             verdict="confirm_omission",
             reason="Parameter b is unused in callee.",
-            backend="claude_cli",
-            model="haiku",
+            backend="gemini_api",
+            model="gemini-2.5-flash",
             wall_ms=15.0,
         )
 
@@ -143,24 +143,27 @@ def test_review_works_in_candidate_mode(tmp_path, monkeypatch, capsys):
 def test_review_missing_credentials_returns_error(tmp_path, monkeypatch):
     root = _git_repo(tmp_path)
     (root / "mod.py").write_text("def callee(a, b):\n    return a + b\n", encoding="utf-8")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.setattr("mipdelta.review.shutil.which", lambda _name: None)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     rc = cli.main_cli(["--check-git", "--root", str(root), "--review", "--json"])
     assert rc == 2
 
 
-def test_anthropic_api_backend_parses_tool_use_response(monkeypatch):
+def test_gemini_api_backend_parses_structured_json_response(monkeypatch):
     finding = Finding("parameter_sink_review", "f", "pkg/a.py", 2, 4, "candidate", ("unused x",), "static_ast")
     after_sources = {"pkg/a.py": "import os\n\ndef f(x=None):\n    return 1\n"}
 
     fake_response = {
-        "model": "claude-haiku-4-5",
-        "usage": {"input_tokens": 200, "output_tokens": 40, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
-        "content": [
+        "modelVersion": "gemini-2.5-flash",
+        "usageMetadata": {"promptTokenCount": 200, "candidatesTokenCount": 40},
+        "candidates": [
             {
-                "type": "tool_use",
-                "name": "submit_review",
-                "input": {"verdict": "review_worthy", "reason": "x is unused in body."},
+                "content": {
+                    "parts": [
+                        {"text": json.dumps({"verdict": "review_worthy", "reason": "x is unused in body."})}
+                    ]
+                }
             }
         ],
     }
@@ -172,7 +175,8 @@ def test_anthropic_api_backend_parses_tool_use_response(monkeypatch):
         def __exit__(self, *args):
             return False
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     with mock.patch("urllib.request.urlopen", return_value=FakeResp(json.dumps(fake_response).encode("utf-8"))):
         res = review_findings(
             findings=[finding],
@@ -180,10 +184,61 @@ def test_anthropic_api_backend_parses_tool_use_response(monkeypatch):
             after_sources=after_sources,
             diff_text="--- a/pkg/a.py\n+++ b/pkg/a.py\n+def f(x=None):",
         )
-    assert res.backend == "anthropic_api"
+    assert res.backend == "gemini_api"
+    assert res.model == "gemini-2.5-flash"
     assert res.verdict == "review_worthy"
     assert res.suppressed is False
-    assert res.cost_usd == pytest.approx(0.0004)
+    assert res.cost_usd == pytest.approx(0.000054)
+
+
+def test_openai_api_backend_parses_structured_json_response(monkeypatch):
+    finding = Finding("parameter_sink_review", "f", "pkg/a.py", 2, 4, "candidate", ("unused x",), "static_ast")
+    after_sources = {"pkg/a.py": "import os\n\ndef f(x=None):\n    return 1\n"}
+
+    fake_response = {
+        "model": "gpt-4.1-mini",
+        "usage": {"prompt_tokens": 200, "completion_tokens": 40},
+        "choices": [
+            {
+                "message": {
+                    "content": json.dumps({"verdict": "suppress_false_alarm", "reason": "Benign shim."})
+                }
+            }
+        ],
+    }
+
+    class FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
+    with mock.patch("urllib.request.urlopen", return_value=FakeResp(json.dumps(fake_response).encode("utf-8"))):
+        res = review_findings(
+            findings=[finding],
+            anchor_for=lambda _f: "f",
+            after_sources=after_sources,
+            diff_text="--- a/pkg/a.py\n+++ b/pkg/a.py\n+def f(x=None):",
+        )
+    assert res.backend == "openai_api"
+    assert res.model == "gpt-4.1-mini"
+    assert res.verdict == "suppress_false_alarm"
+    assert res.suppressed is True
+    assert res.cost_usd == pytest.approx(0.000144)
+
+
+def test_provider_selection_honors_explicit_model_prefix(monkeypatch):
+    from mipdelta.review import _select_provider
+
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-k")
+    monkeypatch.setenv("OPENAI_API_KEY", "oai-k")
+    assert _select_provider(None)[0] == "gemini_api"
+    assert _select_provider("gpt-4.1-mini")[0] == "openai_api"
+    assert _select_provider("gemini-2.5-flash")[0] == "gemini_api"
 
 
 def test_format_review_prompt_bounds_and_includes_snippet():
@@ -235,12 +290,12 @@ def test_micro_triage_candidate_suppress_and_hint_normalization():
 
     def fake_transport(_sys, prompt, model):
         assert "delegating_wrapper_review" in prompt
-        assert model == "haiku"
+        assert model == "gemini-2.5-flash"
         return {
             "verdict": "suppress_false_alarm",
             "fp_root_cause_hint": "not_a_real_tag",
             "reason": "Fixed-policy helper intentionally pins timeout=30.",
-            "_cost_usd": 0.0021,
+            "_cost_usd": 0.0003,
         }
 
     item = micro_triage_candidate(
@@ -252,12 +307,12 @@ def test_micro_triage_candidate_suppress_and_hint_normalization():
         confidence="candidate",
         evidence="drops timeout",
         snippets=[{"label": "client.py:1-20", "code": "def fast_get(url): return get(url, timeout=30)"}],
-        model="haiku",
+        model="gemini-2.5-flash",
         transport=fake_transport,
     )
     assert item.verdict == "suppress_false_alarm"
     assert item.fp_root_cause_hint == "other"
-    assert item.cost_usd == pytest.approx(0.0021)
+    assert item.cost_usd == pytest.approx(0.0003)
 
 
 def test_micro_triage_candidate_clears_hint_when_not_suppressing():

@@ -1,15 +1,15 @@
 # Dogfooding the hooks
 
-This experiment measures what the Claude Code hooks do during real coding sessions: how many sites they open, how those sites leave the ledger, and what each hook invocation costs.
+This experiment measures what the agent lifecycle hooks do during real coding sessions: how many sites they open, how those sites leave the ledger, and what each hook invocation costs.
 
 ## Enable the hooks
 
-Register both hooks in the repository's `.claude/settings.json` as shown in [Run as Claude Code hooks](../../docs/usage.md#run-as-claude-code-hooks). Logging is always on wherever a ledger exists.
+Register both hooks in the repository's `.agents/settings.json` as shown in [Run as agent hooks](../../docs/usage.md#run-as-agent-hooks). Logging is always on wherever a ledger exists.
 
 For a study, pin the engine so that every session in the study runs the same detectors:
 
 1. Copy `src/mipdelta` at one commit to `<dir>/engine/src/mipdelta`, and [the hook wrapper](../pilot/hooks/mipdelta_hook.py) to `<dir>/bin/`. Record the commit beside them. Keep `<dir>` where only your account can write, because every session executes these files.
-2. Register the wrapper in the repository's `.claude/settings.local.json`, which Git should ignore:
+2. Register the wrapper in the repository's `.agents/settings.local.json`, which Git should ignore:
 
 ```json
 {
@@ -17,12 +17,12 @@ For a study, pin the engine so that every session in the study runs the same det
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{"type": "command", "command": "python \"<dir>/bin/mipdelta_hook.py\" claude-post-edit", "timeout": 30}]
+        "hooks": [{"type": "command", "command": "python \"<dir>/bin/mipdelta_hook.py\" agent-post-edit", "timeout": 30}]
       }
     ],
     "Stop": [
       {
-        "hooks": [{"type": "command", "command": "python \"<dir>/bin/mipdelta_hook.py\" claude-stop", "timeout": 30}]
+        "hooks": [{"type": "command", "command": "python \"<dir>/bin/mipdelta_hook.py\" agent-stop", "timeout": 30}]
       }
     ]
   }

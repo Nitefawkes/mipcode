@@ -1,8 +1,8 @@
 """Zero-dependency Stage-2 LLM micro-triage for mip-delta findings.
 
 Runs ONLY when deterministic Stage 1 emits candidate findings, using either:
-1. Anthropic Messages API over stdlib urllib (`ANTHROPIC_API_KEY`), or
-2. Local `claude -p` CLI fallback when `ANTHROPIC_API_KEY` is unset.
+1. Google Gemini GenerateContent API over stdlib urllib (`GEMINI_API_KEY` or `GOOGLE_API_KEY`), or
+2. OpenAI / Codex Chat Completions API over stdlib urllib (`OPENAI_API_KEY`).
 """
 from __future__ import annotations
 
@@ -10,14 +10,11 @@ import difflib
 import json
 import os
 import re
-import shutil
-import subprocess
-import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
 from .cache import FactCache
@@ -25,8 +22,9 @@ from .delta import rank_findings
 from .ledger import enclosing_function
 from .model import Finding, FunctionFact
 
-DEFAULT_API_MODEL = "claude-haiku-4-5"
-DEFAULT_CLI_MODEL = "haiku"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_OPENAI_MODEL = "gpt-4.1-mini"
+DEFAULT_API_MODEL = DEFAULT_GEMINI_MODEL
 MAX_DIFF_CHARS = 45_000
 MAX_UNIQUE_SITES = 12
 MAX_SNIPPETS = 8
@@ -63,6 +61,19 @@ REVIEW_SCHEMA: dict[str, Any] = {
     },
     "required": ["verdict", "reason"],
     "additionalProperties": False,
+}
+
+# Gemini responseSchema subset (omit additionalProperties for strict compatibility)
+_REVIEW_GEMINI_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "verdict": {
+            "type": "STRING",
+            "enum": ["confirm_omission", "review_worthy", "suppress_false_alarm"],
+        },
+        "reason": {"type": "STRING"},
+    },
+    "required": ["verdict", "reason"],
 }
 
 
@@ -267,7 +278,6 @@ def _group_findings(
 
 
 def _split_unified_diff_sections(diff_text: str) -> list[tuple[str | None, str]]:
-    """Split a unified diff into `(path, section_text)` pairs, preserving non-header text intact."""
     lines = diff_text.splitlines(keepends=True)
     if not lines:
         return []
@@ -381,7 +391,6 @@ def format_review_prompt(
             f"-- {row['evidence']}"
         )
 
-    # Pre-resolve callee contracts so flagged-site snippets cannot starve them out of MAX_SNIPPETS.
     callee_contracts: list[tuple[str, str, FunctionFact]] = []
     seen_callees: set[tuple[str, str]] = set()
     for row in grouped:
@@ -479,43 +488,136 @@ def _validate_structured(data: Any) -> tuple[str, str]:
     return verdict, reason.strip()
 
 
-def _estimate_haiku_cost(usage: Mapping[str, Any]) -> float | None:
-    inp = usage.get("input_tokens")
-    out = usage.get("output_tokens")
+def _estimate_gemini_cost(usage: Mapping[str, Any]) -> float | None:
+    inp = usage.get("promptTokenCount")
+    out = usage.get("candidatesTokenCount")
     if not isinstance(inp, int) or not isinstance(out, int):
         return None
-    cache_create = int(usage.get("cache_creation_input_tokens") or 0)
-    cache_read = int(usage.get("cache_read_input_tokens") or 0)
-    # Anthropic Haiku list rates ($0.80/MTok in, $4/MTok out, $1/MTok cache write, $0.08/MTok read;
-    # or Haiku 4.5 $1/$5/$1.25/$0.10 -- keep conservative estimate using $1/$5).
-    return round((inp * 1.0 + cache_create * 1.25 + cache_read * 0.10 + out * 5.0) / 1_000_000, 6)
+    # Gemini 2.5 Flash indicative list rates ($0.15/MTok input, $0.60/MTok output).
+    return round((inp * 0.15 + out * 0.60) / 1_000_000, 6)
 
 
-def _call_anthropic_api(prompt: str, *, api_key: str, model: str, timeout_s: float) -> ReviewResult:
-    t0 = time.perf_counter()
+def _estimate_openai_cost(usage: Mapping[str, Any]) -> float | None:
+    inp = usage.get("prompt_tokens")
+    out = usage.get("completion_tokens")
+    if not isinstance(inp, int) or not isinstance(out, int):
+        return None
+    # GPT-4.1-mini indicative list rates ($0.40/MTok input, $1.60/MTok output).
+    return round((inp * 0.40 + out * 1.60) / 1_000_000, 6)
+
+
+def _gemini_api_key() -> str:
+    return (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+
+
+def _openai_api_key() -> str:
+    return (os.environ.get("OPENAI_API_KEY") or "").strip()
+
+
+def _select_provider(chosen_model: str | None) -> tuple[str, str, str]:
+    """Return `(backend, api_key, model)` preferring explicit model prefix, then Gemini, then OpenAI."""
+    gemini_key = _gemini_api_key()
+    openai_key = _openai_api_key()
+    model_low = (chosen_model or "").lower()
+
+    if model_low.startswith(("gpt-", "o1", "o3", "o4", "codex")) and openai_key:
+        return "openai_api", openai_key, chosen_model or DEFAULT_OPENAI_MODEL
+    if model_low.startswith("gemini-") and gemini_key:
+        return "gemini_api", gemini_key, chosen_model or DEFAULT_GEMINI_MODEL
+    if gemini_key:
+        return "gemini_api", gemini_key, chosen_model or DEFAULT_GEMINI_MODEL
+    if openai_key:
+        return "openai_api", openai_key, chosen_model or DEFAULT_OPENAI_MODEL
+    raise ReviewError(
+        "Stage-2 --review requires GEMINI_API_KEY (or GOOGLE_API_KEY) or OPENAI_API_KEY in the environment."
+    )
+
+
+def _call_gemini_structured(
+    prompt: str,
+    *,
+    system_prompt: str,
+    gemini_schema: Mapping[str, Any],
+    api_key: str,
+    model: str,
+    timeout_s: float,
+) -> tuple[dict[str, Any], str, str, float | None]:
+    default_url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model, safe='')}:generateContent"
+    base_url = os.environ.get("MIPDELTA_GEMINI_URL", default_url)
+    sep = "&" if "?" in base_url else "?"
+    url = f"{base_url}{sep}key={urllib.parse.quote(api_key, safe='')}"
     body = json.dumps(
         {
-            "model": model,
-            "max_tokens": 350,
-            "system": REVIEW_SYSTEM_PROMPT,
-            "messages": [{"role": "user", "content": prompt}],
-            "tools": [
-                {
-                    "name": "submit_review",
-                    "description": "Record Stage-2 micro-triage verdict and brief grounded reason.",
-                    "input_schema": REVIEW_SCHEMA,
-                }
-            ],
-            "tool_choice": {"type": "tool", "name": "submit_review"},
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "maxOutputTokens": 350,
+                "temperature": 0.0,
+                "responseMimeType": "application/json",
+                "responseSchema": dict(gemini_schema),
+            },
         }
     ).encode("utf-8")
     req = urllib.request.Request(
-        os.environ.get("MIPDELTA_ANTHROPIC_URL", "https://api.anthropic.com/v1/messages"),
+        url,
+        data=body,
+        method="POST",
+        headers={"content-type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        raise ReviewError(f"Gemini review API HTTP {exc.code}: {detail}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ReviewError(f"Gemini review API request failed: {exc}") from exc
+    try:
+        payload = json.loads(raw)
+        text = payload["candidates"][0]["content"]["parts"][0]["text"]
+        structured = json.loads(text)
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
+        raise ReviewError(f"Invalid structured output from Gemini review API: {exc}") from exc
+    cost = _estimate_gemini_cost(payload.get("usageMetadata") or {})
+    return structured, "gemini_api", str(payload.get("modelVersion") or model), cost
+
+
+def _call_openai_structured(
+    prompt: str,
+    *,
+    system_prompt: str,
+    schema_name: str,
+    json_schema: Mapping[str, Any],
+    api_key: str,
+    model: str,
+    timeout_s: float,
+) -> tuple[dict[str, Any], str, str, float | None]:
+    url = os.environ.get("MIPDELTA_OPENAI_URL", "https://api.openai.com/v1/chat/completions")
+    body = json.dumps(
+        {
+            "model": model,
+            "max_completion_tokens": 350,
+            "temperature": 0.0,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt},
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": schema_name,
+                    "strict": True,
+                    "schema": dict(json_schema),
+                },
+            },
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
         data=body,
         method="POST",
         headers={
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
+            "Authorization": f"Bearer {api_key}",
             "content-type": "application/json",
         },
     )
@@ -524,91 +626,17 @@ def _call_anthropic_api(prompt: str, *, api_key: str, model: str, timeout_s: flo
             raw = resp.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:300]
-        raise ReviewError(f"Anthropic review API HTTP {exc.code}: {detail}") from exc
+        raise ReviewError(f"OpenAI review API HTTP {exc.code}: {detail}") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise ReviewError(f"Anthropic review API request failed: {exc}") from exc
+        raise ReviewError(f"OpenAI review API request failed: {exc}") from exc
     try:
         payload = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ReviewError(f"Invalid JSON from Anthropic review API: {exc}") from exc
-
-    tool_input = None
-    for block in payload.get("content") or []:
-        if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "submit_review":
-            tool_input = block.get("input")
-            break
-    if tool_input is None:
-        raise ReviewError("Anthropic review API response did not include submit_review tool output")
-    verdict, reason = _validate_structured(tool_input)
-    wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
-    cost = _estimate_haiku_cost(payload.get("usage") or {})
-    return ReviewResult(
-        verdict=verdict,
-        reason=reason,
-        backend="anthropic_api",
-        model=str(payload.get("model") or model),
-        wall_ms=wall_ms,
-        cost_usd=cost,
-    )
-
-
-def _call_claude_cli(prompt: str, *, claude_exe: str, model: str, timeout_s: float) -> ReviewResult:
-    t0 = time.perf_counter()
-    with tempfile.TemporaryDirectory() as td:
-        try:
-            proc = subprocess.run(
-                [
-                    claude_exe,
-                    "-p",
-                    "--model",
-                    model,
-                    "--tools",
-                    "",
-                    "--disable-slash-commands",
-                    "--no-session-persistence",
-                    "--setting-sources",
-                    "",
-                    "--system-prompt",
-                    REVIEW_SYSTEM_PROMPT,
-                    "--output-format",
-                    "json",
-                    "--json-schema",
-                    json.dumps(REVIEW_SCHEMA),
-                ],
-                input=prompt,
-                text=True,
-                encoding="utf-8",
-                capture_output=True,
-                cwd=td,
-                timeout=timeout_s,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise ReviewError(f"claude CLI review failed: {exc}") from exc
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout).strip()[:300]
-        raise ReviewError(f"claude CLI exited with status {proc.returncode}: {detail}")
-    try:
-        payload = json.loads(proc.stdout)
-        structured = payload.get("structured_output")
-        if not isinstance(structured, dict):
-            structured = json.loads(payload["result"])
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
-        raise ReviewError(f"Cannot parse claude CLI review output: {exc}") from exc
-
-    verdict, reason = _validate_structured(structured)
-    wall_ms = round((time.perf_counter() - t0) * 1000.0, 3)
-    cost_val = payload.get("total_cost_usd")
-    cost = round(float(cost_val), 6) if isinstance(cost_val, (int, float)) else None
-    used_model = next(iter((payload.get("modelUsage") or {}).keys()), model)
-    return ReviewResult(
-        verdict=verdict,
-        reason=reason,
-        backend="claude_cli",
-        model=used_model,
-        wall_ms=wall_ms,
-        cost_usd=cost,
-    )
+        content = payload["choices"][0]["message"]["content"]
+        structured = json.loads(content)
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
+        raise ReviewError(f"Invalid structured output from OpenAI review API: {exc}") from exc
+    cost = _estimate_openai_cost(payload.get("usage") or {})
+    return structured, "openai_api", str(payload.get("model") or model), cost
 
 
 def review_findings(
@@ -625,7 +653,7 @@ def review_findings(
     transport: Callable[[str, str], ReviewResult] | None = None,
     actual_delta: Mapping[str, Any] | None = None,
 ) -> ReviewResult:
-    """Run Stage-2 triage on non-empty Stage-1 findings."""
+    """Run Stage-2 triage on non-empty Stage-1 findings via Gemini or OpenAI/Codex API."""
     rows = list(findings)
     if not rows:
         raise ValueError("review_findings requires non-empty Stage-1 findings")
@@ -641,25 +669,37 @@ def review_findings(
     )
     chosen_model = model or os.environ.get("MIPDELTA_REVIEW_MODEL")
     if transport is not None:
-        return transport(prompt, chosen_model or DEFAULT_API_MODEL)
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    if api_key:
-        return _call_anthropic_api(
+        return transport(prompt, chosen_model or DEFAULT_GEMINI_MODEL)
+
+    t0 = time.perf_counter()
+    backend, api_key, eff_model = _select_provider(chosen_model)
+    if backend == "gemini_api":
+        structured, used_backend, used_model, cost = _call_gemini_structured(
             prompt,
+            system_prompt=REVIEW_SYSTEM_PROMPT,
+            gemini_schema=_REVIEW_GEMINI_SCHEMA,
             api_key=api_key,
-            model=chosen_model or DEFAULT_API_MODEL,
+            model=eff_model,
             timeout_s=timeout_s,
         )
-    claude_exe = shutil.which("claude")
-    if claude_exe:
-        return _call_claude_cli(
+    else:
+        structured, used_backend, used_model, cost = _call_openai_structured(
             prompt,
-            claude_exe=claude_exe,
-            model=chosen_model or DEFAULT_CLI_MODEL,
+            system_prompt=REVIEW_SYSTEM_PROMPT,
+            schema_name="mipdelta_review",
+            json_schema=REVIEW_SCHEMA,
+            api_key=api_key,
+            model=eff_model,
             timeout_s=timeout_s,
         )
-    raise ReviewError(
-        "Stage-2 --review requires ANTHROPIC_API_KEY in the environment or an authenticated `claude` CLI on PATH."
+    verdict, reason = _validate_structured(structured)
+    return ReviewResult(
+        verdict=verdict,
+        reason=reason,
+        backend=used_backend,
+        model=used_model,
+        wall_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+        cost_usd=cost,
     )
 
 
@@ -719,6 +759,22 @@ COLD_TRIAGE_SCHEMA: dict[str, Any] = {
     },
     "required": ["verdict", "fp_root_cause_hint", "reason"],
     "additionalProperties": False,
+}
+
+_COLD_TRIAGE_GEMINI_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "verdict": {
+            "type": "STRING",
+            "enum": ["confirm_omission", "review_worthy", "suppress_false_alarm"],
+        },
+        "fp_root_cause_hint": {
+            "type": "STRING",
+            "enum": ["", *FP_ROOT_CAUSE_TAGS],
+        },
+        "reason": {"type": "STRING"},
+    },
+    "required": ["verdict", "fp_root_cause_hint", "reason"],
 }
 
 _VERDICT_PRIORITY = {
@@ -845,108 +901,6 @@ def _validate_cold_structured(data: Any) -> tuple[str, str, str]:
     return verdict, hint, reason[:280]
 
 
-def _call_cold_anthropic_api(
-    prompt: str, *, api_key: str, model: str, timeout_s: float
-) -> tuple[dict[str, Any], str, str, float | None]:
-    body = json.dumps(
-        {
-            "model": model,
-            "max_tokens": 350,
-            "system": COLD_TRIAGE_SYSTEM_PROMPT,
-            "messages": [{"role": "user", "content": prompt}],
-            "tools": [
-                {
-                    "name": "submit_cold_triage",
-                    "description": "Record bounded cold-audit micro-triage verdict.",
-                    "input_schema": COLD_TRIAGE_SCHEMA,
-                }
-            ],
-            "tool_choice": {"type": "tool", "name": "submit_cold_triage"},
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        os.environ.get("MIPDELTA_ANTHROPIC_URL", "https://api.anthropic.com/v1/messages"),
-        data=body,
-        method="POST",
-        headers={
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")[:300]
-        raise ReviewError(f"Anthropic cold-triage API HTTP {exc.code}: {detail}") from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise ReviewError(f"Anthropic cold-triage API request failed: {exc}") from exc
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ReviewError(f"Invalid JSON from Anthropic cold-triage API: {exc}") from exc
-    tool_input = None
-    for block in payload.get("content") or []:
-        if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "submit_cold_triage":
-            tool_input = block.get("input")
-            break
-    if not isinstance(tool_input, dict):
-        raise ReviewError("Anthropic cold-triage response missing submit_cold_triage tool output")
-    cost = _estimate_haiku_cost(payload.get("usage") or {})
-    return tool_input, "anthropic_api", str(payload.get("model") or model), cost
-
-
-def _call_cold_claude_cli(
-    prompt: str, *, claude_exe: str, model: str, timeout_s: float
-) -> tuple[dict[str, Any], str, str, float | None]:
-    with tempfile.TemporaryDirectory() as td:
-        try:
-            proc = subprocess.run(
-                [
-                    claude_exe,
-                    "-p",
-                    "--model",
-                    model,
-                    "--tools",
-                    "",
-                    "--disable-slash-commands",
-                    "--no-session-persistence",
-                    "--setting-sources",
-                    "",
-                    "--system-prompt",
-                    COLD_TRIAGE_SYSTEM_PROMPT,
-                    "--output-format",
-                    "json",
-                    "--json-schema",
-                    json.dumps(COLD_TRIAGE_SCHEMA),
-                ],
-                input=prompt,
-                text=True,
-                encoding="utf-8",
-                capture_output=True,
-                cwd=td,
-                timeout=timeout_s,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise ReviewError(f"claude CLI cold triage failed: {exc}") from exc
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout).strip()[:300]
-        raise ReviewError(f"claude CLI exited with status {proc.returncode}: {detail}")
-    try:
-        payload = json.loads(proc.stdout)
-        structured = payload.get("structured_output")
-        if not isinstance(structured, dict):
-            structured = json.loads(payload["result"])
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
-        raise ReviewError(f"Cannot parse claude CLI cold-triage output: {exc}") from exc
-    cost_val = payload.get("total_cost_usd")
-    cost = round(float(cost_val), 6) if isinstance(cost_val, (int, float)) else None
-    used_model = next(iter((payload.get("modelUsage") or {}).keys()), model)
-    return structured, "claude_cli", used_model, cost
-
-
 def micro_triage_candidate(
     *,
     candidate_id: str,
@@ -962,7 +916,7 @@ def micro_triage_candidate(
     timeout_s: float = 45.0,
     transport: Callable[[str, str, str], dict[str, Any]] | None = None,
 ) -> MicroTriageItem:
-    """Evaluate one cold-audit candidate with a bounded micro-model call."""
+    """Evaluate one cold-audit candidate with a bounded Gemini or OpenAI/Codex micro-model call."""
     t0 = time.perf_counter()
     prompt = format_cold_triage_prompt(
         detector=detector,
@@ -976,7 +930,7 @@ def micro_triage_candidate(
     )
     chosen_model = model or os.environ.get("MIPDELTA_REVIEW_MODEL")
     if transport is not None:
-        eff_model = chosen_model or DEFAULT_CLI_MODEL
+        eff_model = chosen_model or DEFAULT_GEMINI_MODEL
         raw = transport(COLD_TRIAGE_SYSTEM_PROMPT, prompt, eff_model)
         backend = str(raw.get("_backend") or "transport")
         used_model = str(raw.get("_model") or eff_model)
@@ -984,24 +938,24 @@ def micro_triage_candidate(
         cost = round(float(cost_raw), 6) if isinstance(cost_raw, (int, float)) else None
         structured = raw
     else:
-        api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-        if api_key:
-            structured, backend, used_model, cost = _call_cold_anthropic_api(
+        backend_sel, api_key, eff_model = _select_provider(chosen_model)
+        if backend_sel == "gemini_api":
+            structured, backend, used_model, cost = _call_gemini_structured(
                 prompt,
+                system_prompt=COLD_TRIAGE_SYSTEM_PROMPT,
+                gemini_schema=_COLD_TRIAGE_GEMINI_SCHEMA,
                 api_key=api_key,
-                model=chosen_model or DEFAULT_API_MODEL,
+                model=eff_model,
                 timeout_s=timeout_s,
             )
         else:
-            claude_exe = shutil.which("claude")
-            if not claude_exe:
-                raise ReviewError(
-                    "micro_triage_candidate requires ANTHROPIC_API_KEY or an authenticated `claude` CLI on PATH."
-                )
-            structured, backend, used_model, cost = _call_cold_claude_cli(
+            structured, backend, used_model, cost = _call_openai_structured(
                 prompt,
-                claude_exe=claude_exe,
-                model=chosen_model or DEFAULT_CLI_MODEL,
+                system_prompt=COLD_TRIAGE_SYSTEM_PROMPT,
+                schema_name="mipdelta_cold_triage",
+                json_schema=COLD_TRIAGE_SCHEMA,
+                api_key=api_key,
+                model=eff_model,
                 timeout_s=timeout_s,
             )
     verdict, hint, reason = _validate_cold_structured(structured)
@@ -1072,7 +1026,7 @@ def micro_triage_batch(
                 fp_root_cause_hint="",
                 reason=f"Micro-triage failed open; manual source review required ({str(exc)[:180]})",
                 backend="error_fail_open",
-                model=model or DEFAULT_CLI_MODEL,
+                model=model or DEFAULT_GEMINI_MODEL,
                 wall_ms=round((time.perf_counter() - t_item) * 1000.0, 3),
                 cost_usd=None,
                 error=str(exc)[:300],

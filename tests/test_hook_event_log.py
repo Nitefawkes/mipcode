@@ -38,7 +38,7 @@ def repo(tmp_path):
 
 def _run(repo: Path, *args: str, stdin: str = "", env: dict[str, str] | None = None):
     full_env = {**os.environ, "PYTHONPATH": SRC}
-    full_env.pop("CLAUDE_PROJECT_DIR", None)
+    full_env.pop("MIPDELTA_PROJECT_DIR", None)
     full_env.pop("MIPDELTA_HOOK_DEBUG", None)
     full_env.update(env or {})
     return subprocess.run(
@@ -56,14 +56,14 @@ def _post_edit(repo: Path, file_path: Path, session: str = "s1", env: dict[str, 
         "cwd": str(repo),
     }
     return _run(
-        repo, "--hook", "claude-post-edit", stdin=json.dumps(event),
-        env={"CLAUDE_PROJECT_DIR": str(repo), **(env or {})},
+        repo, "--hook", "agent-post-edit", stdin=json.dumps(event),
+        env={"MIPDELTA_PROJECT_DIR": str(repo), **(env or {})},
     )
 
 
 def _stop(repo: Path, session: str = "s1"):
     event = {"session_id": session, "hook_event_name": "Stop", "stop_hook_active": False, "cwd": str(repo)}
-    return _run(repo, "--hook", "claude-stop", stdin=json.dumps(event), env={"CLAUDE_PROJECT_DIR": str(repo)})
+    return _run(repo, "--hook", "agent-stop", stdin=json.dumps(event), env={"MIPDELTA_PROJECT_DIR": str(repo)})
 
 
 def _events(path: Path) -> list[dict]:
@@ -101,7 +101,7 @@ def test_site_edit_opens_then_discharges_with_the_edited_path(repo):
     assert discharged["id"] == opened["id"]
     assert all(row["session"] == "s1" and len(row["base_commit"]) == 40 for row in rows)
     assert opened["invocation"] == first_run["invocation"] != second_run["invocation"]
-    assert first_run["source"] == "claude-post-edit" and first_run["workspace_parsed"] is True
+    assert first_run["source"] == "agent-post-edit" and first_run["workspace_parsed"] is True
     assert (first_run["opened"], first_run["discharged"], first_run["open"]) == (1, 0, 1)
     assert (second_run["opened"], second_run["discharged"], second_run["open"]) == (0, 1, 0)
     assert first_run["changed_paths"] == 1 and second_run["changed_paths"] == 2
@@ -133,7 +133,7 @@ def test_reverting_the_contract_change_discharges_from_another_file(repo):
 
     summary = _summarize(_hook_log(repo))["pooled"]
     assert summary["discharged"]["other_file_edited"] == 1
-    assert summary["runs_by_source"] == {"claude-post-edit": 3}
+    assert summary["runs_by_source"] == {"agent-post-edit": 3}
     assert summary["latency_ms"]["workspace_parsed"]["runs"] == 1
     assert summary["latency_ms"]["changed_files_only"]["runs"] == 2
 
@@ -169,12 +169,12 @@ def test_stop_block_lists_the_ids_and_a_stop_discharge_is_unknown(repo):
     assert [row["event"] for row in rows] == ["opened", "run", "stop_blocked", "run", "discharged", "run"]
     opened, blocked = rows[0], rows[2]
     assert blocked["ids"] == [opened["id"]] and blocked["new_ids"] == [opened["id"]]
-    assert "edited_path" not in blocked and rows[3]["source"] == "claude-stop"
+    assert "edited_path" not in blocked and rows[3]["source"] == "agent-stop"
 
     summary = _summarize(repo)["pooled"]
     assert summary["stop_blocks"] == 1
     assert summary["discharged"]["unknown"] == 1
-    assert summary["runs_by_source"] == {"claude-post-edit": 1, "claude-stop": 2}
+    assert summary["runs_by_source"] == {"agent-post-edit": 1, "agent-stop": 2}
 
 
 def test_quiet_session_without_a_ledger_leaves_no_state(repo):
@@ -232,14 +232,14 @@ def test_summarizer_classifies_a_recorded_log(tmp_path):
         _line("opened", "i1", id="a", **site_a, **edit("lib.py")),
         _line("opened", "i1", id="b", **site_b, **edit("lib.py")),
         _line("opened", "i1", id="c", **site_c, **edit("lib.py")),
-        _line("run", "i1", **run("claude-post-edit", 100.0, True), **edit("lib.py")),
-        _line("run", "i2", **run("claude-post-edit", 10.0, False), **edit("x.py")),
+        _line("run", "i1", **run("agent-post-edit", 100.0, True), **edit("lib.py")),
+        _line("run", "i2", **run("agent-post-edit", 10.0, False), **edit("x.py")),
         _line("discharged", "i3", id="a", **site_a, **edit("a.py")),
-        _line("run", "i3", **run("claude-post-edit", 120.0, True), **edit("a.py")),
+        _line("run", "i3", **run("agent-post-edit", 120.0, True), **edit("a.py")),
         _line("stop_blocked", "i4", ids=["b", "c"], new_ids=["b", "c"], **stop),
-        _line("run", "i4", **run("claude-stop", 90.0, True), **stop),
+        _line("run", "i4", **run("agent-stop", 90.0, True), **stop),
         _line("discharged", "i5", id="b", **site_b, **edit("lib.py")),
-        _line("run", "i5", **run("claude-post-edit", 20.0, False), **edit("lib.py")),
+        _line("run", "i5", **run("agent-post-edit", 20.0, False), **edit("lib.py")),
         "{not json",
     ]
     log = tmp_path / "ledger-s.events.jsonl"
@@ -249,7 +249,7 @@ def test_summarizer_classifies_a_recorded_log(tmp_path):
     assert list(data["repositories"]) == [str(log)]
     summary = data["pooled"]
     assert summary["sessions"] == 1 and summary["distinct_session_ids"] == 1
-    assert summary["runs_by_source"] == {"claude-post-edit": 4, "claude-stop": 1}
+    assert summary["runs_by_source"] == {"agent-post-edit": 4, "agent-stop": 1}
     assert summary["opened"] == 3
     assert summary["discharged"] == {"total": 2, "site_file_edited": 1, "other_file_edited": 1, "unknown": 0}
     assert summary["still_open_at_last_event"] == 1

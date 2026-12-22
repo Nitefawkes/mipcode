@@ -66,7 +66,7 @@ mip-delta --version
   mip-delta --check-git --ledger .mipdelta/ledger.json --open
   mip-delta --waive <site_id> --reason "Intentional compatibility parameter" --ledger .mipdelta/ledger.json
   ```
-- **Optional Stage-2 LLM micro-triage (`ANTHROPIC_API_KEY` or local `claude` CLI; runs only when Stage 1 emits findings):**
+- **Optional Stage-2 LLM micro-triage (`GEMINI_API_KEY`/`GOOGLE_API_KEY` or `OPENAI_API_KEY`; runs only when Stage 1 emits findings):**
   ```sh
   mip-delta --check-git --review --json
   ```
@@ -108,7 +108,7 @@ mip-delta --version
         - uses: Nitefawkes/mipcode-action@ee1cd9fd624004157bef47674b078c67f9b6b592 # v1.0.3
   ```
   The PR check shows warnings for affected Python callers, including callers outside the diff. Set `fail-on-findings` to `'true'` to block the job.
-- **Experimental Claude Code hooks:** `mip-delta --hook claude-post-edit` and `mip-delta --hook claude-stop` (treat as experimental; read JSON hook events from stdin and optionally combine with `--runtime-dir`).
+- **Experimental agent lifecycle hooks:** `mip-delta --hook agent-post-edit` and `mip-delta --hook agent-stop` (treat as experimental; read JSON hook events from stdin and optionally combine with `--runtime-dir`).
 
 ## 5. Known Scope, Evidence & Limitations
 

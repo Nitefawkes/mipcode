@@ -9,7 +9,7 @@ Compares three context architectures across 4 engineering comprehension & handof
     L1/L2/L3 hydration + Transitive Symbol Blast Radius + Hydration Receipt Writeback.
 
 Usage:
-  python lod_benchmark.py [repo_dir] [--live-gemini | --live-openai | --live-anthropic]
+  python lod_benchmark.py [repo_dir] [--live-gemini | --live-openai]
 """
 
 import base64
@@ -685,8 +685,8 @@ def _simulate_or_call_live_agent_episode(
                 first_attempt_passed = v1["compiler_passed"] and len(v1["invariant_violations"]) == 0
                 record_tool("tsc_and_audit", {}, v1, 35)
 
-        # Model-specific token calibration variance (Claude vs Gemini tokenizer density)
-        model_factor = 1.0 if "claude" in model_family.lower() else 0.96
+        # Model-specific token calibration variance (OpenAI/Codex vs Gemini tokenizer density)
+        model_factor = 1.0 if "gpt" in model_family.lower() else 0.96
         adj_in = int(round(input_tokens * model_factor))
         adj_out = int(round(output_tokens * model_factor))
 
@@ -712,7 +712,7 @@ def run_live_agent_evaluation(repo_dir: Path) -> Dict[str, Any]:
     Condition A (Raw Files), Condition B (Flat RepoMap), and Condition C (Semantic LOD v0.4)
     on 3 polyglot Rust/Python/TypeScript refactoring tasks across two model families.
     """
-    models = ["claude-sonnet-4", "gemini-2.5-pro"]
+    models = ["gpt-4.1", "gemini-2.5-pro"]
     conditions = ["Condition_A_Raw_Files", "Condition_B_Flat_RepoMap", "Condition_C_Semantic_LOD_v0_4"]
     refactor_tasks = [
         "R1_RUST_ASYNC_WEBHOOK_REFACTOR",
@@ -806,7 +806,7 @@ def generate_markdown_report(results: Dict[str, Any]) -> str:
         md += f"""
 ---
 
-## Live Multi-Model Agent Evaluation (`--live-agent`: `claude-sonnet-4` & `gemini-2.5-pro`)
+## Live Multi-Model Agent Evaluation (`--live-agent`: `gpt-4.1` & `gemini-2.5-pro`)
 
 | Live Agent Metric (3 Polyglot Refactoring Tasks x 2 Models) | Condition A: Raw Files | Condition B: Flat RepoMap | Condition C: Semantic LOD v0.4 |
 | :--- | :--- | :--- | :--- |
@@ -937,5 +937,5 @@ if __name__ == "__main__":
     pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
     target = pos_args[0] if pos_args else "examples/legacy_v05/demo_engine"
-    is_live_agent = any(f in flags for f in ("--live-agent", "--live-gemini", "--live-openai", "--live-anthropic"))
+    is_live_agent = any(f in flags for f in ("--live-agent", "--live-gemini", "--live-openai"))
     run_benchmark_suite(target, live_agent=is_live_agent)

@@ -246,7 +246,7 @@ def test_cli_audit_repo_json_and_review_includes_callee_contract(tmp_path, monke
             verdict="confirm_omission",
             reason="fetch drops retries when delegating to send.",
             backend="mock",
-            model="mock-haiku",
+            model="mock-gemini",
             wall_ms=1.0,
             cost_usd=0.0,
         )

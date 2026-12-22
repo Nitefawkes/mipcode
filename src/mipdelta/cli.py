@@ -11,8 +11,8 @@ Supports these modes:
 4. Obligation ledger across repeated checks (report new sites once, list what is still open):
    mip-delta --check-git --ledger .mipdelta/ledger.json [--open]
    mip-delta --waive ID --reason TEXT --ledger .mipdelta/ledger.json
-5. Agent hooks reading a Claude Code hook event on stdin:
-   mip-delta --hook claude-post-edit | claude-stop
+5. Agent hooks reading a JSON hook event on stdin:
+   mip-delta --hook agent-post-edit | agent-stop
 """
 from __future__ import annotations
 
@@ -1498,10 +1498,10 @@ def _commit_exists(top: Path, commit: str) -> bool:
 
 
 def _run_hook(kind: str, raw_event: str, enable: Iterable[str] = ()) -> int:
-    """Adapt a Claude Code hook event. A hook never fails the agent's tool call or turn.
+    """Adapt an agent lifecycle hook event. A hook never fails the agent's tool call or turn.
 
-    claude-post-edit adds newly opened obligations as context after an Edit or Write.
-    claude-stop blocks completion once while obligations it has not yet listed are open.
+    agent-post-edit adds newly opened obligations as context after an Edit or Write.
+    agent-stop blocks completion once while obligations it has not yet listed are open.
     State is kept per session in .mipdelta/ at the top of the repository, with the
     baseline pinned to the commit that was current when the session's first obligation opened.
     """
@@ -1511,24 +1511,29 @@ def _run_hook(kind: str, raw_event: str, enable: Iterable[str] = ()) -> int:
         return 0
     if not isinstance(event, dict):
         return 0
-    if kind == "claude-stop" and event.get("stop_hook_active"):
+    if kind == "agent-stop" and event.get("stop_hook_active"):
         return 0
     edited = ""
-    if kind == "claude-post-edit":
+    if kind == "agent-post-edit":
         tool_input = event.get("tool_input")
         edited = str(tool_input.get("file_path") or "") if isinstance(tool_input, dict) else ""
         if edited and not edited.endswith((".py", ".pyi")):
             return 0
     try:
         t0 = time.perf_counter()
-        root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or ".").resolve()
+        root = Path(
+            os.environ.get("MIPDELTA_PROJECT_DIR")
+            or os.environ.get("AGENT_PROJECT_DIR")
+            or event.get("cwd")
+            or "."
+        ).resolve()
         top, head = _git_baseline(root, "HEAD")
         session = re.sub(r"[^A-Za-z0-9_-]", "_", str(event.get("session_id") or "default"))[:80]
         ledger_path = top / ".mipdelta" / f"ledger-{session}.json"
         ledger, pinned = _load_ledger_file(ledger_path)
         commit = pinned if pinned and _commit_exists(top, pinned) else head
         before = ledger.to_dict()
-        rel_edited = _relative_edit(edited, root, top) if kind == "claude-post-edit" else None
+        rel_edited = _relative_edit(edited, root, top) if kind == "agent-post-edit" else None
         check = _collect_git_findings(
             root, (top, commit), root / ".mipdelta" / "runtime", local_first=True, enable=enable
         )
@@ -1542,7 +1547,7 @@ def _run_hook(kind: str, raw_event: str, enable: Iterable[str] = ()) -> int:
         )
         output: dict[str, Any] | None = None
         pending: tuple[Obligation, ...] = ()
-        if kind == "claude-post-edit":
+        if kind == "agent-post-edit":
             if update.thrashing:
                 text = format_thrash_advisory(update, edited_path=rel_edited, max_bytes=600, show_ids=True)
                 output = {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}
@@ -1573,7 +1578,7 @@ def _run_hook(kind: str, raw_event: str, enable: Iterable[str] = ()) -> int:
         if ledger_path.exists() or os.environ.get("MIPDELTA_LOG_ALL_RUNS"):
             try:
                 _prepare_state_dir(ledger_path.parent)
-                extra = {"edited_path": rel_edited} if kind == "claude-post-edit" else {}
+                extra = {"edited_path": rel_edited} if kind == "agent-post-edit" else {}
                 raw_session = event.get("session_id")
                 log = _EventLog(
                     ledger_path, session=None if raw_session is None else str(raw_session), base_commit=commit, **extra
@@ -1774,9 +1779,9 @@ def main_cli(argv: list[str] | None = None) -> int:
     parser.add_argument("--reason", default="", help="Note stored with --waive")
     parser.add_argument(
         "--hook",
-        choices=("claude-post-edit", "claude-stop"),
+        choices=("agent-post-edit", "agent-stop"),
         default=None,
-        help="Read a Claude Code hook event on stdin and answer in that hook's JSON format",
+        help="Read an agent lifecycle hook JSON event on stdin and answer in hook JSON format",
     )
     parser.add_argument(
         "--enable",
@@ -1789,7 +1794,7 @@ def main_cli(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--review",
         action="store_true",
-        help="Run Stage-2 LLM micro-triage (ANTHROPIC_API_KEY or claude CLI) only when Stage 1 emits findings",
+        help="Run Stage-2 LLM micro-triage (GEMINI_API_KEY/GOOGLE_API_KEY or OPENAI_API_KEY) only when Stage 1 emits findings",
     )
     parser.add_argument(
         "--min-confidence",
@@ -1801,7 +1806,7 @@ def main_cli(argv: list[str] | None = None) -> int:
         "--review-model",
         type=str,
         default=None,
-        help="Model override for --review (default: claude-haiku-4-5 for API, haiku for claude CLI)",
+        help="Model override for --review (default: gemini-2.5-flash for Gemini, gpt-4.1-mini for OpenAI/Codex)",
     )
     parser.add_argument(
         "--format",
