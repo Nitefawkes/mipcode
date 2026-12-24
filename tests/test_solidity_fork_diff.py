@@ -566,3 +566,192 @@ contract BigPool {{
     assert data2["mode"] == "solidity-fork-diff"
     assert data2["findings_count"] == 12
     assert cli  # ensure cli module import exercised
+
+
+def test_sprint9_fork_diff_fp_eliminations():
+    # 1) `now` alias matches `block.timestamp` deadline check (INV.delegateBySig pattern)
+    u_now = {
+        "contracts/INV.sol": """
+pragma solidity ^0.5.16;
+contract INV {
+    mapping(address => address) public delegates;
+    function delegateBySig(address delegatee, uint expiry) external {
+        require(now <= expiry, "expired");
+        delegates[msg.sender] = delegatee;
+    }
+}
+"""
+    }
+    f_ts = {
+        "contracts/INV.sol": """
+pragma solidity ^0.8.20;
+contract INV {
+    mapping(address => address) public delegates;
+    function delegateBySig(address delegatee, uint expiry) external {
+        require(block.timestamp <= expiry, "expired");
+        delegates[msg.sender] = delegatee;
+    }
+}
+"""
+    }
+    hits_now, _ = analyze_solidity_fork_diff(u_now, f_ts)
+    assert hits_now == []
+
+    # 2) Compound v2.x early-return UNAUTHORIZED barrier (InverseFinance/anchor CToken pattern)
+    u_ctoken = {
+        "contracts/CToken.sol": """
+pragma solidity ^0.5.16;
+contract CToken {
+    address public admin;
+    uint256 public reserveFactor;
+    function _setReserveFactor(uint256 v) external returns (uint256) {
+        require(msg.sender == admin, "only admin");
+        reserveFactor = v;
+        return 0;
+    }
+}
+"""
+    }
+    f_ctoken = {
+        "contracts/CToken.sol": """
+pragma solidity ^0.5.16;
+contract CToken {
+    address public admin;
+    uint256 public reserveFactor;
+    function _setReserveFactor(uint256 v) external returns (uint256) {
+        if (msg.sender != admin) {
+            return fail(Error.UNAUTHORIZED, 1);
+        }
+        reserveFactor = v;
+        return 0;
+    }
+}
+"""
+    }
+    hits_ct, _ = analyze_solidity_fork_diff(u_ctoken, f_ctoken)
+    assert hits_ct == []
+
+    # 3) 1-hop delegated permission-checker auth modifier without inline require/revert (woof-software/comet pattern)
+    u_comet = {
+        "contracts/Configurator.sol": """
+pragma solidity ^0.8.20;
+contract Configurator {
+    address public governor;
+    uint256 public kink;
+    modifier onlyGovernor() {
+        if (msg.sender != governor) revert();
+        _;
+    }
+    function setSupplyKink(uint256 k) external onlyGovernor {
+        kink = k;
+    }
+}
+"""
+    }
+    f_comet = {
+        "contracts/Configurator.sol": """
+pragma solidity ^0.8.20;
+contract Configurator {
+    address public governor;
+    uint256 public kink;
+    modifier onlyGovernorOrPermissionChecker() {
+        _verifyPermission();
+        _;
+    }
+    function _verifyPermission() internal view {
+        require(msg.sender == governor);
+    }
+    function setSupplyKink(uint256 k) external onlyGovernorOrPermissionChecker {
+        kink = k;
+    }
+}
+"""
+    }
+    hits_cm, _ = analyze_solidity_fork_diff(u_comet, f_comet)
+    assert hits_cm == []
+
+    # 4) Upstream-only feature modifier absent from the entire fork tree (aravindb26/contracts-v2 nonV5Fill)
+    u_spoke = {
+        "contracts/SpokePool.sol": """
+pragma solidity ^0.8.20;
+contract SpokePool {
+    uint256 public fills;
+    bool public v5Enabled;
+    modifier nonV5Fill() {
+        require(!v5Enabled, "v5");
+        _;
+    }
+    function fillRelay(uint256 id) external nonV5Fill {
+        fills += id;
+    }
+}
+"""
+    }
+    f_spoke = {
+        "contracts/SpokePool.sol": """
+pragma solidity ^0.8.20;
+contract SpokePool {
+    uint256 public fills;
+    function fillRelay(uint256 id) external {
+        fills += id;
+    }
+}
+"""
+    }
+    hits_sp, _ = analyze_solidity_fork_diff(u_spoke, f_spoke)
+    assert hits_sp == []
+
+    # 5) Pass-2 legacy/mock contract suffix exclusion & arity mismatch guard
+    u_legacy = {
+        "contracts/Pool.sol": """
+pragma solidity ^0.8.20;
+contract Pool {
+    address public owner;
+    uint256 public x;
+    modifier onlyOwner() { require(msg.sender == owner); _; }
+    function alpha(uint256 a) external onlyOwner { x += a; }
+    function beta(uint256 b) external onlyOwner { x += b; }
+    function gamma(uint256 c) external onlyOwner { x += c; }
+}
+"""
+    }
+    f_legacy = {
+        "contracts/PoolOld.sol": """
+pragma solidity ^0.8.20;
+contract PoolOld {
+    uint256 public x;
+    function alpha(uint256 a) external { x += a; }
+    function beta(uint256 b) external { x += b; }
+    function gamma(uint256 c) external { x += c; }
+}
+"""
+    }
+    hits_lg, summary_lg = analyze_solidity_fork_diff(u_legacy, f_legacy)
+    assert summary_lg["matched_contracts"] == 0
+    assert hits_lg == []
+
+    # 6) Deprecation comment skips fork dropped guard
+    u_dep = {
+        "contracts/Vault.sol": """
+pragma solidity ^0.8.20;
+contract Vault {
+    address public owner;
+    uint256 public v;
+    modifier onlyOwner() { require(msg.sender == owner); _; }
+    function oldSetter(uint256 x) external onlyOwner { v = x; }
+}
+"""
+    }
+    f_dep = {
+        "contracts/Vault.sol": """
+pragma solidity ^0.8.20;
+contract Vault {
+    address public owner;
+    uint256 public v;
+    // @notice Deprecated legacy setter, no longer used.
+    function oldSetter(uint256 x) external { v = x; }
+}
+"""
+    }
+    hits_dep, _ = analyze_solidity_fork_diff(u_dep, f_dep)
+    assert hits_dep == []

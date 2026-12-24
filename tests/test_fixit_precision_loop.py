@@ -3413,3 +3413,57 @@ def test_track_r4_confidence_calibration_and_two_tier_audit_mode(tmp_path, capsy
     assert payload["filtered_out_findings_count"] == 1
     assert len(payload["findings"]) == 2
     assert all(f["detector"] == "vault_rounding_asymmetry" for f in payload["findings"])
+
+
+def test_sprint9_python_and_solidity_gap_controls():
+    from mipdelta.delta import audit_workspace
+    from mipdelta.solidity import audit_solidity_workspace
+
+    # 1) Fixed-size private gap array suppressed while genuine dead private slot still fires
+    sol_src = (
+        "pragma solidity ^0.8.20;\n"
+        "contract Upgradeable {\n"
+        "    uint256[50] private __gap;\n"
+        "    uint256[20] private reserved;\n"
+        "    uint256 private _unusedPrivateSlot;\n"
+        "    constructor(uint256 v) { _unusedPrivateSlot = v; }\n"
+        "    function ping() external pure returns (uint256) { return 1; }\n"
+        "}\n"
+    )
+    sol_hits = [f for f in audit_solidity_workspace({"Upgradeable.sol": sol_src}) if f.detector == "state_sink_review"]
+    assert [f.symbol for f in sol_hits] == ["Upgradeable._unusedPrivateSlot"]
+
+    # 2) @dsl_user_op keyword-only loc=None, ip=None suppressed while real dropped kwarg still fires
+    py_mlir = {
+        "ops.py": (
+            "def _inner(coord, tensor, *, scale=1, loc=None, ip=None):\n"
+            "    return (coord, tensor, scale, loc, ip)\n"
+            "\n"
+            "@dsl_user_op\n"
+            "def domain_offset_aligned(coord, tensor, *, scale=1, loc=None, ip=None):\n"
+            "    return _inner(coord, tensor)\n"
+        )
+    }
+    mlir_hits = [
+        f for f in audit_workspace(py_mlir) if f.detector == "delegating_wrapper_review"
+    ]
+    mlir_ev = "\n".join(" ".join(f.evidence) for f in mlir_hits)
+    assert "parameter scale" in mlir_ev
+    assert "parameter loc" not in mlir_ev
+    assert "parameter ip" not in mlir_ev
+
+    # 3) Generic 1-word domain stem (`bot_details` required param) suppressed on sibling_stem_read
+    py_generic = {
+        "bots.py": (
+            "class ExternalBotHandler:\n"
+            "    def __init__(self, bot_id, bot_details):\n"
+            "        self.bot_id = bot_id\n"
+            "        self.bot_details = bot_details\n"
+            "    def ident(self):\n"
+            "        return self.bot_id\n"
+        )
+    }
+    gen_hits = [
+        f for f in audit_workspace(py_generic) if f.detector == "parameter_sink_review"
+    ]
+    assert not any("bot_details" in " ".join(f.evidence) for f in gen_hits)

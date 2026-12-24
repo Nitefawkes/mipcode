@@ -2391,6 +2391,101 @@ def _is_unexercised_internal_wrapper_param(
     return call_count >= 1
 
 
+_MLIR_CTX_DECORATOR_RE = re.compile(r"(?:dsl_user_op|cute\.jit|triton\.jit|mlir)", re.IGNORECASE)
+_MLIR_CTX_KWONLY_PARAMS = frozenset({"loc", "ip"})
+_GENERIC_DEAD_STORE_STEMS = frozenset(
+    {
+        "bot",
+        "space",
+        "user",
+        "client",
+        "config",
+        "data",
+        "file",
+        "path",
+        "name",
+        "item",
+        "node",
+        "task",
+        "job",
+        "app",
+        "ctx",
+        "model",
+        "state",
+        "result",
+        "value",
+        "key",
+        "id",
+    }
+)
+
+
+def _is_mlir_context_kwonly_param(owner: FunctionFact, param: str, param_fact) -> bool:
+    if param not in _MLIR_CTX_KWONLY_PARAMS:
+        return False
+    if param_fact.kind != "kwonly" or param_fact.default not in ("None", "Constant(value=None)"):
+        return False
+    return any(_MLIR_CTX_DECORATOR_RE.search(dec) for dec in owner.decorator_names)
+
+
+def _is_zero_caller_unexported_module_helper(
+    fn: FunctionFact,
+    ff: FileFacts,
+    index: MutableResolutionIndex,
+    *,
+    incomplete_coverage: bool = False,
+) -> bool:
+    if (
+        incomplete_coverage
+        or len(index.files) < 10
+        or fn.class_qualname is not None
+        or fn.name.startswith("__")
+    ):
+        return False
+    for other_path, other_ff in index.files.items():
+        if other_ff.module_all and fn.name in other_ff.module_all:
+            return False
+        if other_path.replace("\\", "/").endswith("/__init__.py") or other_path == "__init__.py":
+            if fn.name in other_ff.imports or any(
+                imp[0].endswith(f".{fn.name}") or imp[1] == fn.name for imp in other_ff.imports.values()
+            ):
+                return False
+        for c in other_ff.calls:
+            if c.callee_name == fn.name and not (other_path == ff.path and c.owner_function == fn.qualname):
+                return False
+        if other_path != ff.path and fn.name in other_ff.attr_loads:
+            return False
+    return True
+
+
+def _is_orphaned_subpackage_file(path: str, index: MutableResolutionIndex) -> bool:
+    norm = path.replace("\\", "/")
+    parts = [p for p in norm.split("/") if p]
+    if len(parts) < 3:
+        return False
+    pkg_dir = "/".join(parts[:-1])
+    pkg_name = parts[-2]
+    stem = parts[-1].removesuffix(".py")
+    if pkg_name in {"src", "lib", "app", "core", "utils"}:
+        return False
+    prefix = pkg_dir + "/"
+    pkg_prefix_mod = pkg_dir.replace("/", ".")
+    for other_path, other_ff in index.files.items():
+        other_norm = other_path.replace("\\", "/")
+        if other_norm.startswith(prefix):
+            continue
+        if pkg_name in other_ff.imports or stem in other_ff.imports:
+            return False
+        for mod_name, sym_name in other_ff.imports.values():
+            if pkg_dir.replace("/", ".") in mod_name or pkg_name in mod_name.split(".") or sym_name in {pkg_name, stem}:
+                return False
+        if stem in other_ff.attr_loads or pkg_name in other_ff.attr_loads:
+            return False
+        if pkg_prefix_mod in (other_ff.module_all or ()):
+            return False
+    return True
+
+
 def _cold_wrapper_findings(
     index: MutableResolutionIndex,
     forwarded_to_target: Mapping[tuple[str, str], set[str]],
@@ -2486,6 +2581,8 @@ def _cold_wrapper_findings(
                         config_proofs=config_proofs,
                     ):
                         continue
+                    if _is_mlir_context_kwonly_param(fn, p, owner_params[p]):
+                        continue
                     stem = _prefix_stem(p)
                     unread_hit = (
                         not is_recursive
@@ -2530,6 +2627,10 @@ def _cold_wrapper_findings(
                         confidence, extra_ev = _format_param_proofs(
                             fn, ff, p, lookup_callee, caller_proofs, config_proofs
                         )
+                        if confidence != "high" and _is_zero_caller_unexported_module_helper(
+                            fn, ff, index, incomplete_coverage=incomplete_coverage
+                        ):
+                            continue
                         findings.append(
                             Finding(
                                 "delegating_wrapper_review",
@@ -2733,6 +2834,14 @@ def _cold_dead_store_findings(
                         callee_params_by_class[cache_key] = callee_param_names
                 if not sibling_stem_read and name not in (callee_param_names or set()):
                     continue
+                param_obj = _parameter_map(fn).get(name)
+                if (
+                    sibling_stem_read
+                    and stem in _GENERIC_DEAD_STORE_STEMS
+                    and name not in (callee_param_names or set())
+                    and (param_obj is None or param_obj.default is None)
+                ):
+                    continue
                 lookup_callee = (
                     cls.name
                     if fn.name == "__init__" and cls is not None
@@ -2741,6 +2850,8 @@ def _cold_dead_store_findings(
                 confidence, extra_ev = _format_param_proofs(
                     fn, ff, name, lookup_callee, caller_proofs, config_proofs
                 )
+                if len(index.files) >= 10 and confidence != "high" and _is_orphaned_subpackage_file(path, index):
+                    continue
                 if _is_unexercised_optional_init_param(
                     fn,
                     ff,

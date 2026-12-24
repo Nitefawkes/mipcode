@@ -120,6 +120,14 @@ class _TreeIndex:
     all_readonly_set: frozenset[str]
     all_func_stems: frozenset[str]
     state_var_names_by_contract: dict[int, frozenset[str]]
+    all_mod_names: frozenset[str] = frozenset()
+    all_state_vars: frozenset[str] = frozenset()
+
+
+_LEGACY_OR_MOCK_CONTRACT_RE = re.compile(
+    r"(?:Old|Legacy|Deprecated|Sim|Simulation|Mock|Harness|Test)$"
+)
+_DEPRECATION_COMMENT_RE = re.compile(r"\b(?:deprecated|legacy|removed|no\s+longer\s+used)\b", re.IGNORECASE)
 
 
 def _is_fork_excluded_path(path: str, *, include_non_prod: bool) -> bool:
@@ -162,6 +170,8 @@ def _build_tree_index(files: Mapping[str, str], *, include_non_prod: bool) -> _T
     all_readonly: set[str] = set()
     contracts: list[SolContractFact] = []
     all_func_stems: set[str] = set()
+    all_mod_names: set[str] = set()
+    all_state_vars: set[str] = set()
 
     for path in sorted(files):
         if _is_fork_excluded_path(path, include_non_prod=include_non_prod):
@@ -181,6 +191,12 @@ def _build_tree_index(files: Mapping[str, str], *, include_non_prod: bool) -> _T
                         all_readonly.add(fn.name)
             for fn in c.functions:
                 all_func_stems.add(fn.name.lstrip("_").lower())
+                for mod in fn.modifiers:
+                    all_mod_names.add(mod.lower())
+            for mname, _, _ in c.modifier_bodies:
+                all_mod_names.add(mname.lower())
+            for sv in c.state_vars:
+                all_state_vars.add(sv.name.lower())
 
     readonly_lib_map = {k: frozenset(v) for k, v in readonly_mut.items()}
     all_readonly_set = frozenset(all_readonly)
@@ -256,6 +272,8 @@ def _build_tree_index(files: Mapping[str, str], *, include_non_prod: bool) -> _T
         all_readonly_set=all_readonly_set,
         all_func_stems=frozenset(all_func_stems),
         state_var_names_by_contract=state_var_names_by_contract,
+        all_mod_names=frozenset(all_mod_names),
+        all_state_vars=frozenset(all_state_vars),
     )
 
 
@@ -303,8 +321,8 @@ def _match_contracts(
             pairs.append((uc, fc))
 
     # Pass 2: renamed / rebranded contracts (`AavePool` -> `ZeroPool`, `BaseHook` -> `MyHook`)
-    rem_u = [c for c in upstream.contracts if id(c) not in used_u]
-    rem_f = [c for c in fork.contracts if id(c) not in used_f]
+    rem_u = [c for c in upstream.contracts if id(c) not in used_u and not _LEGACY_OR_MOCK_CONTRACT_RE.search(c.name)]
+    rem_f = [c for c in fork.contracts if id(c) not in used_f and not _LEGACY_OR_MOCK_CONTRACT_RE.search(c.name)]
     sig_cache = {id(c): _sig_names(c) for c in (*rem_u, *rem_f)}
     candidates: list[tuple[float, int, int, int, SolContractFact, SolContractFact]] = []
     for uc in rem_u:
@@ -376,9 +394,14 @@ def _match_functions(
     for name, ul in rem_u_by_name.items():
         fl = rem_f_by_name.get(name, ())
         if len(ul) == 1 and len(fl) == 1:
-            used_u.add(id(ul[0]))
-            used_f.add(id(fl[0]))
-            matched.append((ul[0], fl[0]))
+            uf, ff = ul[0], fl[0]
+            min_arity = min(len(uf.params), len(ff.params))
+            max_arity = max(len(uf.params), len(ff.params))
+            if (max_arity - min_arity) > 3 and not (min_arity > 0 and max_arity <= min_arity * 2 + 1):
+                continue
+            used_u.add(id(uf))
+            used_f.add(id(ff))
+            matched.append((uf, ff))
 
     return matched
 
@@ -397,18 +420,17 @@ def _collect_effective_guards(
         guards.setdefault("caller_auth", "signature auth")
     for mod in fn.modifiers:
         low = mod.lower()
+        g_m = _classify_modifier_guard(mod, ctx.modifier_defs)
+        if g_m is not None:
+            guards.setdefault(g_m[0], g_m[1])
         if mod in ctx.modifier_defs:
             _, mbody = ctx.modifier_defs[mod]
-            if _REQUIRE_RE.search(mbody):
-                # Capture parameterized security modifiers missed by `_classify_modifier_guard`
-                g_m = _classify_modifier_guard(mod, ctx.modifier_defs)
-                if g_m is None and _GUARD_MOD_NAME_RE.match(mod):
-                    guards.setdefault(f"mod:{mod}", mod)
-                if _SIGNATURE_AUTH_RE.search(mbody):
-                    guards.setdefault("caller_auth", mod)
+            if g_m is None and _GUARD_MOD_NAME_RE.match(mod) and _REQUIRE_RE.search(mbody):
+                guards.setdefault(f"mod:{mod}", mod)
+            if _SIGNATURE_AUTH_RE.search(mbody):
+                guards.setdefault("caller_auth", mod)
         elif _GUARD_MOD_NAME_RE.match(mod) and f"mod:{mod}" not in guards:
-            cls = _classify_modifier_guard(mod, ctx.modifier_defs)
-            if cls is None and not re.search(r"(?:init|proxy|delegate)", low):
+            if g_m is None and not re.search(r"(?:init|proxy|delegate)", low):
                 guards.setdefault(f"mod:{mod}", mod)
 
     cond_idents: set[str] = set()
@@ -665,6 +687,11 @@ def _check_dropped_or_widened_guards(
         return findings
     if u_is_pub and not f_is_pub:
         return findings
+    # Skip fork functions marked deprecated/legacy in immediately preceding comment lines
+    f_raw_lines = f_ctx.file_facts.source.splitlines()
+    f_comment_win = "\n".join(f_raw_lines[max(0, f_fn.start_line - 6) : max(0, f_fn.start_line - 1)])
+    if _DEPRECATION_COMMENT_RE.search(f_comment_win):
+        return findings
 
     u_all_mod_stems = {m.lower() for m in u_fn.modifiers}
     f_all_mod_stems = {m.lower() for m in f_fn.modifiers}
@@ -693,6 +720,13 @@ def _check_dropped_or_widened_guards(
                 continue
             # Suppress if upstream modifier called a helper (like `updateReward`) and fork calls it inline
             if any(c.callee_name.lower() == mod_name.lower() for c in f_fn.calls):
+                continue
+            # Suppress upstream-only feature-flag/version modifiers absent from the entire fork tree
+            if (
+                mod_name.lower() not in f_tree.all_mod_names
+                and not _AUTH_MOD_PREFIX_RE.match(mod_name)
+                and (not eq_idents or not (eq_idents & {sv.lower() for sv in f_tree.all_state_vars}))
+            ):
                 continue
         elif gkey == "deadline":
             # Only flag deadline drop if fork also retains deadline-style field/param naming context

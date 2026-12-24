@@ -1121,6 +1121,12 @@ def _detect_dead_state_vars(
             if not sv.is_constant and gap_count >= 1 and not has_init_or_ctor:
                 continue
             if sv.is_constant or sv.is_immutable or sv.visibility == "private":
+                if (
+                    sv.visibility == "private"
+                    and re.search(r"\[\s*\d+\s*\]", raw_decl_line)
+                    and re.search(r"\b(?:__gap|gap|slots|reserved)\b", sv.name, re.IGNORECASE)
+                ):
+                    continue
                 target_names = {contract.name} if sv.visibility == "private" else derived_names
                 # In upgradeable contracts, untouched non-constant storage slots without an initializer
                 # must be retained to preserve proxy storage layout (e.g., OZ Initializable / Upgradeable slots).
@@ -1944,7 +1950,10 @@ def _extract_inline_guard_conditions(body_masked: str) -> list[str]:
                 inner = body_masked[after + 1 : close_b]
                 if (
                     len(inner) <= 220
-                    and re.search(r"\brevert\b", inner)
+                    and (
+                        re.search(r"\brevert\b", inner)
+                        or re.search(r"\breturn\s+fail\s*\(\s*Error\s*\.\s*UNAUTHORIZED\b", inner)
+                    )
                     and not re.search(r"\bif\s*\(", inner)
                 ):
                     conds.append(cond)
@@ -2306,11 +2315,12 @@ def _classify_modifier_guard(
                 if _has_global_pause_ident(cond):
                     return ("not_paused", mod_name, frozenset())
                 cond_idents = set(_IDENT_RE.findall(cond))
-                if "timestamp" in cond_idents and (cond_idents & _DEADLINE_IDENTS):
+                if ("timestamp" in cond_idents or "now" in cond_idents) and (cond_idents & _DEADLINE_IDENTS):
                     return ("deadline", mod_name, frozenset())
             if re.match(r"^only[A-Z_]", mod_name) and re.search(
-                r"\b(?:msg\.sender|_msgSender|hasRole|owner|admin|authority|authorized|operator|governance|guardian|curator|keeper|controller|minter|pauser|unpauser|registry|manager|arbitrator|strategy|pod|vault|role)\b",
+                r"\b(?:msg\.sender|_msgSender|hasRole|owner|admin|authority|authorized|operator|governance|governor|guardian|curator|keeper|controller|minter|pauser|unpauser|registry|manager|arbitrator|strategy|pod|vault|role|permission|checkPermission|hasPermission)\b",
                 mbody,
+                re.IGNORECASE,
             ):
                 return ("caller_auth", mod_name, frozenset())
             # Custom parameterless contract-defined invariant modifier (e.g., `unlockAvailable`)
@@ -2319,9 +2329,16 @@ def _classify_modifier_guard(
                     ident
                     for cond in conds
                     for ident in _IDENT_RE.findall(cond)
-                    if ident not in {"msg", "sender", "block", "timestamp", "address", "true", "false"}
+                    if ident not in {"msg", "sender", "block", "timestamp", "now", "address", "true", "false"}
                 )
                 return (f"mod:{mod_name}", mod_name, cond_idents)
+        elif re.match(r"^only[A-Z_]", mod_name) and re.search(
+            r"\b(?:hasPermission|checkPermission|hasRole|isAuthorized|isAllowed|isAdmin|isOwner|isOperator|isGovernor|isGuardian|_checkOwner|_checkAdmin|_checkRole|_checkAuth|_verifyPermission|permissionChecker)\b",
+            mbody,
+            re.IGNORECASE,
+        ):
+            # 1-hop delegated permission-checker auth modifier without inline require/revert keyword
+            return ("caller_auth", mod_name, frozenset())
 
     if (
         mdef is None
@@ -2548,7 +2565,7 @@ def _extract_direct_guards(
             guards.setdefault("caller_auth", "msg.sender auth")
         if _has_global_pause_ident(cond):
             guards.setdefault("not_paused", "not-paused check")
-        if "timestamp" in c_idents and (c_idents & _DEADLINE_IDENTS):
+        if ("timestamp" in c_idents or "now" in c_idents) and (c_idents & _DEADLINE_IDENTS):
             guards.setdefault("deadline", "deadline check")
         # 0-arg contract-local view/pure invariant predicate called inside guard condition
         for clause in re.split(r"&&|\|\|", cond):

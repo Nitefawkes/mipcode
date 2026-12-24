@@ -394,3 +394,65 @@ def test_micro_triage_empty_snippets_still_builds_valid_prompt():
         snippets=[],
     )
     assert "no source snippets available" in prompt
+
+
+def test_build_cold_triage_snippets_endpoint_protection_and_order():
+    from mipdelta.review import MAX_SNIPPET_CHARS, build_cold_triage_snippets
+
+    # Construct a >150-line function where the parameter declaration and the
+    # multi-line call site are separated by >120 lines of filler code.
+    filler = [f"    tmp_{i} = {i} * 2  # filler line to push call past 120 lines" for i in range(145)]
+    lines = [
+        "class Runner:",
+        "    def execute(",
+        "        self,",
+        "        expression,",
+        "        term_mode=None,",
+        "        verbose=False,",
+        "    ):",
+        *filler,
+        "        return get_eval_expression(",
+        "            expression,",
+        "            verbose=verbose,",
+        "        )",
+    ]
+    source = "\n".join(lines)
+    call_line = len(lines) - 3
+    companion = {
+        "eval_helpers.py": "\n".join(
+            [
+                "def get_eval_expression(expression, term_mode=None, verbose=False):",
+                "    return (expression, term_mode, verbose)",
+            ]
+        )
+    }
+
+    snippets = build_cold_triage_snippets(
+        path="runner.py",
+        source=source,
+        start_line=call_line,
+        symbol="Runner.execute",
+        evidence="delegating wrapper Runner.execute calls get_eval_expression without forwarding optional parameter term_mode",
+        extra_files=companion,
+        max_chars=MAX_SNIPPET_CHARS,
+    )
+    assert len(snippets) >= 2
+    primary = snippets[0]
+    assert primary["label"] == f"runner.py (focus L{call_line})"
+    assert len(primary["code"]) <= MAX_SNIPPET_CHARS
+    # Endpoint protection preserves owner header, param declaration, and full multi-line call
+    assert "def execute(" in primary["code"]
+    assert "term_mode=None," in primary["code"]
+    assert "return get_eval_expression(" in primary["code"]
+    assert "verbose=verbose," in primary["code"]
+
+    # Output lines inside each snippet must stay in strictly ascending line order
+    line_nos = [int(ln.split(":", 1)[0].strip()) for ln in primary["code"].splitlines()]
+    assert line_nos == sorted(line_nos)
+    assert len(line_nos) == len(set(line_nos))
+
+    # Companion callee snippet must be attached and bounded
+    companion_snips = [s for s in snippets if s["label"] == "eval_helpers.py"]
+    assert len(companion_snips) == 1
+    assert "def get_eval_expression(" in companion_snips[0]["code"]
+    assert len(companion_snips[0]["code"]) <= MAX_SNIPPET_CHARS

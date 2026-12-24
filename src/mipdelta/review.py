@@ -739,6 +739,7 @@ Given a single Stage-1 finding and bounded localized code snippets around the fl
 - `suppress_false_alarm`: Code in the provided snippet clearly proves the finding is benign/intentional/false (e.g., parameter read dynamically via `locals()`/`getattr`/`**kwargs`, deliberate fixed-policy wrapper with documented intent, interface/ABC parity signature, alternative authorization guard on the same path, Solidity constant/immutable used by assembly/inheritance, or intentional state-sync deferral).
 
 When returning `suppress_false_alarm`, set `fp_root_cause_hint` to the best-matching controlled tag; otherwise set `fp_root_cause_hint` to `""`.
+Keep governing site/path, current behavior, proposed-edit effect, and contract compliance distinct when judging — do not conflate a matching output with the right governing path or an unresolved path with a safe dismissal.
 Keep `reason` concise (<= 280 chars), grounded strictly in the provided lines."""
 
 COLD_TRIAGE_SCHEMA: dict[str, Any] = {
@@ -840,6 +841,256 @@ class MicroTriageBatchResult:
             "total_cost_usd": round(self.total_cost_usd, 6),
             "total_wall_ms": round(self.total_wall_ms, 3),
         }
+
+
+_COLD_WRAPPER_EVIDENCE_RE = re.compile(
+    r"calls\s+([A-Za-z_][A-Za-z0-9_.]*)\s+without forwarding(?:\s+optional parameter\s+([A-Za-z_][A-Za-z0-9_]*))?"
+)
+_COLD_STORE_EVIDENCE_RE = re.compile(r"\bparameter\s+([A-Za-z_][A-Za-z0-9_]*)\s+is only stored on self\.")
+_COLD_SOL_PARAM_EVIDENCE_RE = re.compile(r"\bparameter\s+([A-Za-z_][A-Za-z0-9_]*)\s+of\s+[A-Za-z0-9_$.]+")
+
+
+def _extract_cold_param_and_callee(evidence: str) -> tuple[str, str]:
+    """Extract `(param_name, callee_short_name)` from Stage-1 evidence prose."""
+    text = evidence or ""
+    wm = _COLD_WRAPPER_EVIDENCE_RE.search(text)
+    if wm:
+        callee = wm.group(1).rsplit(".", 1)[-1]
+        param = wm.group(2) or ""
+        return param, callee
+    sm = _COLD_STORE_EVIDENCE_RE.search(text)
+    if sm:
+        return sm.group(1), ""
+    pm = _COLD_SOL_PARAM_EVIDENCE_RE.search(text)
+    if pm:
+        return pm.group(1), ""
+    return "", ""
+
+
+def _cold_neighbor_seeds(
+    *,
+    path: str,
+    symbol: str,
+    param: str,
+    callee: str,
+    start_line: int,
+    extra_files: Mapping[str, list[str]],
+) -> list[tuple[str, int]]:
+    """Cheap lexical witness discovery across companion files (`use`, `callee`, `caller`, `sibling`)."""
+    if not param:
+        return []
+    owner = symbol.removesuffix(".__init__").split(".")[-1]
+    calling_re = re.compile(rf"\b{re.escape(owner)}\s*\(") if owner else None
+    peer_re = re.compile(rf"\b{re.escape(callee or param)}\s*\(")
+    mention_re = re.compile(rf"\b{re.escape(param)}\b")
+    buckets: dict[str, list[tuple[int, int, int, str, int]]] = {
+        "use": [],
+        "callee": [],
+        "caller": [],
+        "sibling": [],
+    }
+
+    def _add(kind: str, fpath: str, lineno: int, priority: int = 1) -> None:
+        buckets[kind].append((priority, 0 if fpath == path else 1, 1 if "test" in fpath.lower() else 0, fpath, lineno))
+
+    for fpath in sorted(extra_files):
+        lines = extra_files[fpath]
+        for idx, line in enumerate(lines):
+            lineno = idx + 1
+            if fpath == path and lineno == start_line:
+                continue
+            if param not in line and (not owner or owner not in line) and (not callee or callee not in line):
+                continue
+            stripped = line.lstrip()
+            if stripped.startswith(("#", "//")):
+                continue
+            is_def = stripped.startswith(("def ", "async def ", "function ", "modifier "))
+            if not is_def and calling_re is not None and owner in line and calling_re.search(line):
+                _add("caller", fpath, lineno, 0 if mention_re.search(line) else 1)
+            if callee and callee in line and peer_re.search(line):
+                if not is_def:
+                    _add("sibling", fpath, lineno, 0 if mention_re.search(line) else 1)
+                    continue
+                indent = len(line) - len(stripped)
+                uses: list[int] = []
+                for k in range(idx + 1, min(len(lines), idx + 161)):
+                    inner = lines[k].lstrip()
+                    if inner.startswith(("def ", "class ", "async def ")) and (len(lines[k]) - len(inner) <= indent):
+                        break
+                    if mention_re.search(inner) and not inner.startswith("#"):
+                        uses.append(k + 1)
+                _add("callee", fpath, lineno, 0 if uses or mention_re.search(line) else 1)
+                for uline in uses[:3]:
+                    _add("use", fpath, uline, 1)
+            elif not callee and param in line and mention_re.search(line):
+                if re.search(rf"\.{re.escape(param)}\b\s*(?::[^=]+)?=(?!=)", line):
+                    continue
+                if f".{param}" in line or is_def:
+                    _add("callee", fpath, lineno, 1)
+                    _add("use", fpath, lineno, 1)
+                elif "=" in line:
+                    _add("sibling", fpath, lineno, 1)
+
+    ordered: list[tuple[str, int]] = []
+    for role in ("use", "callee", "caller", "sibling"):
+        top = sorted(buckets[role])[: (2 if role == "use" else 1)]
+        for *_, fpath, lineno in top:
+            pair = (fpath, lineno)
+            if pair not in ordered:
+                ordered.append(pair)
+    return ordered
+
+
+def _expand_around_line(file_lines: Mapping[str, list[str]], fpath: str, lineno: int, radius: int = 160):
+    lines = file_lines[fpath]
+    yield fpath, lineno
+    for dist in range(1, radius + 1):
+        for cand in (lineno - dist, lineno + dist):
+            if 1 <= cand <= len(lines):
+                yield fpath, cand
+
+
+def build_cold_triage_snippets(
+    *,
+    path: str,
+    source: str,
+    start_line: int,
+    symbol: str = "",
+    evidence: str = "",
+    extra_files: Mapping[str, str] | None = None,
+    max_chars: int = MAX_SNIPPET_CHARS,
+    max_snippets: int = MAX_COLD_SNIPPETS,
+) -> list[dict[str, str]]:
+    """Endpoint-protected + adaptive snippet selector for cold-audit Stage-2 micro-triage.
+
+    Reserves the owning function/method header, named parameter declaration, and
+    complete multi-line call or ``self.<param>`` store BEFORE water-filling local
+    context within ``max_chars`` per file, keeping ascending line order inside
+    each file (Target 22 proven endpoint-protection + source-order winners).
+    """
+    focal_lines = source.splitlines()
+    if not focal_lines:
+        return []
+    focus = max(1, min(int(start_line or 1), len(focal_lines)))
+    file_lines: dict[str, list[str]] = {path: focal_lines}
+    if extra_files:
+        for epath, esrc in extra_files.items():
+            if epath != path and isinstance(esrc, str) and esrc:
+                file_lines[epath] = esrc.splitlines()
+
+    param, callee = _extract_cold_param_and_callee(evidence)
+    fn_short = symbol.split(".")[-1] if symbol else ""
+    def_re = (
+        re.compile(rf"^\s*(?:async\s+def|def|function|modifier)\s+{re.escape(fn_short)}\b")
+        if fn_short
+        else re.compile(r"^\s*(?:async\s+def|def|function|modifier)\s+[A-Za-z_][A-Za-z0-9_]*\b")
+    )
+    owner_start = next(
+        (idx for idx in range(focus, 0, -1) if def_re.match(focal_lines[idx - 1])),
+        focus,
+    )
+    local: list[int] = [focus]
+    if param:
+        param_re = re.compile(rf"\b{re.escape(param)}\b")
+        header_hits: list[int] = []
+        for idx in range(owner_start, min(owner_start + 160, len(focal_lines) + 1)):
+            raw_line = focal_lines[idx - 1]
+            if param_re.search(raw_line):
+                header_hits.append(idx)
+            code_part = raw_line.split("#", 1)[0].split("//", 1)[0].rstrip()
+            if (code_part.endswith(":") and ")" in code_part) or (code_part.endswith("{") and ")" in code_part):
+                break
+        if header_hits:
+            local.append(header_hits[0])
+    local.append(owner_start)
+
+    if callee:
+        balance = 0
+        for idx in range(focus, min(focus + 48, len(focal_lines) + 1)):
+            code_part = focal_lines[idx - 1].split("#", 1)[0].split("//", 1)[0]
+            local.append(idx)
+            balance += code_part.count("(") - code_part.count(")")
+            if balance <= 0:
+                break
+    elif param:
+        field_re = re.compile(rf"\bself\.{re.escape(param)}\b")
+        for idx in range(owner_start, min(owner_start + 768, len(focal_lines) + 1)):
+            if field_re.search(focal_lines[idx - 1]):
+                local.append(idx)
+        for idx in range(owner_start - 1, 0, -1):
+            if focal_lines[idx - 1].lstrip().startswith(("class ", "abstract contract ", "contract ", "library ")):
+                local.append(idx)
+                break
+
+    seeds: list[tuple[str, int]] = [(path, ln) for ln in dict.fromkeys(local) if 1 <= ln <= len(focal_lines)]
+    if extra_files:
+        seeds.extend(
+            _cold_neighbor_seeds(
+                path=path,
+                symbol=symbol,
+                param=param,
+                callee=callee,
+                start_line=focus,
+                extra_files=file_lines,
+            )
+        )
+    seeds = list(dict.fromkeys(seeds))
+
+    chosen: dict[str, dict[int, str]] = {path: {}}
+    used_chars: dict[str, int] = {path: 0}
+    seen_pts: set[tuple[str, int]] = set()
+    total_chars = 0
+    total_budget = min(MAX_COLD_PROMPT_CHARS - 2000, max_chars * max(1, min(max_snippets, MAX_COLD_SNIPPETS)))
+
+    def _take(fpath: str, lineno: int) -> int:
+        nonlocal total_chars
+        if (fpath, lineno) in seen_pts or fpath not in file_lines:
+            return 0
+        lines = file_lines[fpath]
+        if not (1 <= lineno <= len(lines)):
+            return 0
+        if fpath not in chosen and len(chosen) >= max(1, min(max_snippets, MAX_COLD_SNIPPETS)):
+            return 0
+        rendered = f"{lineno:4d}: {lines[lineno - 1]}"
+        extra = len(rendered) + (1 if chosen.get(fpath) else 0)
+        if used_chars.get(fpath, 0) + extra > max_chars:
+            return 0
+        if total_chars + extra > total_budget:
+            return 0
+        seen_pts.add((fpath, lineno))
+        chosen.setdefault(fpath, {})[lineno] = rendered
+        used_chars[fpath] = used_chars.get(fpath, 0) + extra
+        total_chars += extra
+        return extra
+
+    # Phase 1: protect all endpoint seeds before spending space on surrounding lines.
+    for fpath, lineno in seeds:
+        _take(fpath, lineno)
+
+    # Phase 2: fair water-fill around seeds with ascending output order per file.
+    streams = [_expand_around_line(file_lines, fpath, lineno) for fpath, lineno in seeds if fpath in chosen]
+    spend = [0] * len(streams)
+    active = list(range(len(streams)))
+    while active and total_chars + 6 <= total_budget:
+        k = min(active, key=spend.__getitem__)
+        pt = next(streams[k], None)
+        if pt is None:
+            active.remove(k)
+        else:
+            spend[k] += _take(*pt)
+
+    snippets: list[dict[str, str]] = []
+    for fpath, rows in chosen.items():
+        if not rows:
+            continue
+        label = f"{fpath} (focus L{focus})" if fpath == path else fpath
+        snippets.append(
+            {
+                "label": label,
+                "code": "\n".join(rows[ln] for ln in sorted(rows)),
+            }
+        )
+    return snippets
 
 
 def format_cold_triage_prompt(
