@@ -3467,3 +3467,34 @@ def test_sprint9_python_and_solidity_gap_controls():
         f for f in audit_workspace(py_generic) if f.detector == "parameter_sink_review"
     ]
     assert not any("bot_details" in " ".join(f.evidence) for f in gen_hits)
+
+
+def test_sprint9_ten_file_helpers_do_not_require_filefacts_module_all():
+    from mipdelta.delta import audit_workspace
+
+    # >= 10 files exercises both _is_zero_caller_unexported_module_helper and
+    # _is_orphaned_subpackage_file on FileFacts objects (which lack .module_all).
+    files = {f"pkg/sub_{i}/mod_{i}.py": f"VALUE_{i} = {i}\n" for i in range(10)}
+    files["pkg/orphan/worker.py"] = (
+        "def _target(x, opt=1):\n"
+        "    return (x, opt)\n"
+        "\n"
+        "def wrapper(x, opt=1):\n"
+        "    return _target(x)\n"
+        "\n"
+        "class DeadHolder:\n"
+        "    def __init__(self, x, widget_token=None):\n"
+        "        self.x = x\n"
+        "        self.widget_token = widget_token\n"
+        "    def f(self):\n"
+        "        return self.x\n"
+    )
+    files["pkg/orphan/caller.py"] = (
+        "from pkg.orphan.worker import DeadHolder\n"
+        "def use_holder(x):\n"
+        "    return DeadHolder(x, widget_token='a').f()\n"
+        "def helper(widget_token=None):\n"
+        "    return widget_token\n"
+    )
+    hits = audit_workspace(files)
+    assert isinstance(hits, list)

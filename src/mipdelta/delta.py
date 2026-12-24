@@ -2443,7 +2443,8 @@ def _is_zero_caller_unexported_module_helper(
     ):
         return False
     for other_path, other_ff in index.files.items():
-        if other_ff.module_all and fn.name in other_ff.module_all:
+        mod_all = getattr(other_ff, "module_all", None)
+        if mod_all and fn.name in mod_all:
             return False
         if other_path.replace("\\", "/").endswith("/__init__.py") or other_path == "__init__.py":
             if fn.name in other_ff.imports or any(
@@ -2481,7 +2482,7 @@ def _is_orphaned_subpackage_file(path: str, index: MutableResolutionIndex) -> bo
                 return False
         if stem in other_ff.attr_loads or pkg_name in other_ff.attr_loads:
             return False
-        if pkg_prefix_mod in (other_ff.module_all or ()):
+        if pkg_prefix_mod in (getattr(other_ff, "module_all", None) or ()):
             return False
     return True
 
