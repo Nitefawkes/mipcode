@@ -1545,6 +1545,13 @@ _CALLER_AUTH_HELPERS = frozenset(
         "_assertOwner",
     }
 )
+_CALLER_AUTH_HELPER_NAME_RE = re.compile(
+    r"^_(?:only|require|check|assert|verify)(?:Admin|Owner|Role|Auth|Authorized|Governance|Governor|Guardian|Keeper|Sentinel|Strategist|Curator|Manager|Operator|Vault|Alchemist|Controller|Minter|Pauser|Executor|Multisig|Whitelisted|Protocol|Timelock|Registry|Factory|Router|Pool|Teller|Queue|Buffer|Relayer|Caller|Sender)[A-Za-z0-9_]*$"
+)
+
+
+def _is_caller_auth_helper(name: str) -> bool:
+    return name in _CALLER_AUTH_HELPERS or bool(_CALLER_AUTH_HELPER_NAME_RE.match(name))
 _PAUSE_STATE_IDENTS = frozenset(
     {
         "paused",
@@ -1984,55 +1991,77 @@ def _top_level_unconditional_call_sites(
         "try",
     }
     sites: list[tuple[str | None, str]] = []
-    depth = 0
+    block_stack: list[bool] = []
+    cond_depth = 0
+    last_kind = "start"  # "start", "punct", "word"
+    last_char = ""
+    last_word = ""
     n = len(body_masked)
     i = 0
     while i < n:
         ch = body_masked[i]
+        if ch.isspace():
+            i += 1
+            continue
         if ch == "{":
-            depth += 1
+            is_cond = not (
+                last_kind == "start"
+                or (last_kind == "punct" and last_char in {";", "{", "}"})
+                or (last_kind == "word" and last_word == "unchecked")
+            )
+            block_stack.append(is_cond)
+            if is_cond:
+                cond_depth += 1
+            last_kind, last_char, last_word = "punct", "{", ""
             i += 1
         elif ch == "}":
-            depth = max(0, depth - 1)
+            if block_stack and block_stack.pop():
+                cond_depth = max(0, cond_depth - 1)
+            last_kind, last_char, last_word = "punct", "}", ""
             i += 1
-        elif depth == 0 and (ch.isalpha() or ch in "_$"):
+        elif ch.isalpha() or ch in "_$":
             j = i + 1
             while j < n and (body_masked[j].isalnum() or body_masked[j] in "_$"):
                 j += 1
             tok = body_masked[i:j]
-            prev = i - 1
-            while prev >= 0 and body_masked[prev].isspace():
-                prev -= 1
-            nxt = _skip_ws(body_masked, j)
-            if skip_control_headers and tok in ("if", "for", "while") and nxt < n and body_masked[nxt] == "(":
-                close_p = _find_matching(body_masked, nxt, "(", ")")
-                if close_p > nxt:
-                    after = _skip_ws(body_masked, close_p + 1)
-                    if after < n and body_masked[after] == "{":
-                        close_b = _find_matching(body_masked, after, "{", "}")
-                        if close_b > after:
-                            i = close_b + 1
-                            continue
-                    elif after < n:
-                        semi = body_masked.find(";", after)
-                        if semi > after:
-                            i = semi + 1
-                            continue
-            if tok not in skip_kw and nxt < n and body_masked[nxt] == "(":
-                if prev >= 0 and body_masked[prev] == ".":
-                    end_t = prev - 1
-                    while end_t >= 0 and body_masked[end_t].isspace():
-                        end_t -= 1
-                    start_t = end_t
-                    while start_t >= 0 and (body_masked[start_t].isalnum() or body_masked[start_t] in "_$"):
-                        start_t -= 1
-                    target_tok = body_masked[start_t + 1 : end_t + 1]
-                    if target_tok:
-                        sites.append((target_tok, tok))
-                else:
-                    sites.append((None, tok))
+            if cond_depth == 0:
+                prev = i - 1
+                while prev >= 0 and body_masked[prev].isspace():
+                    prev -= 1
+                nxt = _skip_ws(body_masked, j)
+                if skip_control_headers and tok in ("if", "for", "while") and nxt < n and body_masked[nxt] == "(":
+                    close_p = _find_matching(body_masked, nxt, "(", ")")
+                    if close_p > nxt:
+                        after = _skip_ws(body_masked, close_p + 1)
+                        if after < n and body_masked[after] == "{":
+                            close_b = _find_matching(body_masked, after, "{", "}")
+                            if close_b > after:
+                                last_kind, last_char, last_word = "punct", "}", ""
+                                i = close_b + 1
+                                continue
+                        elif after < n:
+                            semi = body_masked.find(";", after)
+                            if semi > after:
+                                last_kind, last_char, last_word = "punct", ";", ""
+                                i = semi + 1
+                                continue
+                if tok not in skip_kw and nxt < n and body_masked[nxt] == "(":
+                    if prev >= 0 and body_masked[prev] == ".":
+                        end_t = prev - 1
+                        while end_t >= 0 and body_masked[end_t].isspace():
+                            end_t -= 1
+                        start_t = end_t
+                        while start_t >= 0 and (body_masked[start_t].isalnum() or body_masked[start_t] in "_$"):
+                            start_t -= 1
+                        target_tok = body_masked[start_t + 1 : end_t + 1]
+                        if target_tok:
+                            sites.append((target_tok, tok))
+                    else:
+                        sites.append((None, tok))
+            last_kind, last_char, last_word = "word", "", tok
             i = j
         else:
+            last_kind, last_char, last_word = "punct", ch, ""
             i += 1
     return tuple(sites)
 
@@ -2332,10 +2361,13 @@ def _classify_modifier_guard(
                     if ident not in {"msg", "sender", "block", "timestamp", "now", "address", "true", "false"}
                 )
                 return (f"mod:{mod_name}", mod_name, cond_idents)
-        elif re.match(r"^only[A-Z_]", mod_name) and re.search(
-            r"\b(?:hasPermission|checkPermission|hasRole|isAuthorized|isAllowed|isAdmin|isOwner|isOperator|isGovernor|isGuardian|_checkOwner|_checkAdmin|_checkRole|_checkAuth|_verifyPermission|permissionChecker)\b",
-            mbody,
-            re.IGNORECASE,
+        elif re.match(r"^only[A-Z_]", mod_name) and (
+            re.search(
+                r"\b(?:hasPermission|checkPermission|hasRole|isAuthorized|isAllowed|isAdmin|isOwner|isOperator|isGovernor|isGuardian|_checkOwner|_checkAdmin|_checkRole|_checkAuth|_verifyPermission|permissionChecker)\b",
+                mbody,
+                re.IGNORECASE,
+            )
+            or re.search(r"\.\s*only[A-Z][A-Za-z0-9_]*\s*\(", mbody)
         ):
             # 1-hop delegated permission-checker auth modifier without inline require/revert keyword
             return ("caller_auth", mod_name, frozenset())
@@ -2648,7 +2680,7 @@ def _extract_direct_guards(
             guards.setdefault("reentrancy", callee)
         elif callee in _NOT_PAUSED_HELPERS:
             guards.setdefault("not_paused", callee)
-        elif callee in _CALLER_AUTH_HELPERS:
+        elif _is_caller_auth_helper(callee):
             guards.setdefault("caller_auth", callee)
     return guards
 
@@ -3292,7 +3324,7 @@ def _has_direct_privileged_role_auth(
             return True
 
     for callee in _top_level_unconditional_callees(fn.body_masked):
-        if callee in _CALLER_AUTH_HELPERS:
+        if _is_caller_auth_helper(callee):
             return True
 
     for cond in _extract_inline_guard_conditions(fn.body_masked):
@@ -3902,6 +3934,18 @@ def _detect_sibling_guard_asymmetry(
                 return True
             if _exempt_by_privileged_role_vs_user_peers(fn, guarded_peers):
                 return True
+            if eff_role_auth[id(fn)]:
+                if not any(s.startswith("state:") for s in eff_surfaces[id(fn)]):
+                    return True
+                if (
+                    _CONFIG_SETTER_RE.match(fn.name)
+                    and not _REENTRANT_ETH_SEND_RE.search(fn.body_masked)
+                    and not any(
+                        c.callee_name in {"transfer", "safeTransfer", "safeTransferFrom", "call"}
+                        for c in fn.calls
+                    )
+                ):
+                    return True
             return False
         if gkey == "not_paused":
             if _EMERGENCY_OR_PAUSE_FN_RE.search(fn.name):
@@ -3911,6 +3955,11 @@ def _detect_sibling_guard_asymmetry(
             if _delegated_helpers_enforce_guard(fn, gkey, surface):
                 return True
             if _exempt_by_privileged_role_vs_user_peers(fn, guarded_peers):
+                return True
+            if eff_role_auth[id(fn)] and re.match(
+                r"^(?:cancel|refund|invalidate|revoke|unwind|recover|rescue)(?:[A-Z_]|$)",
+                fn.name.lstrip("_"),
+            ):
                 return True
             return False
         if gkey == "caller_auth":
@@ -4321,6 +4370,19 @@ def _vault_fn_rounding(
     return has_up, has_down
 
 
+def _is_eip4626_single_uint_sig(fn: SolFunctionFact) -> bool:
+    if not fn.params or len(fn.params) > 2:
+        return False
+    return all(
+        p.type_str.strip().lower().startswith("uint")
+        or (
+            fn.name == "convertToShares"
+            and "rounding" in (p.type_str + " " + (p.name or "")).lower()
+        )
+        for p in fn.params
+    )
+
+
 def _detect_vault_rounding_asymmetry(
     path: str,
     contract: SolContractFact,
@@ -4328,6 +4390,8 @@ def _detect_vault_rounding_asymmetry(
 ) -> list[Finding]:
     """Flag EIP-4626 preview/convert functions whose explicit rounding direction opposes vault favor."""
     if contract.kind not in ("contract", "abstract contract"):
+        return []
+    if re.search(r"(?:Lens|Quoter|Viewer)$", contract.name):
         return []
     fn_by_name: dict[str, SolFunctionFact] = {}
     for name, fns in ancestor_fns.items():
@@ -4338,15 +4402,17 @@ def _detect_vault_rounding_asymmetry(
         if fn.has_body and fn.name:
             fn_by_name[fn.name] = fn
 
-    canonical_present = [fn for fn in contract.functions if fn.has_body and fn.name in _VAULT_ALL_CANONICAL]
+    canonical_present = [
+        fn
+        for fn in contract.functions
+        if fn.has_body and fn.name in _VAULT_ALL_CANONICAL and _is_eip4626_single_uint_sig(fn)
+    ]
     if len(canonical_present) < 2:
         return []
 
     polarities: dict[str, tuple[bool, bool]] = {}
     any_explicit = False
-    for fn in contract.functions:
-        if not fn.has_body or fn.name not in _VAULT_ALL_CANONICAL:
-            continue
+    for fn in canonical_present:
         up, down = _vault_fn_rounding(fn, fn_by_name)
         polarities[fn.name] = (up, down)
         any_explicit = any_explicit or up or down
@@ -4355,9 +4421,7 @@ def _detect_vault_rounding_asymmetry(
         return []
 
     findings: list[Finding] = []
-    for fn in contract.functions:
-        if not fn.has_body:
-            continue
+    for fn in canonical_present:
         expected = _VAULT_CANONICAL_POLARITY.get(fn.name)
         if expected is None and fn.name == "convertToShares" and not any(
             "rounding" in (p.type_str + " " + (p.name or "")).lower() for p in fn.params

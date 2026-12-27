@@ -3498,3 +3498,131 @@ def test_sprint9_ten_file_helpers_do_not_require_filefacts_module_all():
     )
     hits = audit_workspace(files)
     assert isinstance(hits, list)
+
+
+def test_sprint10_solidity_auth_blocks_exemptions_and_lens_rounding():
+    from mipdelta.solidity import audit_solidity_workspace
+
+    # (a) _onlyAdmin() / _requireAdmin() and delegated roleRegistry.onlyOracleOperations(msg.sender)
+    # (b) unconditional bare `{ _beforeDeposit(asset); }` stack-too-deep scoping block
+    # (c) privileged requiresAuth cancelUserWithdraws / refundDeposit under not_paused
+    # (d) privileged stateless adapter wrap() and admin setTokenAdapter under reentrancy
+    sol_files = {
+        "src/AdminAndRoles.sol": (
+            "pragma solidity ^0.8.20;\n"
+            "interface IRoleRegistry { function onlyOracleOperations(address) external view; }\n"
+            "interface IToken { function safeApprove(address, uint256) external; function safeTransfer(address, uint256) external; }\n"
+            "contract AdminVault {\n"
+            "    address public admin;\n"
+            "    bool public isPaused;\n"
+            "    uint256 public total;\n"
+            "    uint256 private _locked;\n"
+            "    IRoleRegistry public roleRegistry;\n"
+            "    IToken public token;\n"
+            "    modifier lock() { require(_locked == 0); _locked = 1; _; _locked = 0; }\n"
+            "    modifier requiresAuth() { require(msg.sender == admin); _; }\n"
+            "    modifier onlyOracleOperations() { roleRegistry.onlyOracleOperations(msg.sender); _; }\n"
+            "    function _onlyAdmin() internal view { require(msg.sender == admin); }\n"
+            "    function _requireAdmin() internal view { require(msg.sender == admin); }\n"
+            "    function _beforeDeposit(uint256 a) internal view { if (isPaused) revert(); require(a > 0); }\n"
+            "    function deposit(uint256 a) external lock { _beforeDeposit(a); total += a; token.safeTransfer(msg.sender, a); }\n"
+            "    function depositWithPermit(uint256 a) external lock {\n"
+            "        {\n"
+            "            _beforeDeposit(a);\n"
+            "        }\n"
+            "        total += a;\n"
+            "        token.safeTransfer(msg.sender, a);\n"
+            "    }\n"
+            "    function cancelUserWithdraws(uint256 a) external requiresAuth { total -= a; }\n"
+            "    function refundDeposit(uint256 a) external requiresAuth { total -= a; }\n"
+            "    function setTokenAdapter(address a, uint256 n) external { _onlyAdmin(); total = n; token.safeApprove(a, n); }\n"
+            "    function setOracleCap(uint256 n) external { _requireAdmin(); total = n; token.safeApprove(admin, n); }\n"
+            "    function pushOracle(uint256 n) external onlyOracleOperations { total = n; token.safeTransfer(admin, n); }\n"
+            "}\n"
+            "contract StatelessAdapter {\n"
+            "    address public immutable alchemist;\n"
+            "    IToken public immutable token;\n"
+            "    uint256 private _lockState;\n"
+            "    modifier lock() { require(_lockState == 0); _lockState = 1; _; _lockState = 0; }\n"
+            "    modifier onlyAlchemist() { require(msg.sender == alchemist); _; }\n"
+            "    function wrap(uint256 amt) external onlyAlchemist { token.safeTransfer(alchemist, amt); }\n"
+            "    function unwrap(uint256 amt) external lock onlyAlchemist { token.safeTransfer(alchemist, amt); }\n"
+            "    function unwrapBatch(uint256 amt) external lock onlyAlchemist { token.safeTransfer(alchemist, amt); }\n"
+            "}\n"
+        ),
+        "src/helper/ArcticArchitectureLens.sol": (
+            "pragma solidity ^0.8.20;\n"
+            "contract ArcticArchitectureLens {\n"
+            "    function previewWithdraw(address token, address user, uint256 shares) external view returns (uint256) {\n"
+            "        return shares.mulDivDown(1, 2);\n"
+            "    }\n"
+            "    function previewRedeem(address token, address user, uint256 shares) external view returns (uint256) {\n"
+            "        return shares.mulDivDown(1, 2);\n"
+            "    }\n"
+            "}\n"
+        ),
+        "src/BadVault.sol": (
+            "pragma solidity ^0.8.20;\n"
+            "contract BadVault {\n"
+            "    function previewWithdraw(uint256 assets) external view returns (uint256) {\n"
+            "        return assets.mulDivDown(1, 2);\n"
+            "    }\n"
+            "    function previewDeposit(uint256 assets) external view returns (uint256) {\n"
+            "        return assets.mulDivDown(1, 2);\n"
+            "    }\n"
+            "}\n"
+        ),
+    }
+    hits = audit_solidity_workspace(sol_files)
+    sga = {(f.symbol, " ".join(f.evidence)) for f in hits if f.detector == "sibling_guard_asymmetry"}
+    assert not any(sym == "AdminVault.depositWithPermit" and "not_paused" not in ev and "paused" in ev.lower() for sym, ev in sga), sga
+    assert not any(sym == "AdminVault.cancelUserWithdraws" and "paused" in ev.lower() for sym, ev in sga), sga
+    assert not any(sym == "AdminVault.refundDeposit" and "paused" in ev.lower() for sym, ev in sga), sga
+    assert not any(sym == "AdminVault.setTokenAdapter" and "lock" in ev.lower() for sym, ev in sga), sga
+    assert not any(sym == "AdminVault.setOracleCap" and "lock" in ev.lower() for sym, ev in sga), sga
+    assert not any(sym == "AdminVault.pushOracle" and "lock" in ev.lower() for sym, ev in sga), sga
+    assert not any(sym == "StatelessAdapter.wrap" and "lock" in ev.lower() for sym, ev in sga), sga
+
+    vra = [f.symbol for f in hits if f.detector == "vault_rounding_asymmetry"]
+    assert "ArcticArchitectureLens.previewWithdraw" not in vra, vra
+    assert "BadVault.previewWithdraw" in vra, vra
+
+
+def test_sprint10_python_init_deferred_forwarding_suppressed_real_drop_kept():
+    from mipdelta.delta import audit_workspace
+
+    files = {
+        "click_compat.py": (
+            "def open_stream(filename, mode='r', encoding=None, errors='strict', atomic=False):\n"
+            "    if filename == '-':\n"
+            "        return None\n"
+            "    return (filename, mode, encoding, errors, atomic)\n"
+        ),
+        "click_utils.py": (
+            "from click_compat import open_stream\n"
+            "class LazyFile:\n"
+            "    def __init__(self, filename, mode='r', encoding=None, errors='strict', atomic=False):\n"
+            "        self.name = filename\n"
+            "        self.mode = mode\n"
+            "        self.encoding = encoding\n"
+            "        self.errors = errors\n"
+            "        self.atomic = atomic\n"
+            "        if self.name == '-':\n"
+            "            self._f = open_stream(filename, mode, encoding, errors)\n"
+            "    def open(self):\n"
+            "        return open_stream(self.name, self.mode, self.encoding, self.errors, atomic=self.atomic)\n"
+            "class BrokenLazyFile:\n"
+            "    def __init__(self, filename, mode='r', encoding=None, errors='strict', atomic=False):\n"
+            "        self.name = filename\n"
+            "        self.mode = mode\n"
+            "        self.encoding = encoding\n"
+            "        self.errors = errors\n"
+            "        self.atomic = atomic\n"
+            "        self._f = open_stream(filename, mode, encoding, errors)\n"
+            "    def open(self):\n"
+            "        return self._f\n"
+        ),
+    }
+    hits = [f for f in audit_workspace(files) if f.detector == "delegating_wrapper_review"]
+    assert not any(f.symbol == "LazyFile.__init__" and "atomic" in " ".join(f.evidence) for f in hits), hits
+    assert any(f.symbol == "BrokenLazyFile.__init__" and "atomic" in " ".join(f.evidence) for f in hits), hits

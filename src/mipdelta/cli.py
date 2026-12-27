@@ -900,7 +900,7 @@ def _run_audit_repo(
 def _load_solidity_sources(root: Path) -> dict[str, str]:
     if root.is_file():
         return {root.name: _decode_source(root.name, root.read_bytes())}
-    skip_dirs = _SKIP_DIRS | {"lib", "out", "cache", "artifacts"}
+    skip_dirs = _SKIP_DIRS | {"lib", "out", "cache", "artifacts", "archive"}
     files: dict[str, str] = {}
     for p in sorted(root.rglob("*.sol")):
         rel = p.relative_to(root).as_posix()

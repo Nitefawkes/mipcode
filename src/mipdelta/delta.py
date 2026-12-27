@@ -2585,6 +2585,14 @@ def _cold_wrapper_findings(
                     if _is_mlir_context_kwonly_param(fn, p, owner_params[p]):
                         continue
                     stem = _prefix_stem(p)
+                    owner_cls_for_init = (
+                        ff.classes.get(fn.class_qualname)
+                        if fn.name == "__init__" and fn.class_qualname
+                        else None
+                    )
+                    deferred_init_fwd = fn.name == "__init__" and _init_param_forwarded_in_method(
+                        owner_cls_for_init, target.name, p
+                    )
                     unread_hit = (
                         not is_recursive
                         and p not in fn.local_name_reads
@@ -2594,13 +2602,15 @@ def _cold_wrapper_findings(
                     )
                     stored_hit = (
                         not is_recursive
+                        and not deferred_init_fwd
                         and p not in fn.non_self_store_reads
                         and p in fn.field_writes
                         and bool(forwarded_opt)
                         and (stem in forwarded_stems or (p in repo_forwarded and len(shared) >= 3))
                     )
                     family_hit = (
-                        bool(stem)
+                        not deferred_init_fwd
+                        and bool(stem)
                         and stem in forwarded_stems
                         and p in repo_forwarded
                         and (len(forwarded_opt) >= 3 if is_recursive else len(forwarded_opt) >= 2)
@@ -2660,6 +2670,42 @@ def _collect_calls_by_callee(index: MutableResolutionIndex) -> dict[str, list[tu
                 continue
             calls_by_callee.setdefault(call.callee_name, []).append((cpath, call))
     return calls_by_callee
+
+
+def _init_param_forwarded_in_method(
+    owner_cls: ClassFact | None,
+    target_name: str,
+    param_name: str,
+) -> bool:
+    """True when another instance method on `owner_cls` forwards `self.<param_name>` to `target_name`."""
+    if owner_cls is None:
+        return False
+    for mname, method in owner_cls.methods.items():
+        if mname == "__init__":
+            continue
+        if any(d in {"classmethod", "staticmethod"} for d in method.decorator_names):
+            continue
+        for c in method.own_calls:
+            if c.callee_name != target_name or c._ast_node is None:
+                continue
+            if any(
+                isinstance(arg, ast.Attribute)
+                and isinstance(arg.value, ast.Name)
+                and arg.value.id == "self"
+                and arg.attr == param_name
+                for arg in c._ast_node.args
+            ):
+                return True
+            if any(
+                kw.arg is not None
+                and isinstance(kw.value, ast.Attribute)
+                and isinstance(kw.value.value, ast.Name)
+                and kw.value.value.id == "self"
+                and kw.value.attr == param_name
+                for kw in c._ast_node.keywords
+            ):
+                return True
+    return False
 
 
 def _is_unexercised_optional_init_param(
