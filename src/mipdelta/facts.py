@@ -513,6 +513,8 @@ class _FunctionScanner(_CallContextScanner):
         self.attr_loads: set[str] = set()
         self.external_attr_stores: set[str] = set()
         self._self_store_rhs_nodes: set[int] = set()
+        self.self_param_attr_stores: list[tuple[str, str]] = []
+        self.direct_self_param_store_stmts: set[int] = set()
         self.bare_truthy_checks: list[tuple[str, int]] = []
         self.self_attr_annotations: list[tuple[str, str]] = []
         self.nested_declarations: list[ast.AST] = []
@@ -589,9 +591,12 @@ class _FunctionScanner(_CallContextScanner):
                 and isinstance(target.value, ast.Name)
                 and target.value.id == "self"
                 and isinstance(node.value, ast.Name)
-                and node.value.id == target.attr
+                and not node.value.id.startswith("_")
+                and target.attr in {node.value.id, f"_{node.value.id}"}
             ):
                 self._self_store_rhs_nodes.add(id(node.value))
+                self.self_param_attr_stores.append((node.value.id, target.attr))
+                self.direct_self_param_store_stmts.add(id(node))
             elif isinstance(node.value, ast.Call):
                 if isinstance(target, (ast.Tuple, ast.List)) and not any(isinstance(e, ast.Starred) for e in target.elts):
                     self.call_unpack_arity[id(node.value)] = len(target.elts)
@@ -608,8 +613,14 @@ class _FunctionScanner(_CallContextScanner):
             ann = _annotation_head(node.annotation)
             if ann:
                 self.self_attr_annotations.append((node.target.attr, ann))
-            if isinstance(node.value, ast.Name) and node.value.id == node.target.attr:
+            if (
+                isinstance(node.value, ast.Name)
+                and not node.value.id.startswith("_")
+                and node.target.attr in {node.value.id, f"_{node.value.id}"}
+            ):
                 self._self_store_rhs_nodes.add(id(node.value))
+                self.self_param_attr_stores.append((node.value.id, node.target.attr))
+                self.direct_self_param_store_stmts.add(id(node))
         elif isinstance(node.target, ast.Name) and isinstance(node.value, ast.Call):
             self.assigned_call_vars[node.target.id] = id(node.value)
         self.generic_visit(node)
@@ -894,15 +905,20 @@ def _stmts_always_exit(stmts: list[ast.stmt]) -> bool:
 
 
 def _analyze_defuse(
-    body: list[ast.stmt], calls: list[ast.Call], param_names: set[str]
-) -> tuple[dict[int, frozenset[str]], frozenset[str]]:
+    body: list[ast.stmt],
+    calls: list[ast.Call],
+    param_names: set[str],
+    *,
+    direct_self_store_stmts: frozenset[int] = frozenset(),
+) -> tuple[dict[int, frozenset[str]], frozenset[str], frozenset[str]]:
     """Propagate parameter dependencies forward in control-flow order and classify behavioral sinks."""
     if not param_names:
-        return {}, frozenset()
+        return {}, frozenset(), frozenset()
 
     init_env: dict[str, frozenset[str]] = {p: frozenset({p}) for p in param_names}
     call_forwarded: dict[int, set[str]] = {}
     sunk: set[str] = set()
+    non_self_sunk: set[str] = set()
     closure_reads: set[str] = set()
     max_loop_iters = max(2, len(param_names) + 1)
 
@@ -1014,7 +1030,9 @@ def _analyze_defuse(
             return False
         val = expr.value if isinstance(expr, ast.Await) else expr
         if isinstance(val, ast.Call) and not _is_logging_call(val) and not _is_validation_call(val):
-            sunk.update(params_in(val.func, env))
+            fn_p = params_in(val.func, env)
+            sunk.update(fn_p)
+            non_self_sunk.update(fn_p)
         return True
 
     def exec_stmts(
@@ -1022,8 +1040,9 @@ def _analyze_defuse(
         env: dict[str, frozenset[str]],
         ctrl: frozenset[str],
         guard_params: frozenset[str],
-    ) -> tuple[dict[str, frozenset[str]], bool]:
+    ) -> tuple[dict[str, frozenset[str]], bool, bool]:
         has_effect = False
+        has_non_self_effect = False
         for stmt in stmts:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 inner_bound: set[str] = {
@@ -1047,6 +1066,7 @@ def _analyze_defuse(
                     if fname in env:
                         captured.update(env[fname])
                 sunk.update(captured)
+                non_self_sunk.update(captured)
                 bound = frozenset(captured) | ctrl
                 if bound:
                     env[stmt.name] = bound
@@ -1057,18 +1077,26 @@ def _analyze_defuse(
             elif isinstance(stmt, ast.Return):
                 if stmt.value is not None:
                     eval_expr(stmt.value, env, ctrl)
-                    sunk.update(params_in(stmt.value, env))
+                    ret_p = params_in(stmt.value, env)
+                    sunk.update(ret_p)
+                    non_self_sunk.update(ret_p)
                 has_effect = True
+                has_non_self_effect = True
             elif isinstance(stmt, (ast.Break, ast.Continue)):
                 has_effect = True
+                has_non_self_effect = True
             elif isinstance(stmt, ast.Raise):
                 if stmt.exc is not None:
                     eval_expr(stmt.exc, env, ctrl)
                     exc_params = params_in(stmt.exc, env)
-                    sunk.update(exc_params - guard_params if guard_params else exc_params)
+                    raised_p = exc_params - guard_params if guard_params else exc_params
+                    sunk.update(raised_p)
+                    non_self_sunk.update(raised_p)
                 if stmt.cause is not None:
                     eval_expr(stmt.cause, env, ctrl)
-                    sunk.update(params_in(stmt.cause, env))
+                    cause_p = params_in(stmt.cause, env)
+                    sunk.update(cause_p)
+                    non_self_sunk.update(cause_p)
             elif isinstance(stmt, ast.Assert):
                 eval_expr(stmt.test, env, ctrl)
                 if stmt.msg is not None:
@@ -1078,51 +1106,80 @@ def _analyze_defuse(
                 val = stmt.value.value if isinstance(stmt.value, ast.Await) else stmt.value
                 if isinstance(val, ast.Yield):
                     if val.value is not None:
-                        sunk.update(params_in(val.value, env))
+                        yp = params_in(val.value, env)
+                        sunk.update(yp)
+                        non_self_sunk.update(yp)
                     has_effect = True
+                    has_non_self_effect = True
                 elif isinstance(val, ast.YieldFrom):
-                    sunk.update(params_in(val.value, env))
+                    yfp = params_in(val.value, env)
+                    sunk.update(yfp)
+                    non_self_sunk.update(yfp)
                     has_effect = True
+                    has_non_self_effect = True
                 elif isinstance(val, ast.Call):
                     if not _is_logging_call(val) and not _is_validation_call(val):
-                        sunk.update(call_forwarded.get(id(val), ()))
-                        sunk.update(params_in(val.func, env))
+                        cp = call_forwarded.get(id(val), ())
+                        fp = params_in(val.func, env)
+                        sunk.update(cp)
+                        sunk.update(fp)
+                        non_self_sunk.update(cp)
+                        non_self_sunk.update(fp)
                         has_effect = True
+                        has_non_self_effect = True
             elif isinstance(stmt, ast.Assign):
                 eval_expr(stmt.value, env, ctrl)
-                rhs = params_in(stmt.value, env) | ctrl
+                val_p = params_in(stmt.value, env)
+                rhs = val_p | ctrl
+                is_direct_self_store = id(stmt) in direct_self_store_stmts
                 if any(_is_self_attr_target(t) for t in stmt.targets):
-                    sunk.update(params_in(stmt.value, env))
+                    sunk.update(val_p)
                     has_effect = True
+                    if not is_direct_self_store:
+                        non_self_sunk.update(val_p)
+                        has_non_self_effect = True
                 elif all(isinstance(t, ast.Name) and t.id == "_" for t in stmt.targets):
                     val = stmt.value.value if isinstance(stmt.value, ast.Await) else stmt.value
                     if isinstance(val, ast.Call) and not _is_logging_call(val) and not _is_validation_call(val):
-                        sunk.update(params_in(val, env))
+                        sunk.update(val_p)
+                        non_self_sunk.update(val_p)
                         has_effect = True
+                        has_non_self_effect = True
                 elif record_rhs_call_sink(stmt.value, env):
                     has_effect = True
+                    has_non_self_effect = True
                 for tgt in stmt.targets:
                     apply_target(tgt, rhs, env, ctrl)
             elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
                 eval_expr(stmt.value, env, ctrl)
-                rhs = params_in(stmt.value, env) | ctrl
+                val_p = params_in(stmt.value, env)
+                rhs = val_p | ctrl
+                is_direct_self_store = id(stmt) in direct_self_store_stmts
                 if _is_self_attr_target(stmt.target):
-                    sunk.update(params_in(stmt.value, env))
+                    sunk.update(val_p)
                     has_effect = True
+                    if not is_direct_self_store:
+                        non_self_sunk.update(val_p)
+                        has_non_self_effect = True
                 elif record_rhs_call_sink(stmt.value, env):
                     has_effect = True
+                    has_non_self_effect = True
                 apply_target(stmt.target, rhs, env, ctrl)
             elif isinstance(stmt, ast.AugAssign):
                 eval_expr(stmt.value, env, ctrl)
-                rhs = params_in(stmt.value, env) | ctrl
+                val_p = params_in(stmt.value, env)
+                rhs = val_p | ctrl
                 if isinstance(stmt.target, ast.Subscript):
                     eval_expr(stmt.target.slice, env, ctrl)
                     rhs = rhs | params_in(stmt.target.slice, env)
                 if _is_self_attr_target(stmt.target):
-                    sunk.update(params_in(stmt.value, env))
+                    sunk.update(val_p)
+                    non_self_sunk.update(val_p)
                     has_effect = True
+                    has_non_self_effect = True
                 elif record_rhs_call_sink(stmt.value, env):
                     has_effect = True
+                    has_non_self_effect = True
                 if rhs:
                     for tname in _target_names(stmt.target):
                         env[tname] = env.get(tname, frozenset()) | rhs
@@ -1131,11 +1188,14 @@ def _analyze_defuse(
                 test_params = params_in(stmt.test, env)
                 if_ctrl = ctrl | test_params
                 sub_guard = guard_params | test_params
-                env_b, b_eff = exec_stmts(stmt.body, dict(env), if_ctrl, sub_guard)
-                env_e, e_eff = exec_stmts(stmt.orelse, dict(env), if_ctrl, sub_guard)
+                env_b, b_eff, b_ns_eff = exec_stmts(stmt.body, dict(env), if_ctrl, sub_guard)
+                env_e, e_eff, e_ns_eff = exec_stmts(stmt.orelse, dict(env), if_ctrl, sub_guard)
                 if b_eff or e_eff:
                     sunk.update(test_params)
                     has_effect = True
+                if b_ns_eff or e_ns_eff:
+                    non_self_sunk.update(test_params)
+                    has_non_self_effect = True
                 body_exits = _stmts_always_exit(stmt.body)
                 else_exits = _stmts_always_exit(stmt.orelse)
                 if body_exits and not else_exits:
@@ -1148,102 +1208,121 @@ def _analyze_defuse(
                 eval_expr(stmt.test, env, ctrl)
                 test_params = params_in(stmt.test, env)
                 sunk.update(test_params)
+                non_self_sunk.update(test_params)
                 env_loop = dict(env)
                 for _ in range(max_loop_iters):
                     loop_test_p = params_in(stmt.test, env_loop)
                     sunk.update(loop_test_p)
+                    non_self_sunk.update(loop_test_p)
                     while_ctrl = ctrl | loop_test_p
-                    env_after, _ = exec_stmts(stmt.body, dict(env_loop), while_ctrl, guard_params | loop_test_p)
+                    env_after, _, _ = exec_stmts(stmt.body, dict(env_loop), while_ctrl, guard_params | loop_test_p)
                     eval_expr(stmt.test, env_after, ctrl)
                     merged = join_envs(env_loop, env_after)
                     if merged == env_loop:
                         break
                     env_loop = merged
-                env_else, _ = exec_stmts(stmt.orelse, dict(env_loop), ctrl, guard_params)
+                env_else, _, _ = exec_stmts(stmt.orelse, dict(env_loop), ctrl, guard_params)
                 env = join_envs(env_loop, env_else)
                 has_effect = True
+                has_non_self_effect = True
             elif isinstance(stmt, (ast.For, ast.AsyncFor)):
                 eval_expr(stmt.iter, env, ctrl)
                 iter_params = params_in(stmt.iter, env)
                 loop_ctrl = ctrl | iter_params
                 env_loop = dict(env)
                 b_eff = False
+                b_ns_eff = False
                 for _ in range(max_loop_iters):
                     env_iter = dict(env_loop)
                     apply_target(stmt.target, iter_params | ctrl, env_iter, ctrl)
-                    env_after, step_eff = exec_stmts(stmt.body, env_iter, loop_ctrl, guard_params)
+                    env_after, step_eff, step_ns_eff = exec_stmts(stmt.body, env_iter, loop_ctrl, guard_params)
                     b_eff = b_eff or step_eff
+                    b_ns_eff = b_ns_eff or step_ns_eff
                     merged = join_envs(env_loop, env_after)
                     if merged == env_loop:
                         break
                     env_loop = merged
-                env_else, e_eff = exec_stmts(stmt.orelse, dict(env_loop), ctrl, guard_params)
+                env_else, e_eff, e_ns_eff = exec_stmts(stmt.orelse, dict(env_loop), ctrl, guard_params)
                 if b_eff or e_eff:
                     sunk.update(iter_params)
                     has_effect = True
+                if b_ns_eff or e_ns_eff:
+                    non_self_sunk.update(iter_params)
+                    has_non_self_effect = True
                 env = join_envs(env_loop, env_else)
             elif isinstance(stmt, (ast.With, ast.AsyncWith)):
                 for item in stmt.items:
                     eval_expr(item.context_expr, env, ctrl)
                     ctx_params = params_in(item.context_expr, env)
                     sunk.update(ctx_params)
+                    non_self_sunk.update(ctx_params)
                     if item.optional_vars is not None:
                         apply_target(item.optional_vars, ctx_params | ctrl, env, ctrl)
-                env, b_eff = exec_stmts(stmt.body, env, ctrl, guard_params)
+                env, b_eff, b_ns_eff = exec_stmts(stmt.body, env, ctrl, guard_params)
                 has_effect = True if b_eff or stmt.items else has_effect
+                has_non_self_effect = True if b_ns_eff or stmt.items else has_non_self_effect
             elif isinstance(stmt, (ast.Try, getattr(ast, "TryStar", ast.Try))):
-                env_try, t_eff = exec_stmts(stmt.body, dict(env), ctrl, guard_params)
+                env_try, t_eff, t_ns_eff = exec_stmts(stmt.body, dict(env), ctrl, guard_params)
                 handler_base = join_envs(env, env_try)
                 live_post: list[dict[str, frozenset[str]]] = []
                 env_else = dict(env_try)
                 if not _stmts_always_exit(stmt.body):
-                    env_else, o_eff = exec_stmts(stmt.orelse, dict(env_try), ctrl, guard_params)
+                    env_else, o_eff, o_ns_eff = exec_stmts(stmt.orelse, dict(env_try), ctrl, guard_params)
                     t_eff = t_eff or o_eff
+                    t_ns_eff = t_ns_eff or o_ns_eff
                     if not _stmts_always_exit(stmt.orelse):
                         live_post.append(env_else)
                 for handler in stmt.handlers:
                     h_in = dict(handler_base)
                     if handler.name:
                         h_in.pop(handler.name, None)
-                    env_h, h_eff = exec_stmts(handler.body, h_in, ctrl, guard_params)
+                    env_h, h_eff, h_ns_eff = exec_stmts(handler.body, h_in, ctrl, guard_params)
                     t_eff = t_eff or h_eff
+                    t_ns_eff = t_ns_eff or h_ns_eff
                     if not _stmts_always_exit(handler.body):
                         live_post.append(env_h)
                 pre_final = live_post[0] if live_post else env_else
                 for extra_env in live_post[1:]:
                     pre_final = join_envs(pre_final, extra_env)
-                env, f_eff = exec_stmts(stmt.finalbody, dict(pre_final), ctrl, guard_params)
+                env, f_eff, f_ns_eff = exec_stmts(stmt.finalbody, dict(pre_final), ctrl, guard_params)
                 has_effect = has_effect or t_eff or f_eff
+                has_non_self_effect = has_non_self_effect or t_ns_eff or f_ns_eff
             elif hasattr(ast, "Match") and isinstance(stmt, ast.Match):
                 eval_expr(stmt.subject, env, ctrl)
                 subj_params = params_in(stmt.subject, env)
                 match_ctrl = ctrl | subj_params
                 live_cases: list[dict[str, frozenset[str]]] = [dict(env)]
                 m_eff = False
+                m_ns_eff = False
                 for case in stmt.cases:
                     case_in = dict(env)
                     case_ctrl = match_ctrl
                     if case.guard is not None:
                         eval_expr(case.guard, case_in, ctrl)
                         case_ctrl = match_ctrl | params_in(case.guard, case_in)
-                    env_c, c_eff = exec_stmts(case.body, case_in, case_ctrl, guard_params | subj_params)
+                    env_c, c_eff, c_ns_eff = exec_stmts(case.body, case_in, case_ctrl, guard_params | subj_params)
                     m_eff = m_eff or c_eff
+                    m_ns_eff = m_ns_eff or c_ns_eff
                     if not _stmts_always_exit(case.body):
                         live_cases.append(env_c)
                 if m_eff:
                     sunk.update(subj_params)
                     has_effect = True
+                if m_ns_eff:
+                    non_self_sunk.update(subj_params)
+                    has_non_self_effect = True
                 merged_cases = live_cases[0]
                 for extra_case in live_cases[1:]:
                     merged_cases = join_envs(merged_cases, extra_case)
                 env = merged_cases
-        return env, has_effect
+        return env, has_effect, has_non_self_effect
 
-    final_env, _ = exec_stmts(body, init_env, frozenset(), frozenset())
+    final_env, _, _ = exec_stmts(body, init_env, frozenset(), frozenset())
     for name in closure_reads:
         if name in final_env:
             sunk.update(final_env[name])
-    return {cid: frozenset(ps) for cid, ps in call_forwarded.items() if ps}, frozenset(sunk)
+            non_self_sunk.update(final_env[name])
+    return {cid: frozenset(ps) for cid, ps in call_forwarded.items() if ps}, frozenset(sunk), frozenset(non_self_sunk)
 
 
 def _shift_call(call: CallFact, line_delta: int) -> CallFact:
@@ -1425,6 +1504,8 @@ class _ModuleScanner(_CallContextScanner):
                 ignored_params=prior_fn.ignored_params,
                 params_with_sink=prior_fn.params_with_sink,
                 external_attr_stores=prior_fn.external_attr_stores,
+                self_param_attr_stores=prior_fn.self_param_attr_stores,
+                non_self_store_sunk_params=prior_fn.non_self_store_sunk_params,
             )
             self.attr_loads.update(prior_fn.attr_loads)
             self.external_attr_stores.update(prior_fn.external_attr_stores)
@@ -1449,7 +1530,16 @@ class _ModuleScanner(_CallContextScanner):
         active_params = {
             p.name for p in params if p.name not in {"self", "cls"} and p.name in local.local_name_reads
         }
-        call_forwarded, params_with_sink = _analyze_defuse(node.body, local.calls, active_params)
+        param_name_set = {p.name for p in params if p.name not in {"self", "cls"} and not p.name.startswith("_")}
+        call_forwarded, params_with_sink, non_self_store_sunk = _analyze_defuse(
+            node.body,
+            local.calls,
+            active_params,
+            direct_self_store_stmts=frozenset(local.direct_self_param_store_stmts),
+        )
+        self_param_attr_stores = tuple(
+            dict.fromkeys(pair for pair in local.self_param_attr_stores if pair[0] in param_name_set)
+        )
         ignored: set[str] = set()
         if self.pragma_comments:
             fn_start = start_idx + 1
@@ -1530,6 +1620,8 @@ class _ModuleScanner(_CallContextScanner):
             ignored_params=frozenset(ignored),
             params_with_sink=params_with_sink,
             external_attr_stores=fn_ext_attr_stores,
+            self_param_attr_stores=self_param_attr_stores,
+            non_self_store_sunk_params=non_self_store_sunk,
         )
         self.functions[qual] = fact
         if class_qual and class_qual in self.classes:
@@ -1553,6 +1645,25 @@ class _ModuleScanner(_CallContextScanner):
         self._visit_function(node)
 
 
+def _module_all_exports(tree: ast.Module) -> frozenset[str]:
+    """Extract literal string names exported via module-level `__all__` assignments."""
+    exports: set[str] = set()
+    for stmt in tree.body:
+        value: ast.expr | None = None
+        if isinstance(stmt, ast.Assign):
+            if any(isinstance(t, ast.Name) and t.id == "__all__" for t in stmt.targets):
+                value = stmt.value
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.target.id == "__all__":
+            value = stmt.value
+        elif isinstance(stmt, ast.AugAssign) and isinstance(stmt.target, ast.Name) and stmt.target.id == "__all__":
+            value = stmt.value
+        if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+            for elt in value.elts:
+                if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                    exports.add(elt.value)
+    return frozenset(exports)
+
+
 def parse_file(path: str, text: str, *, prior_facts: FileFacts | None = None) -> FileFacts:
     normalized = path.replace("\\", "/")
     try:
@@ -1563,6 +1674,7 @@ def parse_file(path: str, text: str, *, prior_facts: FileFacts | None = None) ->
     scanner = _ModuleScanner(normalized, text.splitlines(), prior_facts=prior_facts, pragma_comments=pragmas)
     scanner.visit(tree)
     module_name_stores, constant_defaults = callable_stores(tree.body), _module_constants(tree)
+    module_all = _module_all_exports(tree)
     return FileFacts(
         normalized,
         scanner.module,
@@ -1574,4 +1686,5 @@ def parse_file(path: str, text: str, *, prior_facts: FileFacts | None = None) ->
         constant_defaults=constant_defaults,
         attr_loads=frozenset(scanner.attr_loads),
         external_attr_stores=frozenset(scanner.external_attr_stores),
+        module_all=module_all,
     )

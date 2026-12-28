@@ -35,6 +35,7 @@ from .anchor import audit_anchor_workspace, strip_rust_comments_and_strings
 from .cache import FactCache
 from .delta import (
     OPT_IN_DETECTORS,
+    _is_audit_excluded_path,
     analyze_changed_only,
     analyze_delta,
     audit_index,
@@ -839,7 +840,7 @@ def _run_audit_repo(
     findings, candidate_calls_inspected = audit_index(
         index,
         include_local_read=review,
-        incomplete_coverage=bool(cache.skipped),
+        incomplete_coverage=any(not _is_audit_excluded_path(p) for p in cache.skipped),
         config_files=config_files,
         template_files=template_files,
     )

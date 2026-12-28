@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
 from .cache import FactCache
-from .facts import callable_stores, parse_file
+from .facts import _is_logging_call, callable_stores, parse_file
 from .model import CallFact, ClassFact, FileFacts, Finding, FunctionFact, ObservedCallEdge
 from .resolve import (
     MutableResolutionIndex,
@@ -1655,7 +1655,16 @@ _AUDIT_EXCLUDED_DIRS = frozenset(
     {"docs", "doc", "examples", "example", "bench", "benchmarks", "scripts", "demo_engine", "test"}
 )
 _AUDIT_EXCLUDED_FILES = frozenset({"setup.py", "noxfile.py", "conftest.py", "tasks.py", "fabfile.py"})
-_IGNORED_DOCSTRING_MARKERS = ("no effect", "ignored", "unused", "deprecated", "compatibility")
+_IGNORED_DOCSTRING_MARKERS = (
+    "no effect",
+    "ignored",
+    "unused",
+    "deprecated",
+    "compatibility",
+    "reserved",
+    "no-op",
+    "noop",
+)
 _IGNORED_COMMENT_MARKERS = (
     "unused",
     "ignored",
@@ -2495,6 +2504,7 @@ def _cold_wrapper_findings(
     incomplete_coverage: bool = False,
     caller_proofs: Mapping[tuple[str, str], Sequence[tuple[str | None, str, int]]] | None = None,
     config_proofs: Mapping[str, Sequence[str]] | None = None,
+    reported_out: set[tuple[str, str, str]] | None = None,
 ) -> tuple[list[Finding], int]:
     findings: list[Finding] = []
     emitted_keys: set[tuple[str, str, str, str, str]] = set()
@@ -2642,6 +2652,8 @@ def _cold_wrapper_findings(
                             fn, ff, index, incomplete_coverage=incomplete_coverage
                         ):
                             continue
+                        if reported_out is not None:
+                            reported_out.add((ff.path, fn.qualname, p))
                         findings.append(
                             Finding(
                                 "delegating_wrapper_review",
@@ -2762,6 +2774,8 @@ def _is_pure_data_export_container(cls: ClassFact) -> bool:
 
 def _class_referenced_outside_file(cls: ClassFact, ff: FileFacts, index: MutableResolutionIndex) -> bool:
     short = cls.name
+    if short in ff.module_all:
+        return True
     for other_path, other_ff in index.files.items():
         if other_path == ff.path or _is_audit_excluded_path(other_path):
             continue
@@ -2839,7 +2853,20 @@ def _cold_dead_store_findings(
                 and param.name not in all_attr_loads
                 and not _fn_ignores_param(fn, param.name)
             ]
-            if not candidate_names:
+            param_map = _parameter_map(fn)
+            private_pairs = [
+                (pname, attr_name)
+                for pname, attr_name in fn.self_param_attr_stores
+                if attr_name == f"_{pname}"
+                and pname not in {"self", "cls"}
+                and not pname.startswith("_")
+                and (p_obj := param_map.get(pname)) is not None
+                and p_obj.kind in {"positional", "kwonly"}
+                and attr_name not in all_attr_loads
+                and pname not in fn.non_self_store_sunk_params
+                and not _fn_ignores_param(fn, pname)
+            ]
+            if not candidate_names and not private_pairs:
                 continue
             cls = ff.classes.get(fn.class_qualname)
             if cls is not None and (
@@ -2850,6 +2877,46 @@ def _cold_dead_store_findings(
                 or _is_data_model_class(cls, index)
                 or _class_consumed_via_cross_file_dict(cls, dict_reflection_files)
             ):
+                continue
+            lookup_callee = (
+                cls.name
+                if fn.name == "__init__" and cls is not None
+                else fn.name
+            )
+            # Tier 1: private `self._<param> = <param>` dead stores (repo-internal, so no sibling/callee gate)
+            for pname, attr_name in private_pairs:
+                if cls is not None and _has_data_descriptor(cls, attr_name, index):
+                    continue
+                confidence, extra_ev = _format_param_proofs(
+                    fn, ff, pname, lookup_callee, caller_proofs, config_proofs
+                )
+                if len(index.files) >= 10 and confidence != "high" and _is_orphaned_subpackage_file(path, index):
+                    continue
+                if (
+                    cls is not None
+                    and confidence != "high"
+                    and (
+                        _is_pure_data_export_container(cls)
+                        or (len(index.files) >= 5 and not _class_referenced_outside_file(cls, ff, index))
+                    )
+                ):
+                    continue
+                findings.append(
+                    Finding(
+                        "parameter_sink_review",
+                        fn.qualname,
+                        ff.path,
+                        fn.line,
+                        fn.end_line,
+                        confidence,
+                        (
+                            f"parameter {pname} is only stored on self.{attr_name}, which is never read; verify its intended behavioral sink",
+                            *extra_ev,
+                        ),
+                        "static_ast",
+                    )
+                )
+            if not candidate_names:
                 continue
             filtered_names = [
                 name
@@ -2881,7 +2948,7 @@ def _cold_dead_store_findings(
                         callee_params_by_class[cache_key] = callee_param_names
                 if not sibling_stem_read and name not in (callee_param_names or set()):
                     continue
-                param_obj = _parameter_map(fn).get(name)
+                param_obj = param_map.get(name)
                 if (
                     sibling_stem_read
                     and stem in _GENERIC_DEAD_STORE_STEMS
@@ -2889,11 +2956,6 @@ def _cold_dead_store_findings(
                     and (param_obj is None or param_obj.default is None)
                 ):
                     continue
-                lookup_callee = (
-                    cls.name
-                    if fn.name == "__init__" and cls is not None
-                    else fn.name
-                )
                 confidence, extra_ev = _format_param_proofs(
                     fn, ff, name, lookup_callee, caller_proofs, config_proofs
                 )
@@ -2931,6 +2993,214 @@ def _cold_dead_store_findings(
                             f"parameter {name} is only stored on self.{name}, which is never read; verify its intended behavioral sink",
                             *extra_ev,
                         ),
+                        "static_ast",
+                    )
+                )
+    return findings
+
+
+_CLI_OR_FRAMEWORK_CALLBACK_DECORATORS = frozenset(
+    {
+        "command",
+        "group",
+        "option",
+        "argument",
+        "pass_context",
+        "pass_obj",
+        "make_pass_decorator",
+        "callback",
+        "subcommand",
+        "task",
+        "ctask",
+        "route",
+        "get",
+        "post",
+        "put",
+        "patch",
+        "delete",
+        "websocket",
+        "api_route",
+        "field_validator",
+        "model_validator",
+        "validator",
+        "root_validator",
+        "fixture",
+        "hookimpl",
+        "receiver",
+        "signal",
+        "listener",
+        "on_event",
+        "event_handler",
+        "abstractmethod",
+        "overload",
+        "override",
+    }
+)
+_NULL_OR_NOOP_CLASS_RE = re.compile(r"(?:Noop|NoOp|Null|InMemory|Inmemory)")
+
+
+def _is_constant_or_noop_body(fn: FunctionFact) -> bool:
+    """True when `fn` only logs/deletes or returns a constant/empty literal or raises."""
+    node = fn._ast_node
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return True
+    stmts = list(node.body)
+    if (
+        stmts
+        and isinstance(stmts[0], ast.Expr)
+        and isinstance(stmts[0].value, ast.Constant)
+        and isinstance(stmts[0].value.value, str)
+    ):
+        stmts = stmts[1:]
+    meaningful = [
+        stmt
+        for stmt in stmts
+        if not isinstance(stmt, (ast.Pass, ast.Delete))
+        and not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant))
+        and not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call) and _is_logging_call(stmt.value))
+    ]
+    if not meaningful:
+        return True
+    if len(meaningful) == 1:
+        stmt = meaningful[0]
+        if isinstance(stmt, ast.Raise):
+            return True
+        if isinstance(stmt, ast.Return):
+            val = stmt.value
+            if val is None or isinstance(val, ast.Constant):
+                return True
+            if isinstance(val, (ast.List, ast.Tuple, ast.Dict, ast.Set)) and not (
+                getattr(val, "elts", None) or getattr(val, "keys", None)
+            ):
+                return True
+    return False
+
+
+def _cold_unread_param_findings(
+    index: MutableResolutionIndex,
+    *,
+    already_reported_wrapper_params: set[tuple[str, str, str]] | None = None,
+    caller_proofs: Mapping[tuple[str, str], Sequence[tuple[str | None, str, int]]] | None = None,
+    config_proofs: Mapping[str, Sequence[str]] | None = None,
+) -> list[Finding]:
+    """Detect unread parameters on concrete non-override, non-callback functions/methods.
+
+    Covers:
+    - Tier 2: forwarding wrappers (including required keyword-only parameters) that forward
+      multiple sibling keywords by name (`k=k`) while omitting an unread parameter.
+    - Tier 3: concrete non-Protocol/non-ABC/non-noop functions and methods with unread
+      optional parameters (excluding structural interface-parity implementations).
+    """
+    reported = already_reported_wrapper_params or set()
+    protocol_or_abc_methods: dict[str, set[str]] = {}
+    concrete_method_reads: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    for ff in index.files.values():
+        for cls in ff.classes.values():
+            is_proto_or_abc = any(b.split(".")[-1] in {"Protocol", "ABC", "ABCMeta"} for b in cls.bases)
+            for mname, method in cls.methods.items():
+                if mname.startswith("_"):
+                    continue
+                pnames = {p.name for p in method.parameters if p.name not in {"self", "cls"}}
+                if is_proto_or_abc or "abstractmethod" in method.decorator_names:
+                    protocol_or_abc_methods.setdefault(mname, set()).update(pnames)
+                for pname in pnames:
+                    if pname in method.local_name_reads:
+                        concrete_method_reads.setdefault((mname, pname), set()).add((cls.path, cls.qualname))
+
+    findings: list[Finding] = []
+    for path, ff in sorted(index.files.items()):
+        if _is_audit_excluded_path(path):
+            continue
+        for qn, fn in sorted(ff.functions.items()):
+            if fn.is_stub or _is_constant_or_noop_body(fn):
+                continue
+            if _is_mock_or_test_double_class(fn.class_qualname, path):
+                continue
+            if fn.class_qualname and _NULL_OR_NOOP_CLASS_RE.search(fn.class_qualname):
+                continue
+            if fn.name.startswith("__") and fn.name.endswith("__"):
+                continue
+            expected_qual = f"{fn.class_qualname}.{fn.name}" if fn.class_qualname else fn.name
+            if fn.qualname != expected_qual:
+                continue
+            if set(fn.decorator_names) & _CLI_OR_FRAMEWORK_CALLBACK_DECORATORS:
+                continue
+            if any(c.callee_name in {"locals", "vars", "eval", "exec"} for c in fn.own_calls):
+                continue
+            cls = ff.classes.get(fn.class_qualname) if fn.class_qualname else None
+            if cls is not None and cls.bases:
+                continue
+            all_pnames = {p.name for p in fn.parameters if p.name not in {"self", "cls"}}
+            lookup_callee = cls.name if fn.name == "__init__" and cls is not None else fn.name
+            for p in fn.parameters:
+                if (
+                    p.name in {"self", "cls"}
+                    or p.name.startswith("_")
+                    or p.kind not in {"posonly", "positional", "kwonly"}
+                    or p.name in fn.local_name_reads
+                ):
+                    continue
+                if (ff.path, fn.qualname, p.name) in reported:
+                    continue
+                if (
+                    _fn_ignores_param(fn, p.name)
+                    or _is_deprecation_sentinel_default(p.default)
+                    or _constructor_pair_reads(fn, p.name, ff)
+                    or _is_mlir_context_kwonly_param(fn, p.name, p)
+                ):
+                    continue
+                if cls is not None and not fn.name.startswith("_"):
+                    if p.name in protocol_or_abc_methods.get(fn.name, ()):
+                        continue
+                    if concrete_method_reads.get((fn.name, p.name), set()) - {(cls.path, cls.qualname)}:
+                        continue
+
+                fwd_hit = False
+                for call in fn.own_calls:
+                    if call.has_kwargs or call._ast_node is None:
+                        continue
+                    fwd_kws = [
+                        kw.arg
+                        for kw in call._ast_node.keywords
+                        if kw.arg
+                        and isinstance(kw.value, ast.Name)
+                        and kw.value.id == kw.arg
+                        and kw.arg in all_pnames
+                    ]
+                    if p.name not in call.keyword_names and (
+                        len(fwd_kws) >= 3 or (p.kind == "kwonly" and len(fwd_kws) >= 2)
+                    ):
+                        fwd_hit = True
+                        break
+
+                is_optional_unread = p.default is not None and p.default != "Constant(value=Ellipsis)"
+                if not fwd_hit and not is_optional_unread:
+                    continue
+
+                confidence, extra_ev = _format_param_proofs(
+                    fn, ff, p.name, lookup_callee, caller_proofs, config_proofs
+                )
+                if len(index.files) >= 10 and confidence != "high" and _is_orphaned_subpackage_file(path, index):
+                    continue
+                if fwd_hit:
+                    detail = (
+                        f"parameter {p.name} is never read while sibling parameters are forwarded; "
+                        "verify its intended behavioral sink"
+                    )
+                else:
+                    detail = (
+                        f"optional parameter {p.name} is not read in the function body; "
+                        "verify its intended behavioral sink"
+                    )
+                findings.append(
+                    Finding(
+                        "parameter_sink_review",
+                        fn.qualname,
+                        ff.path,
+                        fn.line,
+                        fn.end_line,
+                        confidence,
+                        (detail, *extra_ev),
                         "static_ast",
                     )
                 )
@@ -3468,6 +3738,7 @@ def audit_index(
     """Scan a workspace snapshot without a diff for standing wrapper, dead-store, and override contracts."""
     caller_proofs, config_proofs = _collect_param_proofs(index, config_files)
     forwarded_to_target = _collect_forwarded_keywords(index)
+    reported_wrapper_params: set[tuple[str, str, str]] = set()
     wrapper_findings, inspected = _cold_wrapper_findings(
         index,
         forwarded_to_target,
@@ -3475,6 +3746,7 @@ def audit_index(
         incomplete_coverage=incomplete_coverage,
         caller_proofs=caller_proofs,
         config_proofs=config_proofs,
+        reported_out=reported_wrapper_params,
     )
     all_attr_loads: set[str] = set()
     for ff in index.files.values():
@@ -3489,9 +3761,21 @@ def audit_index(
         caller_proofs=caller_proofs,
         config_proofs=config_proofs,
     )
+    unread_param_findings = _cold_unread_param_findings(
+        index,
+        already_reported_wrapper_params=reported_wrapper_params,
+        caller_proofs=caller_proofs,
+        config_proofs=config_proofs,
+    )
     override_findings = _cold_override_findings(index, incomplete_coverage=incomplete_coverage)
     python_guard_findings = _cold_python_sibling_guard_findings(index)
-    combined = [*wrapper_findings, *dead_store_findings, *override_findings, *python_guard_findings]
+    combined = [
+        *wrapper_findings,
+        *dead_store_findings,
+        *unread_param_findings,
+        *override_findings,
+        *python_guard_findings,
+    ]
     filtered = [f for f in combined if not is_vendored_path(f.path)]
     return deduplicate_findings(filtered), inspected
 

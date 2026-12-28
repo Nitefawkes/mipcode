@@ -3047,6 +3047,348 @@ contract PoolLogic {
 """
         },
     ),
+    # ------------------------------------------------------------------
+    # v0.7.4 Cold-Audit Recall Controls (private self._<p> + unread params)
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="tp_v074_private_dead_store_exported_class",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="InvocationAdapter.__init__",
+        reason_substring="self._probe_timeout",
+        cluster="private_dead_store",
+        files={
+            "pkg/adapter.py": """
+class InvocationAdapter:
+    def __init__(self, endpoint, *, probe_timeout=2.0):
+        self._endpoint = endpoint
+        self._probe_timeout = probe_timeout
+
+    def probe(self):
+        return self._endpoint
+
+__all__ = ["InvocationAdapter"]
+""",
+            "pkg/a.py": "A = 1\n",
+            "pkg/b.py": "B = 2\n",
+            "pkg/c.py": "C = 3\n",
+            "pkg/d.py": "D = 4\n",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_v074_private_dead_store_logging_only_guard",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="PluginLoader.__init__",
+        reason_substring="self._validator",
+        cluster="private_dead_store",
+        files={
+            "pkg/loader.py": """
+import logging
+logger = logging.getLogger(__name__)
+
+class PluginLoader:
+    def __init__(self, registry, validator=None):
+        self._registry = registry
+        self._validator = validator
+        if validator is not None:
+            logger.debug("Validator provided")
+
+    def load(self):
+        return self._registry
+""",
+            "pkg/main.py": """
+from pkg.loader import PluginLoader
+
+def run(reg):
+    return PluginLoader(reg).load()
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_v074_private_dead_store_factory_corroborated",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="ResultApplier.__init__",
+        reason_substring="self._event_hook",
+        cluster="private_dead_store",
+        files={
+            "pkg/applier.py": """
+class ResultApplier:
+    def __init__(self, router, event_hook=None):
+        self._router = router
+        self._event_hook = event_hook
+
+    def apply(self, event):
+        return self._router(event)
+
+def build_applier(router, event_hook=None):
+    return ResultApplier(router=router, event_hook=event_hook)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_v074_required_kwonly_forwarding_drop",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="LocalDispatcher._dispatch_local",
+        reason_substring="timeout_seconds",
+        cluster="required_kwonly_forwarding_drop",
+        files={
+            "pkg/dispatcher.py": """
+class LocalDispatcher:
+    def dispatch(self, topic, payload, cid, name, requester, timeout_seconds):
+        return self._dispatch_local(
+            topic=topic,
+            payload=payload,
+            cid=cid,
+            name=name,
+            requester=requester,
+            timeout_seconds=timeout_seconds,
+        )
+
+    def _dispatch_local(self, *, topic, payload, cid, name, requester, timeout_seconds):
+        return self._round_trip(topic=topic, payload=payload, cid=cid, name=name)
+
+    def _round_trip(self, *, topic, payload, cid, name):
+        return (topic, payload, cid, name, 0.5)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_v074_concrete_unread_optional_subprocess_env",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="_exec_script",
+        reason_substring="env_override",
+        cluster="unread_optional_param",
+        files={
+            "pkg/runner.py": """
+import subprocess, sys
+
+def _exec_script(script_path, extra_args, env_override=None):
+    cmd = [sys.executable, str(script_path), *extra_args]
+    proc = subprocess.run(cmd, capture_output=True)
+    return proc.returncode == 0
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_v074_private_method_unread_optional_caller_passed",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="VaultReader._read_secret",
+        reason_substring="logical_name",
+        cluster="unread_optional_param",
+        files={
+            "pkg/reader.py": """
+class VaultReader:
+    def __init__(self, backend):
+        self._backend = backend
+
+    def _read_secret(self, path, logical_name=""):
+        return self._backend.fetch(path)
+
+def resolve(reader, key):
+    return reader._read_secret(key, logical_name="db_pass")
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_v074_standalone_validator_unread_field_name",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="check_semver",
+        reason_substring="field_name",
+        cluster="unread_optional_param",
+        files={
+            "pkg/semver.py": """
+import re
+_PAT = re.compile(r"^\\d+\\.\\d+\\.\\d+$")
+
+def check_semver(value, field_name="version"):
+    if not _PAT.match(value):
+        raise ValueError(f"Invalid semantic version {value!r}")
+    return value
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v074_private_store_real_secondary_sink",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="GatewayDelivery.__init__",
+        cluster="private_store_secondary_sink",
+        files={
+            "pkg/gateway.py": """
+class GatewayDelivery:
+    def __init__(self, local_consumer, cloud_consumer):
+        self._local_consumer = local_consumer
+        self._cloud_consumer = cloud_consumer
+        self._sources = {"outbound": local_consumer, "inbound": cloud_consumer}
+
+    def sources(self):
+        return self._sources
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v074_private_store_helper_sink",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="Wiring.__init__",
+        cluster="private_store_secondary_sink",
+        files={
+            "pkg/wiring.py": """
+class Wiring:
+    def __init__(self, app_name):
+        self._app_name = app_name
+        self._init_breaker(service_name=f"svc.{app_name}")
+
+    def _init_breaker(self, service_name):
+        self._service_name = service_name
+
+    def name(self):
+        return self._service_name
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v074_private_store_literal_getattr",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="HostProcess.__init__",
+        cluster="dynamic_read_or_reflection",
+        files={
+            "pkg/host.py": """
+class HostProcess:
+    def __init__(self, wiring_inputs):
+        self._wiring_inputs = wiring_inputs
+
+    def debug_inputs(self):
+        return getattr(self, "_wiring_inputs", None)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v074_click_command_options_unread",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="cli_run",
+        cluster="framework_callback",
+        files={
+            "pkg/cli.py": """
+import click
+
+def execute(prompt, lane, timeout):
+    return (prompt, lane, timeout)
+
+@click.command("run")
+@click.option("--detach", is_flag=True, default=False)
+@click.option("--read-run", default=None)
+def cli_run(prompt, lane, timeout, detach=False, read_run=None):
+    return execute(prompt=prompt, lane=lane, timeout=timeout)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v074_structural_protocol_close_parity",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="EnvStore.close",
+        cluster="interface_parity_param",
+        files={
+            "pkg/proto.py": """
+from typing import Protocol
+
+class Closable(Protocol):
+    def close(self, timeout_seconds=30.0): ...
+""",
+            "pkg/store.py": """
+class EnvStore:
+    def close(self, timeout_seconds=30.0):
+        self.closed = True
+        return self.closed
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v074_constant_return_logging_gate",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="RefusingGate.allow",
+        cluster="noop_constant_body",
+        files={
+            "pkg/gate.py": """
+import logging
+logger = logging.getLogger(__name__)
+
+class RefusingGate:
+    def __init__(self, reason):
+        self._reason = reason
+
+    def allow(self, actor, observed_last=None):
+        logger.error("refused %s: %s", actor, self._reason)
+        return False
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v074_docstring_reserved_for_future_use",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="validate_cfg",
+        cluster="documented_reserved",
+        files={
+            "pkg/cfg.py": """
+def validate_cfg(cfg, contract_path=None):
+    \"\"\"Validate runtime config.
+
+    Args:
+        cfg: Config dict.
+        contract_path: Optional path. Reserved for future use.
+    \"\"\"
+    if not cfg:
+        raise ValueError("empty")
+    return True
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v074_subclass_mixin_handler_parity",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="McpHandler._handle_list",
+        cluster="interface_parity_param",
+        files={
+            "pkg/handler.py": """
+class BaseMixin:
+    pass
+
+class McpHandler(BaseMixin):
+    def _handle_list(self, cid, req_id, *, payload=None):
+        return (cid, req_id, self._build(cid=cid, req_id=req_id))
+
+    def _build(self, cid, req_id):
+        return (cid, req_id)
+""",
+        },
+    ),
 )
 
 
@@ -3626,3 +3968,43 @@ def test_sprint10_python_init_deferred_forwarding_suppressed_real_drop_kept():
     hits = [f for f in audit_workspace(files) if f.detector == "delegating_wrapper_review"]
     assert not any(f.symbol == "LazyFile.__init__" and "atomic" in " ".join(f.evidence) for f in hits), hits
     assert any(f.symbol == "BrokenLazyFile.__init__" and "atomic" in " ".join(f.evidence) for f in hits), hits
+
+
+def test_v074_private_dead_store_and_cold_unread_params():
+    v074_cases = [c for c in GOLDEN_CASES if "v074" in c.case_id]
+    assert len(v074_cases) == 15
+    failures = []
+    for case in v074_cases:
+        res = evaluate_case(case)
+        if not res["passed"]:
+            failures.append(res)
+    assert not failures, f"v0.7.4 golden cases failed: {failures}"
+
+    # Verify high-confidence promotion on caller/factory-corroborated findings.
+    for cid in (
+        "tp_v074_private_dead_store_factory_corroborated",
+        "tp_v074_required_kwonly_forwarding_drop",
+        "tp_v074_private_method_unread_optional_caller_passed",
+    ):
+        case = next(c for c in GOLDEN_CASES if c.case_id == cid)
+        hits = [
+            f
+            for f in audit_workspace(case.files)
+            if f.detector == case.detector
+            and f.symbol == case.expected_symbol
+            and case.reason_substring in " ".join(f.evidence)
+        ]
+        assert hits and hits[0].confidence == "high", (cid, hits)
+
+    # Verify incomplete_coverage=True suppresses private self._<p> dead stores
+    # while keeping local unread-param detection active.
+    exported = next(c for c in GOLDEN_CASES if c.case_id == "tp_v074_private_dead_store_exported_class")
+    assert not any(
+        f.symbol == "InvocationAdapter.__init__"
+        for f in audit_workspace(exported.files, incomplete_coverage=True)
+    )
+    semver = next(c for c in GOLDEN_CASES if c.case_id == "tp_v074_standalone_validator_unread_field_name")
+    assert any(
+        f.symbol == "check_semver"
+        for f in audit_workspace(semver.files, incomplete_coverage=True)
+    )
