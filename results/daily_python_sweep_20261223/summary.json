@@ -1,5 +1,5 @@
 {
-  "experiment": "daily_python_sweep_v073_20261223",
+  "experiment": "daily_python_sweep_20261223",
   "mipdelta_sha": "b1567ee9b194",
   "notes": "Mission Control Python batch batch_9cdac19d9a464271b89d98b10627ec2d at mipcode commit b1567ee9b194 (9 repository scan attempts: 9 completed cleanly and 0 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
   "totals": {

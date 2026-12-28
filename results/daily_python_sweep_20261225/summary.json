@@ -1,5 +1,5 @@
 {
-  "experiment": "daily_python_sweep_v073_20261225",
+  "experiment": "daily_python_sweep_20261225",
   "mipdelta_sha": "e6b448f4b487",
   "notes": "Mission Control Python rectified follow-up scan_08616589382d455c8351b3e73e2db024 (directory pyopencl/characterize) at mipcode commit e6b448f4b487 (1 repository scan attempt: 1 completed cleanly and 0 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
   "totals": {
