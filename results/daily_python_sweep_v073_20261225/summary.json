@@ -1,0 +1,35 @@
+{
+  "experiment": "daily_python_sweep_v073_20261225",
+  "mipdelta_sha": "e6b448f4b487",
+  "notes": "Mission Control Python rectified follow-up scan_08616589382d455c8351b3e73e2db024 (directory pyopencl/characterize) at mipcode commit e6b448f4b487 (1 repository scan attempt: 1 completed cleanly and 0 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 1,
+    "repositories_silent": 0,
+    "repositories_flagged": 1,
+    "files_scanned": 2,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "inducer/pyopencl",
+      "url": "https://github.com/inducer/pyopencl",
+      "head_sha": "c355c3bef1049648660718f28bf34de161cba5d2",
+      "status": "completed",
+      "files_scanned": 2,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "get_add_rate",
+          "path": "pyopencl/characterize/performance.py",
+          "start_line": 211,
+          "end_line": 211,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper get_add_rate calls _get_full_machine_kernel_rate without forwarding optional parameter timer_factory"
+          ]
+        }
+      ]
+    }
+  ]
+}

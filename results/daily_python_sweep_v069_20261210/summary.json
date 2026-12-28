@@ -1,0 +1,166 @@
+{
+  "experiment": "daily_python_sweep_v069_20261210",
+  "mipdelta_sha": "91615154174d",
+  "notes": "Mission Control Python batch batch_9d4173537e4046bca5a63cec73bea3e4 at mipcode commit 91615154174d (7 repository scan attempts: 5 completed cleanly and 2 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 7,
+    "repositories_silent": 6,
+    "repositories_flagged": 1,
+    "files_scanned": 1256,
+    "stage1_findings": 8
+  },
+  "repositories": [
+    {
+      "repo": "urwid/urwid",
+      "url": "https://github.com/urwid/urwid",
+      "head_sha": "2b72f95c327599d64e0af977881e30c63e677f72",
+      "status": "incomplete",
+      "files_scanned": 460,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "viewflow/viewflow",
+      "url": "https://github.com/viewflow/viewflow",
+      "head_sha": "ead16ba263344e3639f23e2f3f318e20f8bd6efd",
+      "status": "completed",
+      "files_scanned": 223,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Ryuk-me/Torrent-Api-py",
+      "url": "https://github.com/Ryuk-me/Torrent-Api-py",
+      "head_sha": "7f092dfa7b60bec3fef8ba979bd6ad5e3f1f8cbb",
+      "status": "completed",
+      "files_scanned": 48,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "srinivasr/nirimod",
+      "url": "https://github.com/srinivasr/nirimod",
+      "head_sha": "37c408015168a83f5a8dca5d07558d2a07f5bf19",
+      "status": "completed",
+      "files_scanned": 53,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "psycopg/psycopg",
+      "url": "https://github.com/psycopg/psycopg",
+      "head_sha": "41039408782aab24fc6fd829a1f525cef36b5030",
+      "status": "incomplete",
+      "files_scanned": 264,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Ableton/maxdevtools",
+      "url": "https://github.com/Ableton/maxdevtools",
+      "head_sha": "c3e13577feac416b61468338ed9e9caf468d177a",
+      "status": "completed",
+      "files_scanned": 16,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "wjluoxiao/XB_ToolBox",
+      "url": "https://github.com/wjluoxiao/XB_ToolBox",
+      "head_sha": "e9e281fa592c03eada946acf18e3079e71214cdb",
+      "status": "completed",
+      "files_scanned": 192,
+      "stage1_findings_count": 8,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "build_prompt",
+          "path": "nodes/image/nodes_image_prompt_preset.py",
+          "start_line": 829,
+          "end_line": 829,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper build_prompt calls preset_text_for without forwarding optional parameter io_mode passed by caller at nodes/image/nodes_qwen_prompt_preset.py:1143, nodes/image/nodes_qwen_prompt_preset.py:1214"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "XB_WanInfiniteTalkToVideo_Single.process",
+          "path": "nodes/video/nodes_wan_vae.py",
+          "start_line": 735,
+          "end_line": 735,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper XB_WanInfiniteTalkToVideo_Single.process calls _process_infinite_talk_audio without forwarding optional parameter crop_mode passed by caller at nodes/video/nodes_pipeline.py:357, nodes/video/nodes_pipeline.py:465"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "XB_WanInfiniteTalkToVideo_Single.process",
+          "path": "nodes/video/nodes_wan_vae.py",
+          "start_line": 735,
+          "end_line": 735,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper XB_WanInfiniteTalkToVideo_Single.process calls _process_infinite_talk_audio without forwarding optional parameter scale_method passed by caller at nodes/video/nodes_pipeline.py:357, nodes/video/nodes_pipeline.py:465"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "DiT.__init__",
+          "path": "nodes/cosyvoice3/cosyvoice/flow/DiT/dit.py",
+          "start_line": 105,
+          "end_line": 143,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter num_decoding_left_chunks is only stored on self.num_decoding_left_chunks, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CausalConditionalDecoder.__init__",
+          "path": "nodes/cosyvoice3/cosyvoice/flow/decoder.py",
+          "start_line": 295,
+          "end_line": 403,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter num_decoding_left_chunks is only stored on self.num_decoding_left_chunks, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "MaskedDiffWithXvec.__init__",
+          "path": "nodes/cosyvoice3/cosyvoice/flow/flow.py",
+          "start_line": 25,
+          "end_line": 55,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter output_type is only stored on self.output_type, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CausalMaskedDiffWithXvec.__init__",
+          "path": "nodes/cosyvoice3/cosyvoice/flow/flow.py",
+          "start_line": 149,
+          "end_line": 181,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter output_type is only stored on self.output_type, which is never read; verify its intended behavioral sink"
+          ]
+        },
+        {
+          "detector": "parameter_sink_review",
+          "symbol": "CausalMaskedDiffWithDiT.__init__",
+          "path": "nodes/cosyvoice3/cosyvoice/flow/flow.py",
+          "start_line": 279,
+          "end_line": 310,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "parameter output_type is only stored on self.output_type, which is never read; verify its intended behavioral sink"
+          ]
+        }
+      ]
+    }
+  ]
+}

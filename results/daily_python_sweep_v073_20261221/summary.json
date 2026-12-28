@@ -1,0 +1,161 @@
+{
+  "experiment": "daily_python_sweep_v073_20261221",
+  "mipdelta_sha": "e902b49597b0",
+  "notes": "Mission Control Python batch batch_ef9429f91bc442f7aaf302e6c4e95520 at mipcode commit e902b49597b0 (15 repository scan attempts: 12 completed cleanly and 3 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 15,
+    "repositories_silent": 14,
+    "repositories_flagged": 1,
+    "files_scanned": 721,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "microsoft/playwright-pytest",
+      "url": "https://github.com/microsoft/playwright-pytest",
+      "head_sha": "54bdab36e799d279270ab2760950cfcf8eee2642",
+      "status": "completed",
+      "files_scanned": 14,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "RUB-SysSec/syntia",
+      "url": "https://github.com/RUB-SysSec/syntia",
+      "head_sha": "4c182294a7192ddc43b0352eed0c807652661868",
+      "status": "incomplete",
+      "files_scanned": 30,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "hartwork/git-delete-merged-branches",
+      "url": "https://github.com/hartwork/git-delete-merged-branches",
+      "head_sha": "5de0e12d9645470d576820568ded6b376076ee9e",
+      "status": "completed",
+      "files_scanned": 20,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "rushter/selectolax",
+      "url": "https://github.com/rushter/selectolax",
+      "head_sha": "efa59f6a45b437285d8ed43dfe5d8f1935a0a33b",
+      "status": "incomplete",
+      "files_scanned": 28,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dilshod/xlsx2csv",
+      "url": "https://github.com/dilshod/xlsx2csv",
+      "head_sha": "784dc82fe36a54ea203f38d9714d1d600b596746",
+      "status": "completed",
+      "files_scanned": 7,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "zachowj/hass-node-red",
+      "url": "https://github.com/zachowj/hass-node-red",
+      "head_sha": "97b08658f2882bd71fc20ee89b438948fb8d51b3",
+      "status": "completed",
+      "files_scanned": 52,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "opengeos/GeoAgent",
+      "url": "https://github.com/opengeos/GeoAgent",
+      "head_sha": "da857cfb69bc7bd7a3b794e8665cef6e47f3dcd9",
+      "status": "completed",
+      "files_scanned": 99,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "MahjongRepository/mahjong",
+      "url": "https://github.com/MahjongRepository/mahjong",
+      "head_sha": "b2f455385ba563f8de75b1d82d674161aa644aa2",
+      "status": "completed",
+      "files_scanned": 110,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "patman15/BMS_BLE-HA",
+      "url": "https://github.com/patman15/BMS_BLE-HA",
+      "head_sha": "d6412e5d0567042374190dded4d1eb20248911d3",
+      "status": "completed",
+      "files_scanned": 20,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "hass-gree/gree-climate",
+      "url": "https://github.com/hass-gree/gree-climate",
+      "head_sha": "652904eefe75ac4692fed0067c4545acdfc86102",
+      "status": "completed",
+      "files_scanned": 78,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "audiconnect/audi_connect_ha",
+      "url": "https://github.com/audiconnect/audi_connect_ha",
+      "head_sha": "21cad9c4392194a5b8589fe92f3573258b09b029",
+      "status": "completed",
+      "files_scanned": 86,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "davidrapan/ha-solarman",
+      "url": "https://github.com/davidrapan/ha-solarman",
+      "head_sha": "abe7c0757121fa5cfeccb26f396a92accaa209eb",
+      "status": "completed",
+      "files_scanned": 39,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "wemake-services/django-split-settings",
+      "url": "https://github.com/wemake-services/django-split-settings",
+      "head_sha": "e8de48872841c6dd30a5b9bcbb4171c8f0f6d00b",
+      "status": "completed",
+      "files_scanned": 26,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "python-escpos/python-escpos",
+      "url": "https://github.com/python-escpos/python-escpos",
+      "head_sha": "5019786d5c6e1ce925f744b61bd0118179b09e91",
+      "status": "incomplete",
+      "files_scanned": 73,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "dgorissen/pycel",
+      "url": "https://github.com/dgorissen/pycel",
+      "head_sha": "844538b150558894eae99e2a5beafa4f7c6a2044",
+      "status": "completed",
+      "files_scanned": 39,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "ExcelCompiler.value_tree_str",
+          "path": "src/pycel/excelcompiler.py",
+          "start_line": 476,
+          "end_line": 476,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper ExcelCompiler.value_tree_str calls ExcelCompiler._value_tree_str without forwarding optional parameter indent"
+          ]
+        }
+      ]
+    }
+  ]
+}

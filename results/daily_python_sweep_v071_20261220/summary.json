@@ -1,0 +1,79 @@
+{
+  "experiment": "daily_python_sweep_v071_20261220",
+  "mipdelta_sha": "ef6724a55fca",
+  "notes": "Mission Control Python rectified follow-up scan_315af35beb32421a90edfbce5970fc77 (directory kvirt/providers) at mipcode commit ef6724a55fca (1 repository scan attempt: 1 completed cleanly and 0 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 1,
+    "repositories_silent": 0,
+    "repositories_flagged": 1,
+    "files_scanned": 19,
+    "stage1_findings": 5
+  },
+  "repositories": [
+    {
+      "repo": "karmab/kcli",
+      "url": "https://github.com/karmab/kcli",
+      "head_sha": "339453649f73d78eabe2e9403283fd593ab2db5b",
+      "status": "completed",
+      "files_scanned": 19,
+      "stage1_findings_count": 5,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Kazure.update_network",
+          "path": "kvirt/providers/azure/__init__.py",
+          "start_line": 1159,
+          "end_line": 1159,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Kazure.update_network calls Kazure.create_network without forwarding optional parameter dhcp"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Kazure.update_network",
+          "path": "kvirt/providers/azure/__init__.py",
+          "start_line": 1159,
+          "end_line": 1159,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Kazure.update_network calls Kazure.create_network without forwarding optional parameter domain"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Kazure.update_network",
+          "path": "kvirt/providers/azure/__init__.py",
+          "start_line": 1159,
+          "end_line": 1159,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Kazure.update_network calls Kazure.create_network without forwarding optional parameter nat"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Kazure.update_network",
+          "path": "kvirt/providers/azure/__init__.py",
+          "start_line": 1159,
+          "end_line": 1159,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Kazure.update_network calls Kazure.create_network without forwarding optional parameter plan"
+          ]
+        },
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "Kgcp.delete_network",
+          "path": "kvirt/providers/gcp/__init__.py",
+          "start_line": 1205,
+          "end_line": 1205,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper Kgcp.delete_network calls Kgcp.delete_subnet without forwarding optional parameter force"
+          ]
+        }
+      ]
+    }
+  ]
+}

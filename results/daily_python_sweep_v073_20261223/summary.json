@@ -1,0 +1,107 @@
+{
+  "experiment": "daily_python_sweep_v073_20261223",
+  "mipdelta_sha": "b1567ee9b194",
+  "notes": "Mission Control Python batch batch_9cdac19d9a464271b89d98b10627ec2d at mipcode commit b1567ee9b194 (9 repository scan attempts: 9 completed cleanly and 0 ended incomplete). resolution_source is set from the snapshot profile (static parsing in the scanner source at this commit), not stored per finding in the scan record.",
+  "totals": {
+    "repositories": 9,
+    "repositories_silent": 8,
+    "repositories_flagged": 1,
+    "files_scanned": 3759,
+    "stage1_findings": 1
+  },
+  "repositories": [
+    {
+      "repo": "Motphys/UniLab",
+      "url": "https://github.com/Motphys/UniLab",
+      "head_sha": "9da5b448ff3bd98b7049046e324386dc3900dbad",
+      "status": "completed",
+      "files_scanned": 594,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "auanasgheps/whatsapp-backup-tools",
+      "url": "https://github.com/auanasgheps/whatsapp-backup-tools",
+      "head_sha": "81e2b34f3d821c1d0a9bde8541a2c97560e7b7f5",
+      "status": "completed",
+      "files_scanned": 169,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "mofan6/Moect",
+      "url": "https://github.com/mofan6/Moect",
+      "head_sha": "932466286e4342327a47266a650acd0362a54928",
+      "status": "completed",
+      "files_scanned": 150,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "phasehq/phase",
+      "url": "https://github.com/phasehq/phase",
+      "head_sha": "cbed2236d2283a8b6f5d1aaa5d2dcd04e68c855c",
+      "status": "completed",
+      "files_scanned": 624,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Bndrwe/bob",
+      "url": "https://github.com/Bndrwe/bob",
+      "head_sha": "fa751c580499ac53bb37fe0824a94208cdcaca1f",
+      "status": "completed",
+      "files_scanned": 100,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "hasso5703/alzeo",
+      "url": "https://github.com/hasso5703/alzeo",
+      "head_sha": "3cbac3cff85bc0f471fc571ac81b2216597df4ae",
+      "status": "completed",
+      "files_scanned": 506,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "Bouni/kicad-jlcpcb-tools",
+      "url": "https://github.com/Bouni/kicad-jlcpcb-tools",
+      "head_sha": "33482b86dfb00094a58dfc1468c7bfdfbaac948a",
+      "status": "completed",
+      "files_scanned": 925,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "flairNLP/fundus",
+      "url": "https://github.com/flairNLP/fundus",
+      "head_sha": "393560e7f081e8e6c7224e27ec7e937263265330",
+      "status": "completed",
+      "files_scanned": 280,
+      "stage1_findings_count": 0,
+      "findings": []
+    },
+    {
+      "repo": "sfepy/sfepy",
+      "url": "https://github.com/sfepy/sfepy",
+      "head_sha": "9f72f8372c88ee058cb71690e05798bcdfcdab52",
+      "status": "completed",
+      "files_scanned": 411,
+      "stage1_findings_count": 1,
+      "findings": [
+        {
+          "detector": "delegating_wrapper_review",
+          "symbol": "create_expression_output",
+          "path": "sfepy/discrete/fem/fields_base.py",
+          "start_line": 221,
+          "end_line": 221,
+          "resolution_source": "static_ast",
+          "evidence": [
+            "delegating wrapper create_expression_output calls get_eval_expression without forwarding optional parameter term_mode"
+          ]
+        }
+      ]
+    }
+  ]
+}
