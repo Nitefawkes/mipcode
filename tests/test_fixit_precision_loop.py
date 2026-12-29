@@ -3493,6 +3493,145 @@ class FakeHttpBridge:
 """,
         },
     ),
+    # ------------------------------------------------------------------
+    # v0.7.6 Diff Recall, Precision Cleanups & Stand-In Functions
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="tp_v076_main_argv_drops_parse_args",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="main",
+        reason_substring="argv",
+        cluster="unread_optional_param",
+        files={
+            "pkg/cli_entry.py": """
+import argparse
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    args = parser.parse_args()
+    return args
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v076_zero_arg_main_argv",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="main",
+        cluster="cli_entry_point",
+        files={
+            "pkg/job_entry.py": """
+def run_job():
+    return 0
+
+def main(argv=None):
+    return run_job()
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v076_execute_operation_caller_owned_docstring",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="MixinEffectRunner._execute_operation",
+        cluster="documented_caller_handled",
+        files={
+            "pkg/effect_exec.py": """
+class MixinEffectRunner:
+    async def _execute_operation(self, ctx, input_data, operation_config=None):
+        \"\"\"Execute single operation.
+
+        Response Handling (Caller-Owned Utility - Not Auto-Applied):
+            The operation_config may contain response_handling rules.
+
+        Args:
+            ctx: Resolved context.
+            input_data: Effect input.
+            operation_config: Optional typed operation configuration containing
+                response_handling, retry_policy, circuit_breaker, and other
+                per-operation settings. NOTE: This config is NOT passed to handlers
+                and response_handling is NOT automatically applied.
+        \"\"\"
+        return (ctx, input_data)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v076_read_ledger_kept_for_callers_docstring",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="read_ledger",
+        cluster="documented_reserved",
+        files={
+            "pkg/ledger_reader.py": """
+def read_ledger(window_days, plugin_root=None):
+    \"\"\"Load rows for the requested window.
+
+    ``plugin_root`` is kept for the callers that still pass it; no ledger reader runs from it.
+    \"\"\"
+    return (window_days, [])
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v076_resolve_grant_body_comment_retained",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="resolve_grant",
+        cluster="documented_reserved",
+        files={
+            "pkg/grant.py": """
+def resolve_grant(entries, *, requested_by, evaluated_at=None):
+    for entry in entries:
+        # Dual-control removed: solo approval is NOT rejected here.
+        # ``requested_by`` is retained on the signature for audit compatibility.
+        if entry.get("active"):
+            return (entry, evaluated_at)
+    return None
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v076_singledispatch_in_memory_source",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="_in_memory_source",
+        cluster="test_standin_parity",
+        files={
+            "pkg/sources.py": """
+from functools import singledispatch
+
+@singledispatch
+def build_report_source(settings, environ=None):
+    raise TypeError(type(settings))
+
+@build_report_source.register
+def _in_memory_source(settings, environ=None):
+    return {"settings": settings, "entries": ()}
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v076_build_inmemory_factory",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="_build_inmemory",
+        cluster="test_standin_parity",
+        files={
+            "pkg/factory.py": """
+def _build_inmemory(overlay, *, root, environ, clock, store=None):
+    return {"overlay": overlay, "root": root, "environ": environ, "clock": clock}
+""",
+        },
+    ),
 )
 
 
@@ -4255,3 +4394,183 @@ def test_v075_confidence_calibration_scopes_caller_and_config_proofs():
     assert len(v075_cases) == 5
     failures = [res for c in v075_cases if not (res := evaluate_case(c))["passed"]]
     assert not failures, f"v0.7.5 golden cases failed: {failures}"
+
+
+def test_v076_last_use_removal_and_orphaned_private_store():
+    from mipdelta.delta import analyze_delta
+
+    # 1) Removing the last read of an existing parameter (`pr_author`) fires in PR diff
+    before_receipts = {
+        "pkg/receipts.py": (
+            "def validate_pr_receipts(pr_body, pr_author=None):\n"
+            "    if pr_author == 'bot':\n"
+            "        return True\n"
+            "    return bool(pr_body)\n"
+        ),
+        "pkg/caller.py": (
+            "from pkg.receipts import validate_pr_receipts\n"
+            "def check(body, author):\n"
+            "    return validate_pr_receipts(body, pr_author=author)\n"
+        ),
+    }
+    after_receipts = {
+        **before_receipts,
+        "pkg/receipts.py": (
+            "def validate_pr_receipts(pr_body, pr_author=None):\n"
+            "    return bool(pr_body)\n"
+        ),
+    }
+    hits = analyze_delta(before_receipts, after_receipts)
+    rr_hits = [f for f in hits if f.detector == "parameter_sink_review" and f.symbol == "validate_pr_receipts"]
+    assert rr_hits and "existing parameter pr_author is no longer read" in rr_hits[0].evidence[0], hits
+    assert rr_hits[0].confidence == "high", rr_hits
+
+    # 2) Removing the last read of `self._timeout` in another method orphans `self._timeout`
+    before_store = {
+        "pkg/worker.py": (
+            "class Worker:\n"
+            "    def __init__(self, target, timeout=5.0):\n"
+            "        self._target = target\n"
+            "        self._timeout = timeout\n"
+            "    def run(self):\n"
+            "        return (self._target, self._timeout)\n"
+        ),
+    }
+    after_store = {
+        "pkg/worker.py": (
+            "class Worker:\n"
+            "    def __init__(self, target, timeout=5.0):\n"
+            "        self._target = target\n"
+            "        self._timeout = timeout\n"
+            "    def run(self):\n"
+            "        return (self._target, 1.0)\n"
+        ),
+    }
+    store_hits = analyze_delta(before_store, after_store)
+    assert any(
+        f.detector == "parameter_sink_review"
+        and f.symbol == "Worker.__init__"
+        and "self._timeout" in f.evidence[0]
+        for f in store_hits
+    ), store_hits
+
+    # 3) Last-use removal on ignored/docstring-retained/Protocol-parity/callback stays quiet
+    before_suppressed = {
+        "pkg/proto.py": (
+            "from typing import Protocol\n"
+            "class Reader(Protocol):\n"
+            "    def fetch(self, key, timeout=5.0): ...\n"
+        ),
+        "pkg/impl.py": (
+            "class ConcreteReader:\n"
+            "    def fetch(self, key, timeout=5.0):\n"
+            "        return (key, timeout)\n\n"
+            "def read_legacy(path, plugin_root=None):\n"
+            "    return (path, plugin_root)\n\n"
+            "def flagged_ignore(x, opt=None):\n"
+            "    return (x, opt)\n"
+        ),
+    }
+    after_suppressed = {
+        **before_suppressed,
+        "pkg/impl.py": (
+            "class ConcreteReader:\n"
+            "    def fetch(self, key, timeout=5.0):\n"
+            "        return (key, 1.0)\n\n"
+            "def read_legacy(path, plugin_root=None):\n"
+            "    \"\"\"``plugin_root`` is kept for the callers that still pass it.\"\"\"\n"
+            "    return (path, 1.0)\n\n"
+            "def flagged_ignore(x, opt=None):  # mip-delta: ignore(opt)\n"
+            "    return (x, 1.0)\n"
+        ),
+    }
+    sup_hits = analyze_delta(before_suppressed, after_suppressed)
+    assert not [f for f in sup_hits if f.detector == "parameter_sink_review"], sup_hits
+
+    # 4) All v0.7.6 golden cases pass
+    v076_cases = [c for c in GOLDEN_CASES if "v076" in c.case_id]
+    assert len(v076_cases) == 7
+    failures = [res for c in v076_cases if not (res := evaluate_case(c))["passed"]]
+    assert not failures, f"v0.7.6 golden cases failed: {failures}"
+
+
+def test_v076_targeted_large_repo_check_git_parity(tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    from mipdelta import cli
+
+    repo = tmp_path / "large_repo"
+    (repo / "src" / "pkg").mkdir(parents=True)
+
+    def git(*args: str) -> str:
+        proc = subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+        return proc.stdout.strip()
+
+    git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.com")
+    (repo / "src" / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+    for idx in range(12):
+        (repo / "src" / "pkg" / f"filler_{idx}.py").write_text(f"VAL_{idx} = {idx}\n", encoding="utf-8")
+    (repo / "src" / "pkg" / "target.py").write_text(
+        "def compute(x, mode='a'):\n"
+        "    return f'{x}:{mode}'\n\n"
+        "class ExistingSvc:\n"
+        "    def __init__(self, endpoint):\n"
+        "        self._endpoint = endpoint\n"
+        "    def run(self):\n"
+        "        return self._endpoint\n",
+        encoding="utf-8",
+    )
+    (repo / "src" / "pkg" / "reader.py").write_text(
+        "def inspect_private(obj):\n"
+        "    return getattr(obj, '_read_elsewhere', None)\n",
+        encoding="utf-8",
+    )
+    (repo / "src" / "pkg" / "caller.py").write_text(
+        "from pkg.target import compute\n"
+        "def run_compute(x):\n"
+        "    return compute(x, mode='fast')\n",
+        encoding="utf-8",
+    )
+    git("add", ".")
+    git("commit", "-m", "base")
+    base_commit = git("rev-parse", "HEAD")
+
+    # Apply PR changes:
+    # (a) drop last use of `mode` in compute() (caller in caller.py should corroborate high confidence)
+    # (b) add `dead_priv` (unread across repo -> must fire) and `read_elsewhere` (read in reader.py -> suppressed)
+    (repo / "src" / "pkg" / "target.py").write_text(
+        "def compute(x, mode='a'):\n"
+        "    return f'{x}:fixed'\n\n"
+        "class ExistingSvc:\n"
+        "    def __init__(self, endpoint, dead_priv=None, read_elsewhere=None):\n"
+        "        self._endpoint = endpoint\n"
+        "        self._dead_priv = dead_priv\n"
+        "        self._read_elsewhere = read_elsewhere\n"
+        "    def run(self):\n"
+        "        return self._endpoint\n",
+        encoding="utf-8",
+    )
+
+    root = repo / "src"
+    rt_dir = repo / ".mipdelta" / "runtime"
+    targeted_check = cli._collect_git_findings(
+        root, (repo, base_commit), rt_dir, _large_repo_threshold=5
+    )
+    full_check = cli._collect_git_findings(
+        root, (repo, base_commit), rt_dir, _large_repo_threshold=100_000
+    )
+
+    def _norm(findings):
+        return sorted(
+            (f.detector, f.symbol, f.path, f.confidence, f.evidence)
+            for f in findings
+        )
+
+    assert _norm(targeted_check.findings) == _norm(full_check.findings)
+    syms = {(f.symbol, f.evidence[0], f.confidence) for f in targeted_check.findings}
+    assert any(sym == "compute" and "mode" in ev and conf == "high" for sym, ev, conf in syms), syms
+    assert any(sym == "ExistingSvc.__init__" and "self._dead_priv" in ev for sym, ev, _ in syms), syms
+    assert not any("read_elsewhere" in ev for _, ev, _ in syms), syms

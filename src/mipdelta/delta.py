@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import ast
 import builtins
+import io
 import re
+import tokenize
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
@@ -954,6 +956,7 @@ def analyze_changed_files_in_index(
     legacy_optional_keyword_all_callers: bool = False,
     enable: Iterable[str] = (),
     is_partial_workspace: bool = False,
+    workspace_file_count: int | None = None,
 ) -> tuple[list[Finding], bool, int]:
     """Core incremental delta analyzer operating strictly on mutated files + MutableResolutionIndex.
 
@@ -1507,7 +1510,7 @@ def analyze_changed_files_in_index(
     # 6. Intra-function unused added parameter & dead self.<param>/self._<param> store checks
     reported_step_params: set[tuple[str, str, str]] = set()
     for target, parameter in added_parameters:
-        if _fn_ignores_param(target, parameter):
+        if _fn_ignores_param(target, parameter) or _is_inmemory_or_test_double_function(target):
             continue
         if parameter not in target.local_name_reads:
             reported_step_params.add((target.path, target.qualname, parameter))
@@ -1564,69 +1567,155 @@ def analyze_changed_files_in_index(
                         )
                     )
 
-    # 6b. PR-diff parity: newly added functions/classes (old is None) and newly introduced
-    #     private self._<param> stores on modified functions inside changed files.
+    # 6b. PR-diff parity: newly added functions/classes (old is None), newly introduced
+    #     or newly orphaned private self._<param> stores, and existing parameters whose
+    #     last read was removed in a modified function.
     newly_added_symbols: set[tuple[str, str]] = set()
     newly_added_private_stores: set[tuple[str, str, str]] = set()
+    removed_read_params: list[tuple[FunctionFact, ParameterFact]] = []
     for old, new in changed_fns:
         if is_vendored_path(new.path) or _is_audit_excluded_path(new.path):
             continue
+        new_file = after_changed.get(new.path)
         if old is None:
             newly_added_symbols.add((new.path, new.qualname))
         old_stores = set(old.self_param_attr_stores) if old is not None else set()
         for pname, attr_name in new.self_param_attr_stores:
+            if attr_name == f"_{pname}" and pname not in new.non_self_store_sunk_params:
+                newly_stored = (pname, attr_name) not in old_stores
+                newly_orphaned = old is not None and pname in old.non_self_store_sunk_params
+                if newly_stored or newly_orphaned:
+                    newly_added_private_stores.add((new.path, new.qualname, attr_name))
+                    cross_file_triggered = True
+        if old is not None and not new.is_stub and not _is_constant_or_noop_body(new):
+            cls_new = new_file.classes.get(new.class_qualname) if (new_file and new.class_qualname) else None
             if (
-                attr_name == f"_{pname}"
-                and (pname, attr_name) not in old_stores
-                and pname not in new.non_self_store_sunk_params
+                not _is_mock_or_test_double_class(new.class_qualname, new.path)
+                and not _is_inmemory_or_test_double_function(new)
+                and not (new.class_qualname and _NULL_OR_NOOP_CLASS_RE.search(new.class_qualname))
+                and not (set(new.decorator_names) & _CLI_OR_FRAMEWORK_CALLBACK_DECORATORS)
+                and not (cls_new is not None and _class_docstring_marks_test_double(cls_new))
             ):
-                newly_added_private_stores.add((new.path, new.qualname, attr_name))
-                cross_file_triggered = True
+                old_params_map = _parameter_map(old)
+                for parameter in new.parameters:
+                    if (
+                        parameter.name not in old_params_map
+                        or parameter.name in {"self", "cls"}
+                        or parameter.name.startswith("_")
+                        or parameter.kind not in {"posonly", "positional", "kwonly"}
+                    ):
+                        continue
+                    if (
+                        parameter.name in old.local_name_reads
+                        and parameter.name not in new.local_name_reads
+                        and not _fn_ignores_param(new, parameter.name)
+                        and not _is_deprecation_sentinel_default(parameter.default)
+                        and not _is_zero_arg_main_argv(new, parameter.name, parameter)
+                        and not _constructor_pair_reads(new, parameter.name, new_file)
+                        and not _unread_parameter_is_expected(new, parameter.name, new_file, index)
+                    ):
+                        removed_read_params.append((new, parameter))
+                        cross_file_triggered = True
 
-    if newly_added_symbols or newly_added_private_stores:
+    # Also detect newly orphaned self._<param> stores when a modified file removes the last load of _<param>.
+    for path in sorted(after_changed.keys()):
+        if is_vendored_path(path) or _is_audit_excluded_path(path):
+            continue
+        old_file = before_changed.get(path)
+        new_file = after_changed.get(path)
+        if old_file is None or new_file is None or new_file.parse_error is not None:
+            continue
+        dropped_priv_attrs = {
+            attr
+            for attr in (old_file.attr_loads - new_file.attr_loads)
+            if attr.startswith("_") and not attr.startswith("__")
+        }
+        if not dropped_priv_attrs:
+            continue
+        for fn_new in new_file.functions.values():
+            for pname, attr_name in fn_new.self_param_attr_stores:
+                if (
+                    attr_name in dropped_priv_attrs
+                    and attr_name == f"_{pname}"
+                    and pname not in fn_new.non_self_store_sunk_params
+                ):
+                    newly_added_private_stores.add((new_file.path, fn_new.qualname, attr_name))
+                    cross_file_triggered = True
+
+    if newly_added_symbols or newly_added_private_stores or removed_read_params:
         changed_prod_paths = frozenset(
             p for p in after_changed if not is_vendored_path(p) and not _is_audit_excluded_path(p)
         )
         if changed_prod_paths and not is_partial_workspace:
-            caller_proofs, config_proofs = _collect_param_proofs(index, None)
-            forwarded_to_target = _collect_forwarded_keywords(index)
-            cold_wrapper_reported: set[tuple[str, str, str]] = set()
-            w_hits, w_insp = _cold_wrapper_findings(
-                index,
-                forwarded_to_target,
-                caller_proofs=caller_proofs,
-                config_proofs=config_proofs,
-                reported_out=cold_wrapper_reported,
-                target_paths=changed_prod_paths,
-            )
-            candidate_calls_inspected += w_insp
-            for wf in w_hits:
-                if (wf.path, wf.symbol) in newly_added_symbols:
-                    findings.append(wf)
+            proof_callee_names: set[str] = set()
+            wrapper_callee_names: set[str] = set()
+            for sym_path, sym_qual in newly_added_symbols:
+                sym_ff = after_changed.get(sym_path)
+                sym_fn = sym_ff.functions.get(sym_qual) if sym_ff else None
+                if sym_fn is not None:
+                    sym_cls = sym_ff.classes.get(sym_fn.class_qualname) if sym_fn.class_qualname else None
+                    proof_callee_names.add(sym_cls.name if sym_fn.name == "__init__" and sym_cls is not None else sym_fn.name)
+                    for c in sym_fn.own_calls:
+                        if c.callee_name:
+                            wrapper_callee_names.add(c.callee_name)
+            for sym_path, sym_qual, _attr in newly_added_private_stores:
+                sym_ff = after_changed.get(sym_path)
+                sym_fn = sym_ff.functions.get(sym_qual) if sym_ff else None
+                if sym_fn is not None:
+                    sym_cls = sym_ff.classes.get(sym_fn.class_qualname) if sym_fn.class_qualname else None
+                    proof_callee_names.add(sym_cls.name if sym_fn.name == "__init__" and sym_cls is not None else sym_fn.name)
+            for rr_fn, _rr_param in removed_read_params:
+                rr_ff = after_changed.get(rr_fn.path)
+                rr_cls = rr_ff.classes.get(rr_fn.class_qualname) if (rr_ff and rr_fn.class_qualname) else None
+                proof_callee_names.add(rr_cls.name if rr_fn.name == "__init__" and rr_cls is not None else rr_fn.name)
 
-            all_attr_loads_pr: set[str] = set()
-            for ff_item in index.files.values():
-                all_attr_loads_pr.update(ff_item.attr_loads)
-                all_attr_loads_pr.update(ff_item.external_attr_stores)
-            ds_hits = _cold_dead_store_findings(
-                index,
-                all_attr_loads_pr,
-                caller_proofs=caller_proofs,
-                config_proofs=config_proofs,
-                target_paths=changed_prod_paths,
+            caller_proofs, config_proofs = _collect_param_proofs(
+                index, None, target_callee_names=frozenset(proof_callee_names)
             )
-            for df in ds_hits:
-                ev0 = df.evidence[0] if df.evidence else ""
-                m_store = re.search(r"parameter (\w+) is only stored on self\.(\w+),", ev0)
-                pname = m_store.group(1) if m_store else ""
-                attr = m_store.group(2) if m_store else ""
-                if (df.path, df.symbol, pname) in reported_step_params:
-                    continue
-                if (df.path, df.symbol) in newly_added_symbols or (
-                    (df.path, df.symbol, attr) in newly_added_private_stores
-                ):
-                    reported_step_params.add((df.path, df.symbol, pname))
-                    findings.append(df)
+            cold_wrapper_reported: set[tuple[str, str, str]] = set()
+            if newly_added_symbols:
+                forwarded_to_target = _collect_forwarded_keywords(
+                    index, target_callee_names=frozenset(wrapper_callee_names)
+                )
+                w_hits, w_insp = _cold_wrapper_findings(
+                    index,
+                    forwarded_to_target,
+                    caller_proofs=caller_proofs,
+                    config_proofs=config_proofs,
+                    reported_out=cold_wrapper_reported,
+                    target_paths=changed_prod_paths,
+                    workspace_file_count=workspace_file_count,
+                )
+                candidate_calls_inspected += w_insp
+                for wf in w_hits:
+                    if (wf.path, wf.symbol) in newly_added_symbols:
+                        findings.append(wf)
+
+            if newly_added_symbols or newly_added_private_stores:
+                all_attr_loads_pr: set[str] = set()
+                for ff_item in index.files.values():
+                    all_attr_loads_pr.update(ff_item.attr_loads)
+                    all_attr_loads_pr.update(ff_item.external_attr_stores)
+                ds_hits = _cold_dead_store_findings(
+                    index,
+                    all_attr_loads_pr,
+                    caller_proofs=caller_proofs,
+                    config_proofs=config_proofs,
+                    target_paths=changed_prod_paths,
+                    workspace_file_count=workspace_file_count,
+                )
+                for df in ds_hits:
+                    ev0 = df.evidence[0] if df.evidence else ""
+                    m_store = re.search(r"parameter (\w+) is only stored on self\.(\w+),", ev0)
+                    pname = m_store.group(1) if m_store else ""
+                    attr = m_store.group(2) if m_store else ""
+                    if (df.path, df.symbol, pname) in reported_step_params:
+                        continue
+                    if (df.path, df.symbol) in newly_added_symbols or (
+                        (df.path, df.symbol, attr) in newly_added_private_stores
+                    ):
+                        reported_step_params.add((df.path, df.symbol, pname))
+                        findings.append(df)
 
             if newly_added_symbols:
                 up_hits = _cold_unread_param_findings(
@@ -1635,15 +1724,61 @@ def analyze_changed_files_in_index(
                     caller_proofs=caller_proofs,
                     config_proofs=config_proofs,
                     target_paths=changed_prod_paths,
+                    workspace_file_count=workspace_file_count,
                 )
                 for uf in up_hits:
                     if (uf.path, uf.symbol) in newly_added_symbols:
                         findings.append(uf)
+
+            if removed_read_params:
+                rr_method_names = frozenset(
+                    rr_fn.name
+                    for rr_fn, _ in removed_read_params
+                    if rr_fn.class_qualname is not None and not rr_fn.name.startswith("_")
+                )
+                proto_methods, concrete_reads = (
+                    _build_interface_parity_maps(index, candidate_method_names=rr_method_names)
+                    if rr_method_names
+                    else ({}, {})
+                )
+                for rr_fn, rr_param in removed_read_params:
+                    if (rr_fn.path, rr_fn.qualname, rr_param.name) in reported_step_params:
+                        continue
+                    rr_ff = after_changed.get(rr_fn.path)
+                    if rr_ff is None:
+                        continue
+                    rr_cls = rr_ff.classes.get(rr_fn.class_qualname) if rr_fn.class_qualname else None
+                    if rr_cls is not None and not rr_fn.name.startswith("_"):
+                        if rr_param.name in proto_methods.get(rr_fn.name, ()):
+                            continue
+                        if concrete_reads.get((rr_fn.name, rr_param.name), set()) - {(rr_cls.path, rr_cls.qualname)}:
+                            continue
+                    lookup_callee = rr_cls.name if rr_fn.name == "__init__" and rr_cls is not None else rr_fn.name
+                    confidence, extra_ev = _format_param_proofs(
+                        rr_fn, rr_ff, rr_param.name, lookup_callee, caller_proofs, config_proofs
+                    )
+                    reported_step_params.add((rr_fn.path, rr_fn.qualname, rr_param.name))
+                    findings.append(
+                        Finding(
+                            "parameter_sink_review",
+                            rr_fn.qualname,
+                            rr_fn.path,
+                            rr_fn.line,
+                            rr_fn.end_line,
+                            confidence,
+                            (
+                                f"existing parameter {rr_param.name} is no longer read in the function body; verify its intended behavioral sink",
+                                *extra_ev,
+                            ),
+                            "static_ast",
+                        )
+                    )
         elif changed_prod_paths and is_partial_workspace and newly_added_symbols:
             up_hits = _cold_unread_param_findings(
                 index,
                 already_reported_wrapper_params=reported_step_params,
                 target_paths=changed_prod_paths,
+                workspace_file_count=workspace_file_count,
             )
             for uf in up_hits:
                 if (uf.path, uf.symbol) in newly_added_symbols:
@@ -1712,6 +1847,7 @@ def analyze_delta(
     runtime_edges: Iterable[ObservedCallEdge] | None = None,
     legacy_optional_keyword_all_callers: bool = False,
     enable: Iterable[str] = (),
+    workspace_file_count: int | None = None,
 ) -> list[Finding]:
     """Stateless before/after package analyzer (preserving v1 API while eliminating redundant parses).
 
@@ -1754,6 +1890,7 @@ def analyze_delta(
         index,
         legacy_optional_keyword_all_callers=legacy_optional_keyword_all_callers,
         enable=enable,
+        workspace_file_count=workspace_file_count,
     )
     return findings
 
@@ -1784,6 +1921,17 @@ _LOCAL_IGNORED_DOCSTRING_MARKERS = (
     "for parity",
     "interface parity",
     "accepted for",
+    "not passed",
+    "not auto-applied",
+    "not automatically applied",
+    "caller-owned",
+    "caller-side",
+    "kept for",
+    "retained for",
+    "retained on",
+    "retained by",
+    "left for",
+    "preserved for",
 )
 _IGNORED_COMMENT_MARKERS = (
     "unused",
@@ -1796,6 +1944,24 @@ _IGNORED_COMMENT_MARKERS = (
     "noqa",
     "mip-delta: ignore",
 )
+_BODY_IGNORED_COMMENT_MARKERS = (
+    "retained",
+    "kept for",
+    "kept on",
+    "kept by",
+    "unused",
+    "ignored",
+    "not used",
+    "intentionally",
+    "compatibility",
+    "for parity",
+    "interface parity",
+    "no-op",
+    "noop",
+    "legacy",
+    "deprecated",
+    "mip-delta: ignore",
+)
 
 
 def _param_comment_marks_ignored(fn: FunctionFact, param: str) -> bool:
@@ -1806,6 +1972,7 @@ def _param_comment_marks_ignored(fn: FunctionFact, param: str) -> bool:
         return False
     node = fn._ast_node
     header_limit = len(lines)
+    start_lineno = 1
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
         start_lineno = node.decorator_list[0].lineno if node.decorator_list else node.lineno
         header_limit = max(1, min(len(lines), node.body[0].lineno - start_lineno))
@@ -1831,6 +1998,56 @@ def _param_comment_marks_ignored(fn: FunctionFact, param: str) -> bool:
                 any(m in lowered_comment for m in _IGNORED_COMMENT_MARKERS) or "type" in lowered_comment
             ):
                 return True
+    # Body comment blocks explaining why a parameter is retained (excluding nested defs/classes
+    # and string literals by reading genuine COMMENT tokens via tokenize).
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and header_limit < len(lines) and "#" in fn.source_slice:
+        real_comments: dict[int, tuple[str, bool]] = {}
+        try:
+            for tok in tokenize.generate_tokens(io.StringIO(fn.source_slice).readline):
+                if tok.type == tokenize.COMMENT:
+                    rel_idx = tok.start[0] - 1
+                    is_standalone = not lines[rel_idx][: tok.start[1]].strip()
+                    real_comments[rel_idx] = (tok.string[1:].strip().lower(), is_standalone)
+        except (tokenize.TokenError, IndentationError):
+            real_comments = {}
+        if real_comments:
+            nested_ranges: list[tuple[int, int]] = []
+            for child in ast.walk(node):
+                if child is node:
+                    continue
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    ns = child.decorator_list[0].lineno if child.decorator_list else child.lineno
+                    ne = getattr(child, "end_lineno", child.lineno) or child.lineno
+                    nested_ranges.append((ns, ne))
+            block_parts: list[str] = []
+            for rel_idx in range(header_limit, len(lines)):
+                lineno = start_lineno + rel_idx
+                if any(ns <= lineno <= ne for ns, ne in nested_ranges):
+                    if block_parts:
+                        joined = " ".join(block_parts)
+                        if param_re.search(joined) and any(m in joined for m in _BODY_IGNORED_COMMENT_MARKERS):
+                            return True
+                        block_parts = []
+                    continue
+                entry = real_comments.get(rel_idx)
+                if entry is not None and entry[1]:
+                    block_parts.append(entry[0])
+                else:
+                    if block_parts:
+                        joined = " ".join(block_parts)
+                        if param_re.search(joined) and any(m in joined for m in _BODY_IGNORED_COMMENT_MARKERS):
+                            return True
+                        block_parts = []
+                    if entry is not None:
+                        inline_comment = entry[0]
+                        if param_re.search(inline_comment) and any(
+                            m in inline_comment for m in _BODY_IGNORED_COMMENT_MARKERS
+                        ):
+                            return True
+            if block_parts:
+                joined = " ".join(block_parts)
+                if param_re.search(joined) and any(m in joined for m in _BODY_IGNORED_COMMENT_MARKERS):
+                    return True
     return False
 
 
@@ -1886,12 +2103,12 @@ def _docstring_marks_ignored(fn: FunctionFact, param: str) -> bool:
         return False
     if any(marker in lowered for marker in _IGNORED_DOCSTRING_MARKERS):
         return True
-    # Broader caller-delegation phrasing must appear in the same sentence or within ±2 lines of `param`.
+    # Broader caller-delegation / retention phrasing must appear within -2..+4 lines of `param`.
     lines = lowered.splitlines()
     param_re = re.compile(rf"\b{re.escape(param_low)}\b")
     for idx, line in enumerate(lines):
         if param_re.search(line):
-            window = " ".join(lines[max(0, idx - 2) : min(len(lines), idx + 3)])
+            window = " ".join(lines[max(0, idx - 2) : min(len(lines), idx + 5)])
             if any(marker in window for marker in _LOCAL_IGNORED_DOCSTRING_MARKERS):
                 return True
     return False
@@ -2060,8 +2277,20 @@ def _split_stubs_and_sources(
     return normalized, stub_files
 
 
-def _collect_forwarded_keywords(index: MutableResolutionIndex) -> dict[tuple[str, str], set[str]]:
+def _collect_forwarded_keywords(
+    index: MutableResolutionIndex,
+    *,
+    target_callee_names: frozenset[str] | None = None,
+) -> dict[tuple[str, str], set[str]]:
     forwarded: dict[tuple[str, str], set[str]] = {}
+    if target_callee_names is not None:
+        for cname in sorted(target_callee_names):
+            for ff, call in index.calls_for_callee(cname):
+                if _is_audit_excluded_path(ff.path):
+                    continue
+                for target, _ in resolve_call_with_provenance(call, ff, index):
+                    forwarded.setdefault((target.path, target.qualname), set()).update(call.keyword_names)
+        return forwarded
     for ff in index.files.values():
         if _is_audit_excluded_path(ff.path):
             continue
@@ -2252,91 +2481,111 @@ _GENERIC_MODULE_STEMS = frozenset(
 def _collect_param_proofs(
     index: MutableResolutionIndex,
     config_files: Mapping[str, str] | None = None,
+    *,
+    target_callee_names: frozenset[str] | None = None,
 ) -> tuple[dict[tuple[str, str], list[tuple[str | None, str, int]]], dict[str, list[tuple[str, str]]]]:
     """Index resolved call sites and non-source config assignments for evidence corroboration."""
     caller_proofs: dict[tuple[str, str], list[tuple[str | None, str, int]]] = {}
     funcs_by_name: dict[str, list[FunctionFact]] = {}
-    for ff_item in index.files.values():
-        for fn_item in ff_item.functions.values():
-            funcs_by_name.setdefault(fn_item.name, []).append(fn_item)
+    if target_callee_names is not None:
+        for name in target_callee_names:
+            bucket_fns = index.by_short_name.get(name)
+            if bucket_fns:
+                funcs_by_name[name] = list(bucket_fns.values())
+    else:
+        for ff_item in index.files.values():
+            for fn_item in ff_item.functions.values():
+                funcs_by_name.setdefault(fn_item.name, []).append(fn_item)
 
     def _add_caller_proof(callee_key: str, param_name: str, item: tuple[str | None, str, int]) -> None:
         bucket = caller_proofs.setdefault((callee_key, param_name), [])
         if item not in bucket and len(bucket) < 4:
             bucket.append(item)
 
-    for path, ff in sorted(index.files.items()):
-        if _is_audit_excluded_path(path):
+    if target_callee_names is not None:
+        call_iter: Iterable[tuple[FileFacts, CallFact]] = (
+            (ff_item, call_item)
+            for cname in sorted(target_callee_names)
+            for ff_item, call_item in index.calls_for_callee(cname)
+            if not _is_audit_excluded_path(ff_item.path)
+        )
+    else:
+        call_iter = (
+            (ff_item, call_item)
+            for path, ff_item in sorted(index.files.items())
+            if not _is_audit_excluded_path(path)
+            for call_item in ff_item.calls
+        )
+
+    for ff, call in call_iter:
+        if not call.callee_name:
             continue
-        for call in ff.calls:
-            if not call.callee_name:
-                continue
-            resolved = resolve_call_with_provenance(call, ff, index)
-            if len(resolved) == 1:
-                target_fn, prov = resolved[0]
-            elif len(resolved) == 0:
-                cls_bucket = index.classes_by_short.get(call.callee_name)
-                if cls_bucket and len(cls_bucket) == 1:
-                    cls_fact = next(iter(cls_bucket.values()))
-                    init_fn = cls_fact.methods.get("__init__")
-                    if init_fn is None:
-                        continue
-                    if cls_fact.path != ff.path:
-                        imp = ff.imports.get(call.callee_name)
-                        if imp is not None:
-                            imp_mod, imp_sym = imp
-                            if imp_sym and imp_sym != cls_fact.name:
-                                continue
-                            if imp_mod and not (
-                                cls_fact.module == imp_mod
-                                or cls_fact.module.endswith("." + imp_mod.lstrip("."))
-                                or imp_mod.lstrip(".").endswith("." + cls_fact.module)
-                            ):
-                                continue
-                        elif len(call.callee_chain) < 2:
-                            continue
-                    target_fn, prov = init_fn, "static_ast"
-                elif call.callee_name not in _GENERIC_CLIENT_METHOD_NAMES:
-                    candidates = funcs_by_name.get(call.callee_name)
-                    if not candidates or len(candidates) != 1:
-                        continue
-                    cand_fn = candidates[0]
-                    if cand_fn.name == "__init__":
-                        continue
-                    cand_pnames = {p.name for p in cand_fn.parameters if p.name not in {"self", "cls"}}
-                    if call.keyword_names and not (set(call.keyword_names) <= cand_pnames):
-                        continue
-                    if not call.keyword_names and call.positional_count == 0:
-                        continue
-                    target_fn, prov = cand_fn, "static_ast"
-                else:
+        resolved = resolve_call_with_provenance(call, ff, index)
+        if len(resolved) == 1:
+            target_fn, prov = resolved[0]
+        elif len(resolved) == 0:
+            cls_bucket = index.classes_by_short.get(call.callee_name)
+            if cls_bucket and len(cls_bucket) == 1:
+                cls_fact = next(iter(cls_bucket.values()))
+                init_fn = cls_fact.methods.get("__init__")
+                if init_fn is None:
                     continue
+                if cls_fact.path != ff.path:
+                    imp = ff.imports.get(call.callee_name)
+                    if imp is not None:
+                        imp_mod, imp_sym = imp
+                        if imp_sym and imp_sym != cls_fact.name:
+                            continue
+                        if imp_mod and not (
+                            cls_fact.module == imp_mod
+                            or cls_fact.module.endswith("." + imp_mod.lstrip("."))
+                            or imp_mod.lstrip(".").endswith("." + cls_fact.module)
+                        ):
+                            continue
+                    elif len(call.callee_chain) < 2:
+                        continue
+                target_fn, prov = init_fn, "static_ast"
+            elif call.callee_name not in _GENERIC_CLIENT_METHOD_NAMES:
+                candidates = funcs_by_name.get(call.callee_name)
+                if not candidates or len(candidates) != 1:
+                    continue
+                cand_fn = candidates[0]
+                if cand_fn.name == "__init__":
+                    continue
+                cand_pnames = {p.name for p in cand_fn.parameters if p.name not in {"self", "cls"}}
+                if call.keyword_names and not (set(call.keyword_names) <= cand_pnames):
+                    continue
+                if not call.keyword_names and call.positional_count == 0:
+                    continue
+                target_fn, prov = cand_fn, "static_ast"
             else:
                 continue
-            if prov == "static_type_candidate" and target_fn.name in _GENERIC_CLIENT_METHOD_NAMES:
-                continue
-            resolved_key = f"{target_fn.path}::{target_fn.qualname}"
-            item = (call.owner_function, call.path, call.line)
-            for kw in call.keyword_names:
-                _add_caller_proof(resolved_key, kw, item)
-            if call.positional_count > 0 and not call.has_varargs:
-                pos_count = call.positional_count
-                if (
-                    call.receiver_name
-                    and call.receiver_name[:1].isupper()
-                    and target_fn.parameters
-                    and target_fn.parameters[0].name in {"self", "cls"}
-                    and "staticmethod" not in target_fn.decorator_names
-                ):
-                    pos_count = max(0, pos_count - 1)
-                target_pos_params = [
-                    tp
-                    for tp in target_fn.parameters
-                    if tp.name not in {"self", "cls"} and tp.kind in {"posonly", "positional"}
-                ]
-                for idx, tp in enumerate(target_pos_params):
-                    if idx < pos_count and tp.default is not None:
-                        _add_caller_proof(resolved_key, tp.name, item)
+        else:
+            continue
+        if prov == "static_type_candidate" and target_fn.name in _GENERIC_CLIENT_METHOD_NAMES:
+            continue
+        resolved_key = f"{target_fn.path}::{target_fn.qualname}"
+        item = (call.owner_function, call.path, call.line)
+        for kw in call.keyword_names:
+            _add_caller_proof(resolved_key, kw, item)
+        if call.positional_count > 0 and not call.has_varargs:
+            pos_count = call.positional_count
+            if (
+                call.receiver_name
+                and call.receiver_name[:1].isupper()
+                and target_fn.parameters
+                and target_fn.parameters[0].name in {"self", "cls"}
+                and "staticmethod" not in target_fn.decorator_names
+            ):
+                pos_count = max(0, pos_count - 1)
+            target_pos_params = [
+                tp
+                for tp in target_fn.parameters
+                if tp.name not in {"self", "cls"} and tp.kind in {"posonly", "positional"}
+            ]
+            for idx, tp in enumerate(target_pos_params):
+                if idx < pos_count and tp.default is not None:
+                    _add_caller_proof(resolved_key, tp.name, item)
 
     config_proofs: dict[str, list[tuple[str, str]]] = {}
     if config_files:
@@ -2559,9 +2808,11 @@ def _is_unexercised_internal_wrapper_param(
     *,
     incomplete_coverage: bool,
     config_proofs: Mapping[str, Sequence[str]] | None,
+    workspace_file_count: int | None = None,
 ) -> bool:
     """Suppress unexercised default-matching wrapper params on internal helpers or unexercised non-exported funcs."""
-    if incomplete_coverage or fn.name == "__init__" or fn.is_property or len(index.files) < 5:
+    effective_file_count = max(len(index.files), workspace_file_count or 0)
+    if incomplete_coverage or fn.name == "__init__" or fn.is_property or effective_file_count < 5:
         return False
     if owner_params[param].default != target_params[param].default:
         return False
@@ -2665,10 +2916,12 @@ def _is_zero_caller_unexported_module_helper(
     index: MutableResolutionIndex,
     *,
     incomplete_coverage: bool = False,
+    workspace_file_count: int | None = None,
 ) -> bool:
+    effective_file_count = max(len(index.files), workspace_file_count or 0)
     if (
         incomplete_coverage
-        or len(index.files) < 10
+        or effective_file_count < 10
         or fn.class_qualname is not None
         or fn.name.startswith("__")
     ):
@@ -2728,6 +2981,7 @@ def _cold_wrapper_findings(
     config_proofs: Mapping[str, Sequence[str | tuple[str, str]]] | None = None,
     reported_out: set[tuple[str, str, str]] | None = None,
     target_paths: frozenset[str] | None = None,
+    workspace_file_count: int | None = None,
 ) -> tuple[list[Finding], int]:
     findings: list[Finding] = []
     emitted_keys: set[tuple[str, str, str, str, str]] = set()
@@ -2738,7 +2992,7 @@ def _cold_wrapper_findings(
         for qn, fn in sorted(ff.functions.items()):
             if fn.is_stub or not fn.own_calls:
                 continue
-            if _is_mock_or_test_double_class(fn.class_qualname, path):
+            if _is_mock_or_test_double_class(fn.class_qualname, path) or _is_inmemory_or_test_double_function(fn):
                 continue
             owner_params = {
                 p.name: p
@@ -2813,6 +3067,7 @@ def _cold_wrapper_findings(
                         index,
                         incomplete_coverage=incomplete_coverage,
                         config_proofs=config_proofs,
+                        workspace_file_count=workspace_file_count,
                     ):
                         continue
                     if _is_mlir_context_kwonly_param(fn, p, owner_params[p]):
@@ -2872,7 +3127,11 @@ def _cold_wrapper_findings(
                             fn, ff, p, lookup_callee, caller_proofs, config_proofs
                         )
                         if confidence != "high" and _is_zero_caller_unexported_module_helper(
-                            fn, ff, index, incomplete_coverage=incomplete_coverage
+                            fn,
+                            ff,
+                            index,
+                            incomplete_coverage=incomplete_coverage,
+                            workspace_file_count=workspace_file_count,
                         ):
                             continue
                         if reported_out is not None:
@@ -2950,7 +3209,7 @@ def _is_unexercised_optional_init_param(
     name: str,
     callee_param_names: set[str],
     confidence: str,
-    calls_by_callee: Mapping[str, Sequence[tuple[str, CallFact]]],
+    calls_by_callee: Mapping[str, Sequence[tuple[str, CallFact]]] | MutableResolutionIndex,
 ) -> bool:
     """Suppress dead-store noise on optional `__init__` params omitted at all non-dynamic call sites."""
     if fn.name != "__init__" or cls is None or confidence == "high" or name in callee_param_names:
@@ -2958,9 +3217,17 @@ def _is_unexercised_optional_init_param(
     param = _parameter_map(fn).get(name)
     if param is None or param.default is None:
         return False
+    if isinstance(calls_by_callee, MutableResolutionIndex):
+        raw_calls = [
+            (cff.path, call)
+            for cff, call in calls_by_callee.calls_for_callee(cls.name)
+            if not _is_audit_excluded_path(cff.path) and not _is_mock_or_test_double_class(None, cff.path)
+        ]
+    else:
+        raw_calls = list(calls_by_callee.get(cls.name, ()))
     all_calls = [
         (cpath, call)
-        for cpath, call in calls_by_callee.get(cls.name, ())
+        for cpath, call in raw_calls
         if not (cpath == ff.path and call.owner_function == fn.qualname)
     ]
     if not all_calls:
@@ -3045,13 +3312,17 @@ def _cold_dead_store_findings(
     caller_proofs: Mapping[tuple[str, str], Sequence[tuple[str | None, str, int]]] | None = None,
     config_proofs: Mapping[str, Sequence[str | tuple[str, str]]] | None = None,
     target_paths: frozenset[str] | None = None,
+    workspace_file_count: int | None = None,
 ) -> list[Finding]:
     if incomplete_coverage:
         # Whole-repo unread-attribute claims are unsound when files were skipped by source_file_limit.
         return []
+    effective_file_count = max(len(index.files), workspace_file_count or 0)
     findings: list[Finding] = []
     callee_params_by_class: dict[tuple[str, str], set[str]] = {}
-    calls_by_callee = _collect_calls_by_callee(index)
+    calls_source: Mapping[str, Sequence[tuple[str, CallFact]]] | MutableResolutionIndex = (
+        index if target_paths is not None else _collect_calls_by_callee(index)
+    )
     dict_reflection_files = [
         other_ff
         for other_path, other_ff in index.files.items()
@@ -3119,14 +3390,14 @@ def _cold_dead_store_findings(
                 confidence, extra_ev = _format_param_proofs(
                     fn, ff, pname, lookup_callee, caller_proofs, config_proofs
                 )
-                if len(index.files) >= 10 and confidence != "high" and _is_orphaned_subpackage_file(path, index):
+                if effective_file_count >= 10 and confidence != "high" and _is_orphaned_subpackage_file(path, index):
                     continue
                 if (
                     cls is not None
                     and confidence != "high"
                     and (
                         _is_pure_data_export_container(cls)
-                        or (len(index.files) >= 5 and not _class_referenced_outside_file(cls, ff, index))
+                        or (effective_file_count >= 5 and not _class_referenced_outside_file(cls, ff, index))
                     )
                 ):
                     continue
@@ -3188,7 +3459,7 @@ def _cold_dead_store_findings(
                 confidence, extra_ev = _format_param_proofs(
                     fn, ff, name, lookup_callee, caller_proofs, config_proofs
                 )
-                if len(index.files) >= 10 and confidence != "high" and _is_orphaned_subpackage_file(path, index):
+                if effective_file_count >= 10 and confidence != "high" and _is_orphaned_subpackage_file(path, index):
                     continue
                 if _is_unexercised_optional_init_param(
                     fn,
@@ -3197,7 +3468,7 @@ def _cold_dead_store_findings(
                     name,
                     callee_param_names or set(),
                     confidence,
-                    calls_by_callee,
+                    calls_source,
                 ):
                     continue
                 if (
@@ -3206,7 +3477,7 @@ def _cold_dead_store_findings(
                     and name not in (callee_param_names or set())
                     and (
                         _is_pure_data_export_container(cls)
-                        or (len(index.files) >= 5 and not _class_referenced_outside_file(cls, ff, index))
+                        or (effective_file_count >= 5 and not _class_referenced_outside_file(cls, ff, index))
                     )
                 ):
                     continue
@@ -3263,8 +3534,56 @@ _CLI_OR_FRAMEWORK_CALLBACK_DECORATORS = frozenset(
         "abstractmethod",
         "overload",
         "override",
+        "register",
     }
 )
+_INMEMORY_OR_TEST_DOUBLE_FN_RE = re.compile(
+    r"(?:^|_)(?:inmemory|in_memory|mock|fake|stub|dummy)(?:_|$)",
+    re.IGNORECASE,
+)
+
+
+def _is_inmemory_or_test_double_function(fn: FunctionFact) -> bool:
+    return bool(_INMEMORY_OR_TEST_DOUBLE_FN_RE.search(fn.name))
+
+
+def _is_zero_arg_main_argv(fn: FunctionFact, param_name: str, param_fact: ParameterFact) -> bool:
+    """True for zero-argument `def main(argv=None):` entry points that do not invoke argparse."""
+    if (
+        fn.class_qualname is not None
+        or fn.name != "main"
+        or param_name != "argv"
+        or param_fact.default is None
+    ):
+        return False
+    return not any(
+        c.callee_name in {"parse_args", "parse_known_args", "ArgumentParser"}
+        for c in fn.own_calls
+    )
+
+
+def _build_interface_parity_maps(
+    index: MutableResolutionIndex,
+    *,
+    candidate_method_names: frozenset[str] | None = None,
+) -> tuple[dict[str, set[str]], dict[tuple[str, str], set[tuple[str, str]]]]:
+    protocol_or_abc_methods: dict[str, set[str]] = {}
+    concrete_method_reads: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    for ff in index.files.values():
+        for cls in ff.classes.values():
+            is_proto_or_abc = any(b.split(".")[-1] in {"Protocol", "ABC", "ABCMeta"} for b in cls.bases)
+            for mname, method in cls.methods.items():
+                if mname.startswith("_"):
+                    continue
+                if candidate_method_names is not None and mname not in candidate_method_names:
+                    continue
+                pnames = {p.name for p in method.parameters if p.name not in {"self", "cls"}}
+                if is_proto_or_abc or "abstractmethod" in method.decorator_names:
+                    protocol_or_abc_methods.setdefault(mname, set()).update(pnames)
+                for pname in pnames:
+                    if pname in method.local_name_reads:
+                        concrete_method_reads.setdefault((mname, pname), set()).add((cls.path, cls.qualname))
+    return protocol_or_abc_methods, concrete_method_reads
 _NULL_OR_NOOP_CLASS_RE = re.compile(
     r"(?:Noop|NoOp|Null|InMemory|Inmemory|Replay|Recorded|Playback|Canned)"
 )
@@ -3336,6 +3655,7 @@ def _cold_unread_param_findings(
     caller_proofs: Mapping[tuple[str, str], Sequence[tuple[str | None, str, int]]] | None = None,
     config_proofs: Mapping[str, Sequence[str | tuple[str, str]]] | None = None,
     target_paths: frozenset[str] | None = None,
+    workspace_file_count: int | None = None,
 ) -> list[Finding]:
     """Detect unread parameters on concrete non-override, non-callback functions/methods.
 
@@ -3346,20 +3666,36 @@ def _cold_unread_param_findings(
       optional parameters (excluding structural interface-parity implementations).
     """
     reported = already_reported_wrapper_params or set()
-    protocol_or_abc_methods: dict[str, set[str]] = {}
-    concrete_method_reads: dict[tuple[str, str], set[tuple[str, str]]] = {}
-    for ff in index.files.values():
-        for cls in ff.classes.values():
-            is_proto_or_abc = any(b.split(".")[-1] in {"Protocol", "ABC", "ABCMeta"} for b in cls.bases)
-            for mname, method in cls.methods.items():
-                if mname.startswith("_"):
+    effective_file_count = max(len(index.files), workspace_file_count or 0)
+    candidate_method_names: frozenset[str] | None = None
+    if target_paths is not None:
+        needed_methods: set[str] = set()
+        for tpath in target_paths:
+            tff = index.files.get(tpath)
+            if tff is None or _is_audit_excluded_path(tpath):
+                continue
+            for tfn in tff.functions.values():
+                if (
+                    tfn.class_qualname is None
+                    or tfn.name.startswith("_")
+                    or tfn.is_stub
+                    or _is_constant_or_noop_body(tfn)
+                ):
                     continue
-                pnames = {p.name for p in method.parameters if p.name not in {"self", "cls"}}
-                if is_proto_or_abc or "abstractmethod" in method.decorator_names:
-                    protocol_or_abc_methods.setdefault(mname, set()).update(pnames)
-                for pname in pnames:
-                    if pname in method.local_name_reads:
-                        concrete_method_reads.setdefault((mname, pname), set()).add((cls.path, cls.qualname))
+                if any(
+                    p.name not in {"self", "cls"}
+                    and not p.name.startswith("_")
+                    and p.kind in {"posonly", "positional", "kwonly"}
+                    and p.name not in tfn.local_name_reads
+                    for p in tfn.parameters
+                ):
+                    needed_methods.add(tfn.name)
+        candidate_method_names = frozenset(needed_methods)
+    protocol_or_abc_methods, concrete_method_reads = (
+        _build_interface_parity_maps(index, candidate_method_names=candidate_method_names)
+        if candidate_method_names is None or candidate_method_names
+        else ({}, {})
+    )
 
     findings: list[Finding] = []
     for path, ff in sorted(index.files.items()):
@@ -3368,7 +3704,7 @@ def _cold_unread_param_findings(
         for qn, fn in sorted(ff.functions.items()):
             if fn.is_stub or _is_constant_or_noop_body(fn):
                 continue
-            if _is_mock_or_test_double_class(fn.class_qualname, path):
+            if _is_mock_or_test_double_class(fn.class_qualname, path) or _is_inmemory_or_test_double_function(fn):
                 continue
             if fn.class_qualname and _NULL_OR_NOOP_CLASS_RE.search(fn.class_qualname):
                 continue
@@ -3399,6 +3735,7 @@ def _cold_unread_param_findings(
                 if (
                     _fn_ignores_param(fn, p.name)
                     or _is_deprecation_sentinel_default(p.default)
+                    or _is_zero_arg_main_argv(fn, p.name, p)
                     or _constructor_pair_reads(fn, p.name, ff)
                     or _is_mlir_context_kwonly_param(fn, p.name, p)
                 ):
@@ -3434,7 +3771,7 @@ def _cold_unread_param_findings(
                 confidence, extra_ev = _format_param_proofs(
                     fn, ff, p.name, lookup_callee, caller_proofs, config_proofs
                 )
-                if len(index.files) >= 10 and confidence != "high" and _is_orphaned_subpackage_file(path, index):
+                if effective_file_count >= 10 and confidence != "high" and _is_orphaned_subpackage_file(path, index):
                     continue
                 if fwd_hit:
                     detail = (

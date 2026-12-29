@@ -35,7 +35,10 @@ from .anchor import audit_anchor_workspace, strip_rust_comments_and_strings
 from .cache import FactCache
 from .delta import (
     OPT_IN_DETECTORS,
+    _GENERIC_CLIENT_METHOD_NAMES,
+    _GENERIC_MODULE_STEMS,
     _is_audit_excluded_path,
+    _parameter_map,
     analyze_changed_only,
     analyze_delta,
     audit_index,
@@ -46,6 +49,7 @@ from .delta import (
     rank_findings,
     summarize_actual_delta,
 )
+from .facts import module_name
 from .ledger import (
     LedgerUpdate,
     Obligation,
@@ -56,7 +60,7 @@ from .ledger import (
 )
 from .model import FileFacts, Finding, ObservedCallEdge, SourceFile
 from .monitoring import load_runtime_edges as _load_runtime_edges
-from .resolve import build_index
+from .resolve import _absolute_module, build_index
 from .review import (
     ReviewError,
     ReviewResult,
@@ -347,6 +351,248 @@ class _GitCheck:
     after_changed_facts: Mapping[str, FileFacts] = field(default_factory=dict)
 
 
+def _git_grep_paths(
+    top: Path,
+    scope: Path,
+    all_paths: set[str],
+    patterns: Iterable[str],
+    *,
+    word_boundary: bool,
+) -> set[str] | None:
+    """Run `git grep -l -F -z -f -` over `scope`, returning matching paths in `all_paths` or None on error."""
+    cleaned = sorted({p for p in patterns if p})
+    if not cleaned:
+        return set()
+    cmd = ["git", "--literal-pathspecs", "grep", "-l", "-F"]
+    if word_boundary:
+        cmd.append("-w")
+    cmd.extend(["-z", "-f", "-"])
+    if scope != Path("."):
+        cmd.extend(["--", scope.as_posix()])
+    payload = ("\n".join(cleaned) + "\n").encode("utf-8")
+    proc = subprocess.run(cmd, cwd=top, input=payload, capture_output=True, check=False)
+    if proc.returncode == 1:
+        return set()
+    if proc.returncode != 0:
+        return None
+    return {p for p in _git_paths(proc.stdout) if p in all_paths}
+
+
+def _select_targeted_workspace_paths(
+    root: Path,
+    top: Path,
+    all_paths: set[str],
+    changed_paths: list[str],
+    before_changed_facts: Mapping[str, FileFacts | None],
+    after_changed_facts: Mapping[str, FileFacts],
+) -> set[str] | None:
+    """Select the sound subset of workspace Python files relevant to a large-repo diff.
+
+    Returns None when git grep fails or matches >60% of the workspace (caller falls back to full load).
+    """
+    scope = root.relative_to(top)
+    mod_to_paths: dict[str, list[str]] = {}
+    for p in all_paths:
+        mod_to_paths.setdefault(module_name(p), []).append(p)
+
+    selected: set[str] = set(changed_paths)
+    init_paths_to_expand: set[str] = set()
+    grep_tokens: set[str] = set()
+    def_patterns: set[str] = set()
+    changed_class_names: set[str] = set()
+    has_new_raises = False
+
+    def _add_import_targets(ff: FileFacts) -> None:
+        for raw_mod, sym in ff.imports.values():
+            abs_mod = _absolute_module(raw_mod, ff.module) if raw_mod.startswith(".") else raw_mod
+            if not abs_mod:
+                continue
+            for cand in (abs_mod, f"{abs_mod}.{sym}" if sym else ""):
+                if cand and cand in mod_to_paths:
+                    for mp in mod_to_paths[cand]:
+                        if mp.endswith("/__init__.py") or mp == "__init__.py":
+                            init_paths_to_expand.add(mp)
+                        selected.add(mp)
+
+    for p in changed_paths:
+        parts = p.split("/")
+        for i in range(1, len(parts)):
+            init_p = "/".join(parts[:i]) + "/__init__.py"
+            if init_p in all_paths:
+                selected.add(init_p)
+                init_paths_to_expand.add(init_p)
+        stem = parts[-1].rsplit(".", 1)[0]
+        if len(stem) >= 4 and stem.lower() not in _GENERIC_MODULE_STEMS:
+            grep_tokens.add(stem)
+
+    # 1-hop expansion of direct imports and parent __init__.py re-exports.
+    for ff in after_changed_facts.values():
+        _add_import_targets(ff)
+    for ff in before_changed_facts.values():
+        if ff is not None:
+            _add_import_targets(ff)
+
+    if init_paths_to_expand:
+        init_sources = _read_sources(top, sorted(init_paths_to_expand - set(changed_paths)))
+        init_cache = FactCache()
+        for ipath, itext in init_sources.items():
+            iff = init_cache.load(ipath, itext)
+            if iff.parse_error is None:
+                _add_import_targets(iff)
+
+    for p in changed_paths:
+        if p.endswith(".pyi"):
+            continue
+        old_ff = before_changed_facts.get(p)
+        new_ff = after_changed_facts.get(p)
+        if new_ff is not None:
+            for cls in new_ff.classes.values():
+                for base in cls.bases:
+                    bshort = base.split(".")[-1]
+                    if bshort and bshort != "object":
+                        grep_tokens.add(bshort)
+            for attr in new_ff.attr_loads:
+                # Avoid exploding grep on common attributes; only track dropped private attrs below.
+                _ = attr
+        if old_ff is not None and new_ff is not None:
+            for attr in old_ff.attr_loads - new_ff.attr_loads:
+                if attr.startswith("_") and not attr.startswith("__"):
+                    grep_tokens.add(attr)
+        old_fns = old_ff.functions if old_ff and old_ff.parse_error is None else {}
+        new_fns = new_ff.functions if new_ff and new_ff.parse_error is None else {}
+        for qn in old_fns.keys() | new_fns.keys():
+            old_fn = old_fns.get(qn)
+            new_fn = new_fns.get(qn)
+            if old_fn is None and new_fn is not None:
+                if new_fn.class_qualname:
+                    cshort = new_fn.class_qualname.split(".")[-1]
+                    grep_tokens.add(cshort)
+                    changed_class_names.add(cshort)
+                    if new_fn.name != "__init__" and new_fn.name not in _GENERIC_CLIENT_METHOD_NAMES:
+                        grep_tokens.add(new_fn.name)
+                    if not new_fn.name.startswith("_") and any(
+                        par.name not in {"self", "cls"}
+                        and not par.name.startswith("_")
+                        and par.name not in new_fn.local_name_reads
+                        for par in new_fn.parameters
+                    ):
+                        def_patterns.add(f"def {new_fn.name}(")
+                elif new_fn.name != "__init__":
+                    grep_tokens.add(new_fn.name)
+                for pname, attr in new_fn.self_param_attr_stores:
+                    grep_tokens.add(attr)
+                    grep_tokens.add(pname)
+            elif new_fn is None and old_fn is not None:
+                if old_fn.class_qualname:
+                    cshort = old_fn.class_qualname.split(".")[-1]
+                    grep_tokens.add(cshort)
+                    changed_class_names.add(cshort)
+                    if old_fn.name != "__init__" and old_fn.name not in _GENERIC_CLIENT_METHOD_NAMES:
+                        grep_tokens.add(old_fn.name)
+                else:
+                    grep_tokens.add(old_fn.name)
+            elif old_fn is not None and new_fn is not None:
+                sig_changed = old_fn.parameters != new_fn.parameters or old_fn.is_async != new_fn.is_async
+                ret_changed = (
+                    old_fn.return_tuple_arities != new_fn.return_tuple_arities
+                    or old_fn.has_explicit_none_return != new_fn.has_explicit_none_return
+                )
+                exc_added = bool(new_fn.raised_exceptions - old_fn.raised_exceptions)
+                if exc_added:
+                    has_new_raises = True
+                stores_changed = old_fn.self_param_attr_stores != new_fn.self_param_attr_stores
+                old_params_map = _parameter_map(old_fn)
+                read_dropped = any(
+                    par.name in old_params_map
+                    and par.name not in {"self", "cls"}
+                    and not par.name.startswith("_")
+                    and par.name in old_fn.local_name_reads
+                    and par.name not in new_fn.local_name_reads
+                    for par in new_fn.parameters
+                )
+                orphaned_store = any(
+                    attr == f"_{pname}"
+                    and pname in old_fn.non_self_store_sunk_params
+                    and pname not in new_fn.non_self_store_sunk_params
+                    for pname, attr in new_fn.self_param_attr_stores
+                )
+                if sig_changed or ret_changed or exc_added or read_dropped or orphaned_store:
+                    if new_fn.class_qualname:
+                        cshort = new_fn.class_qualname.split(".")[-1]
+                        grep_tokens.add(cshort)
+                        changed_class_names.add(cshort)
+                        if new_fn.name != "__init__" and new_fn.name not in _GENERIC_CLIENT_METHOD_NAMES:
+                            grep_tokens.add(new_fn.name)
+                        if read_dropped and not new_fn.name.startswith("_"):
+                            def_patterns.add(f"def {new_fn.name}(")
+                    else:
+                        grep_tokens.add(new_fn.name)
+                if stores_changed or orphaned_store:
+                    for pname, attr in new_fn.self_param_attr_stores:
+                        if attr == f"_{pname}" and (
+                            (pname, attr) not in set(old_fn.self_param_attr_stores) or orphaned_store
+                        ):
+                            grep_tokens.add(attr)
+
+    # Filter out single-char tokens or overly generic names from word-boundary grep.
+    filtered_tokens = {
+        tok
+        for tok in grep_tokens
+        if len(tok) >= 2 and tok not in _GENERIC_CLIENT_METHOD_NAMES and tok not in {"self", "cls", "init", "main"}
+    }
+    tok_hits = _git_grep_paths(top, scope, all_paths, filtered_tokens, word_boundary=True)
+    if tok_hits is None:
+        return None
+    selected.update(tok_hits)
+
+    if def_patterns:
+        def_hits = _git_grep_paths(top, scope, all_paths, def_patterns, word_boundary=False)
+        if def_hits is None:
+            return None
+        selected.update(def_hits)
+
+    # Safety fallback when targeted set already covers most of the repo.
+    if len(selected) > int(0.6 * len(all_paths)):
+        return None
+
+    # 1-hop expansion for subclasses of modified classes or callers of newly raising functions.
+    if changed_class_names or has_new_raises:
+        wave_paths = sorted(selected - set(changed_paths))
+        wave_sources = _read_sources(top, wave_paths)
+        wave_cache = FactCache()
+        extra_tokens: set[str] = set()
+        for wp, wtext in wave_sources.items():
+            if wp.endswith(".pyi"):
+                continue
+            wff = wave_cache.load(wp, wtext)
+            if wff.parse_error is not None:
+                continue
+            if changed_class_names:
+                for cls in wff.classes.values():
+                    if any(b.split(".")[-1] in changed_class_names for b in cls.bases):
+                        if cls.name not in filtered_tokens and cls.name not in _GENERIC_CLIENT_METHOD_NAMES:
+                            extra_tokens.add(cls.name)
+            if has_new_raises:
+                for c in wff.calls:
+                    if c.owner_function and c.callee_name in filtered_tokens:
+                        caller_leaf = c.owner_function.rsplit(".", 1)[-1]
+                        if (
+                            caller_leaf != "__init__"
+                            and caller_leaf not in filtered_tokens
+                            and caller_leaf not in _GENERIC_CLIENT_METHOD_NAMES
+                        ):
+                            extra_tokens.add(caller_leaf)
+        if extra_tokens:
+            extra_hits = _git_grep_paths(top, scope, all_paths, extra_tokens, word_boundary=True)
+            if extra_hits is None:
+                return None
+            selected.update(extra_hits)
+            if len(selected) > int(0.6 * len(all_paths)):
+                return None
+
+    return selected
+
+
 def _collect_git_findings(
     root: Path,
     baseline: tuple[Path, str],
@@ -354,12 +600,17 @@ def _collect_git_findings(
     *,
     local_first: bool = False,
     enable: Iterable[str] = (),
+    _large_repo_threshold: int = 250,
 ) -> _GitCheck:
     """Compare the working tree with the baseline commit.
 
     With local_first, only the changed files are read unless one of them changes a
     contract that other files can depend on. Unchanged unparsable files are then not
     visited, so they are not listed as skipped.
+
+    On large repositories (>= _large_repo_threshold Python files) without runtime
+    edges, runs changed-only first and then scopes workspace loading via direct
+    imports and `git grep` over delta symbols, falling back to full load when unsafe.
     """
     top, commit = baseline
     untracked = _git_python_paths(root, top, "ls-files", "--others", "--exclude-standard", "-z")
@@ -391,7 +642,16 @@ def _collect_git_findings(
         after_map = {p: cache.load(p, after[p]) for p in py_changed if p in after}
         return before_map, after_map
 
-    if local_first:
+    tracked: set[str] | None = None
+    all_paths: set[str] | None = None
+    if not local_first and not runtime_edges:
+        tracked = _git_python_paths(root, top, "ls-files", "--cached", "-z")
+        all_paths = tracked | untracked
+    use_large_repo_targeting = (
+        all_paths is not None and not runtime_edges and len(all_paths) >= _large_repo_threshold
+    )
+
+    if local_first or use_large_repo_targeting:
         after_changed = _read_sources(top, changed_paths)
         before_changed = _reconstruct_git_baseline(top, commit, after_changed, changed_paths)
         checked(before_changed, after_changed)
@@ -402,8 +662,8 @@ def _collect_git_findings(
             cache=cache,
             enable=enable,
         )
+        before_facts, after_facts = _changed_fact_maps(cache, before_changed, after_changed)
         if not needs_workspace:
-            before_facts, after_facts = _changed_fact_maps(cache, before_changed, after_changed)
             return _GitCheck(
                 changed_paths,
                 findings,
@@ -416,9 +676,44 @@ def _collect_git_findings(
                 before_facts,
                 after_facts,
             )
+        if use_large_repo_targeting and all_paths is not None:
+            targeted = _select_targeted_workspace_paths(
+                root, top, all_paths, changed_paths, before_facts, after_facts
+            )
+            if targeted is not None:
+                after_files = _read_sources(top, targeted)
+                before_files = _reconstruct_git_baseline(top, commit, after_files, changed_paths)
+                checked(before_files, after_files)
+                t_cache = _CheckingCache(changed_paths)
+                _check_stubs(before_files, t_cache)
+                stubs = _check_stubs(after_files, t_cache)
+                findings = analyze_delta(
+                    {p: text for p, text in before_files.items() if not p.endswith(".pyi")},
+                    {p: text for p, text in after_files.items() if not p.endswith(".pyi")},
+                    cache=t_cache,
+                    stub_files=stubs,
+                    runtime_edges=runtime_edges,
+                    enable=enable,
+                    workspace_file_count=len(all_paths),
+                )
+                b_facts, a_facts = _changed_fact_maps(t_cache, before_files, after_files)
+                return _GitCheck(
+                    changed_paths,
+                    findings,
+                    sorted(t_cache.skipped),
+                    runtime_edges,
+                    anchors(t_cache, after_files),
+                    True,
+                    after_files,
+                    t_cache,
+                    b_facts,
+                    a_facts,
+                )
 
-    tracked = _git_python_paths(root, top, "ls-files", "--cached", "-z")
-    after_files = _read_sources(top, tracked | untracked)
+    if tracked is None or all_paths is None:
+        tracked = _git_python_paths(root, top, "ls-files", "--cached", "-z")
+        all_paths = tracked | untracked
+    after_files = _read_sources(top, all_paths)
     before_files = _reconstruct_git_baseline(top, commit, after_files, changed_paths)
     checked(before_files, after_files)
     cache = _CheckingCache(changed_paths)

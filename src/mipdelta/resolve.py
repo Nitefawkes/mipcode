@@ -249,11 +249,14 @@ def _suffix(module: str, symbol: str, index: MutableResolutionIndex | Resolution
     exact = mut.by_module_name.get((module, symbol))
     if exact:
         return tuple(exact.values())
+    candidates = mut.by_short_name.get(symbol)
+    if not candidates:
+        return ()
+    suffix = "." + module
     return tuple(
         row
-        for (mod, name), rows in mut.by_module_name.items()
-        if name == symbol and (mod == module or mod.endswith("." + module))
-        for row in rows.values()
+        for row in candidates.values()
+        if row.module == module or row.module.endswith(suffix)
     )
 
 
@@ -408,28 +411,29 @@ def resolve_call_with_provenance(
             return ((candidates[0], "static_ast"),)
 
     # 5. Observed runtime edges from Python 3.12 sys.monitoring (positive execution evidence)
-    node_span = (
-        call._ast_node.end_lineno - call._ast_node.lineno
-        if call._ast_node is not None and getattr(call._ast_node, "end_lineno", None) is not None
-        else 0
-    )
-    owner_fn = facts.functions.get(call.owner_function) if call.owner_function else None
-    same_name_calls = (
-        sum(1 for c in owner_fn.own_calls if c.callee_name == call.callee_name)
-        if owner_fn is not None
-        else sum(1 for c in facts.calls if c.owner_function == call.owner_function and c.callee_name == call.callee_name)
-    )
-    rt_edges = mut.runtime_edges_for(
-        call.owner_function,
-        call.callee_name,
-        call_line=call.line,
-        call_end_line=call.line + max(0, node_span),
-        single_site_fallback=(same_name_calls <= 1),
-    )
-    if rt_edges:
-        rt_matches = _resolve_runtime_edges(call, mut, rt_edges)
-        if rt_matches:
-            return rt_matches
+    if mut._runtime_by_site:
+        node_span = (
+            call._ast_node.end_lineno - call._ast_node.lineno
+            if call._ast_node is not None and getattr(call._ast_node, "end_lineno", None) is not None
+            else 0
+        )
+        owner_fn = facts.functions.get(call.owner_function) if call.owner_function else None
+        same_name_calls = (
+            sum(1 for c in owner_fn.own_calls if c.callee_name == call.callee_name)
+            if owner_fn is not None
+            else sum(1 for c in facts.calls if c.owner_function == call.owner_function and c.callee_name == call.callee_name)
+        )
+        rt_edges = mut.runtime_edges_for(
+            call.owner_function,
+            call.callee_name,
+            call_line=call.line,
+            call_end_line=call.line + max(0, node_span),
+            single_site_fallback=(same_name_calls <= 1),
+        )
+        if rt_edges:
+            rt_matches = _resolve_runtime_edges(call, mut, rt_edges)
+            if rt_matches:
+                return rt_matches
 
     # 6. Static .pyi / inline type-annotation receiver-chain candidate resolution
     if call.receiver_chain and (mut._stub_files or mut.files):
