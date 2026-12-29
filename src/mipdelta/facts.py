@@ -1441,6 +1441,7 @@ class _ModuleScanner(_CallContextScanner):
             has_slots=has_slots,
             descriptor_types=descriptor_types,
             decorator_names=tuple(class_decorators),
+            docstring=ast.get_docstring(node) or "",
         )
         self.classes[qual] = row
         self.class_stack.append(node.name)

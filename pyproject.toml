@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coherion-mipcode"
-version = "0.7.4"
+version = "0.7.5"
 description = "Static Python call-contract checks, Solidity structural/fork analysis, and Solana/Anchor constraint checks with mip-delta"
 readme = "docs/README-pypi.md"
 requires-python = ">=3.10"

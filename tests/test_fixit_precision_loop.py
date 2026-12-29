@@ -3389,6 +3389,110 @@ class McpHandler(BaseMixin):
 """,
         },
     ),
+    # ------------------------------------------------------------------
+    # v0.7.5 Unseen-Repo Calibration, Docstring & Stand-In Controls
+    # ------------------------------------------------------------------
+    GoldenCase(
+        case_id="tp_v075_omnibase_core_unread_verify_param",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="EnvelopeVerifier.verify_signatures",
+        reason_substring="trusted_nodes",
+        cluster="unread_optional_param",
+        files={
+            "pkg/envelope.py": """
+class EnvelopeVerifier:
+    def verify_signatures(self, envelope, trusted_nodes=None):
+        if not envelope:
+            raise ValueError("missing envelope")
+        return True
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="tp_v075_omnibase_core_private_init_effect_recorder",
+        kind="must_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="ReplayEnforcer.__init__",
+        reason_substring="self._effect_recorder",
+        cluster="private_dead_store",
+        files={
+            "pkg/enforcer.py": """
+class ReplayEnforcer:
+    def __init__(self, policy, effect_recorder=None):
+        self._policy = policy
+        self._effect_recorder = effect_recorder
+
+    def check(self):
+        return self._policy
+
+__all__ = ["ReplayEnforcer"]
+""",
+            "pkg/a.py": "A = 1\n",
+            "pkg/b.py": "B = 2\n",
+            "pkg/c.py": "C = 3\n",
+            "pkg/d.py": "D = 4\n",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v075_docstring_caller_applies_param",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="EffectRunner._execute_operation",
+        cluster="documented_caller_handled",
+        files={
+            "pkg/effect.py": """
+class EffectRunner:
+    def _execute_operation(self, op, operation_config=None):
+        \"\"\"Run an effect operation.
+
+        Args:
+            op: The operation to execute.
+            operation_config: Retry policy; applied by the caller.
+        \"\"\"
+        return op()
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v075_recorded_replay_client_standin",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="RecordedReplayTransport.post",
+        cluster="test_standin_parity",
+        files={
+            "pkg/transport.py": """
+class RecordedReplayTransport:
+    def post(self, url, headers=None, timeout=30.0):
+        return {"url": url, "status": 200}
+""",
+            "pkg/other_client.py": """
+def send_http(client, url):
+    return client.post(url, headers={"X-Test": "1"}, timeout=5.0)
+""",
+        },
+    ),
+    GoldenCase(
+        case_id="fp_v075_docstring_test_standin_class",
+        kind="must_not_fire",
+        language="python",
+        detector="parameter_sink_review",
+        expected_symbol="FakeHttpBridge.fetch",
+        cluster="test_standin_parity",
+        files={
+            "pkg/bridge.py": """
+class FakeHttpBridge:
+    \"\"\"Test stand-in for HTTP client calls.\"\"\"
+
+    def fetch(self, url, timeout=10.0):
+        return {"url": url, "ok": True}
+""",
+        },
+    ),
 )
 
 
@@ -4008,3 +4112,146 @@ def test_v074_private_dead_store_and_cold_unread_params():
         f.symbol == "check_semver"
         for f in audit_workspace(semver.files, incomplete_coverage=True)
     )
+
+
+def test_v075_pr_diff_catches_new_function_and_private_self_store_only_on_pr_changes(tmp_path, capsys):
+    import json
+    import subprocess
+
+    from mipdelta import cli
+
+    repo = tmp_path / "pr_repo"
+    (repo / "pkg").mkdir(parents=True)
+
+    def git(*args: str) -> str:
+        proc = subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+        return proc.stdout.strip()
+
+    git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.com")
+    (repo / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+    # Pre-existing untouched file with standing dead self._old_dead and unread optional param
+    (repo / "pkg" / "legacy.py").write_text(
+        "class LegacyService:\n"
+        "    def __init__(self, name, old_dead=None):\n"
+        "        self._name = name\n"
+        "        self._old_dead = old_dead\n"
+        "    def run(self):\n"
+        "        return self._name\n\n"
+        "def legacy_helper(val, unused_opt=None):\n"
+        "    return val + 1\n\n"
+        "__all__ = ['LegacyService', 'legacy_helper']\n",
+        encoding="utf-8",
+    )
+    (repo / "pkg" / "existing.py").write_text(
+        "class ExistingWorker:\n"
+        "    def __init__(self, target):\n"
+        "        self._target = target\n"
+        "    def run(self):\n"
+        "        return self._target\n",
+        encoding="utf-8",
+    )
+    git("add", ".")
+    git("commit", "-m", "base")
+    base_sha = git("rev-parse", "HEAD")
+
+    # PR commit adds:
+    # (a) brand-new class with dead self._new_timeout
+    # (b) brand-new function ignoring pr_author
+    # (c) new self._extra param on ExistingWorker.__init__
+    (repo / "pkg" / "new_feature.py").write_text(
+        "class NewAdapter:\n"
+        "    def __init__(self, endpoint, new_timeout=5.0):\n"
+        "        self._endpoint = endpoint\n"
+        "        self._new_timeout = new_timeout\n"
+        "    def call(self):\n"
+        "        return self._endpoint\n\n"
+        "def validate_receipt(receipt, pr_author=None):\n"
+        "    if not receipt:\n"
+        "        raise ValueError('empty')\n"
+        "    return True\n\n"
+        "__all__ = ['NewAdapter', 'validate_receipt']\n",
+        encoding="utf-8",
+    )
+    (repo / "pkg" / "existing.py").write_text(
+        "class ExistingWorker:\n"
+        "    def __init__(self, target, extra=None):\n"
+        "        self._target = target\n"
+        "        self._extra = extra\n"
+        "    def run(self):\n"
+        "        return self._target\n",
+        encoding="utf-8",
+    )
+    git("add", ".")
+    git("commit", "-m", "pr changes")
+
+    capsys.readouterr()
+    rc = cli.main_cli(["--root", str(repo), "--check-git", "--base-ref", base_sha, "--json"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    hits = {(f["symbol"], f["evidence"][0]) for f in payload["findings"] if f["detector"] == "parameter_sink_review"}
+
+    # Pre-existing untouched defects must stay silent
+    assert not any(sym.startswith("LegacyService") or sym == "legacy_helper" for sym, _ in hits), hits
+    # All 3 PR-introduced defects must fire
+    assert any(sym == "NewAdapter.__init__" and "self._new_timeout" in ev for sym, ev in hits), hits
+    assert any(sym == "validate_receipt" and "pr_author" in ev for sym, ev in hits), hits
+    assert any(sym == "ExistingWorker.__init__" and "self._extra" in ev for sym, ev in hits), hits
+
+
+def test_v075_confidence_calibration_scopes_caller_and_config_proofs():
+    from mipdelta.delta import audit_workspace
+
+    # 1) Unrelated client.post(...) and generic YAML key must NOT promote unrelated functions to high
+    files = {
+        "pkg/other_client.py": (
+            "def call_api(client, url):\n"
+            "    return client.post(url, headers={'A': '1'}, timeout=3.0)\n"
+        ),
+        "pkg/custom_poster.py": (
+            "class CustomPoster:\n"
+            "    def post(self, url, headers=None, timeout=30.0):\n"
+            "        return {'url': url}\n"
+        ),
+        "pkg/pr_handler.py": (
+            "class ReceiptWriter:\n"
+            "    def emit(self, body, correlation_id=None):\n"
+            "        if not body:\n"
+            "            raise ValueError('empty')\n"
+            "        return body\n"
+        ),
+    }
+    config_files = {
+        "config/unrelated_contract.yaml": "correlation_id: 'abc-123'\ntimeout: 30\n",
+    }
+    hits = audit_workspace(files, config_files=config_files)
+    poster_hits = [f for f in hits if f.symbol == "CustomPoster.post"]
+    receipt_hits = [f for f in hits if f.symbol == "ReceiptWriter.emit"]
+    assert poster_hits and all(f.confidence == "candidate" for f in poster_hits), poster_hits
+    assert receipt_hits and all(f.confidence == "candidate" for f in receipt_hits), receipt_hits
+
+    # 2) Docstring locality: distant 'handled by the caller' must NOT suppress `timeout`
+    loc_files = {
+        "pkg/fetcher.py": (
+            "class Fetcher:\n"
+            "    def fetch(self, url, timeout=10.0):\n"
+            "        \"\"\"Fetch a URL.\n\n"
+            "        Retry errors are handled by the caller.\n\n"
+            "        Args:\n"
+            "            url: Target URL.\n"
+            "            timeout: Request timeout in seconds.\n"
+            "        \"\"\"\n"
+            "        if not url:\n"
+            "            raise ValueError('url')\n"
+            "        return url\n"
+        )
+    }
+    loc_hits = [f for f in audit_workspace(loc_files) if f.symbol == "Fetcher.fetch"]
+    assert loc_hits and any("timeout" in " ".join(f.evidence) for f in loc_hits), loc_hits
+
+    # 3) All v0.7.5 golden cases pass
+    v075_cases = [c for c in GOLDEN_CASES if "v075" in c.case_id]
+    assert len(v075_cases) == 5
+    failures = [res for c in v075_cases if not (res := evaluate_case(c))["passed"]]
+    assert not failures, f"v0.7.5 golden cases failed: {failures}"

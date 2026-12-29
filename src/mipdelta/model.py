@@ -204,6 +204,7 @@ class ClassFact:
     has_slots: bool = False
     descriptor_types: dict[str, str] = field(default_factory=dict)
     decorator_names: tuple[str, ...] = ()
+    docstring: str = ""
 
 
 @dataclass
