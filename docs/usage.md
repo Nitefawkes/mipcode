@@ -98,7 +98,7 @@ With [pre-commit](https://pre-commit.com), add the root [`.pre-commit-hooks.yaml
 ```yaml
 repos:
   - repo: https://github.com/Nitefawkes/mipcode
-    rev: v0.7.2
+    rev: v0.7.6
     hooks:
       - id: mip-delta
 ```
